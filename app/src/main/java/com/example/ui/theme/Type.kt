@@ -9,24 +9,20 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 
 /**
- * Bold Gothic-inspired geometric display font for headlines, screen titles, timers, and KPIs.
+ * Geometric display font for headlines, screen titles, timers, and KPIs.
+ * Registered at base Normal weight so Compose FontSynthesis properly renders
+ * SemiBold / Bold / ExtraBold weights with crisp stroke thickness.
  */
 val DisplayFontFamily = FontFamily(
-    Font(R.font.space_grotesk, FontWeight.Normal),
-    Font(R.font.space_grotesk, FontWeight.Medium),
-    Font(R.font.space_grotesk, FontWeight.SemiBold),
-    Font(R.font.space_grotesk, FontWeight.Bold),
-    Font(R.font.space_grotesk, FontWeight.ExtraBold)
+    Font(R.font.space_grotesk, FontWeight.Normal)
 )
 
 /**
- * San Francisco-inspired clean modern sans-serif for body text, navigation, and UI labels.
+ * Clean modern sans-serif for body text, navigation, and UI labels.
+ * Registered at base Normal weight so FontSynthesis strengthens Medium/SemiBold/Bold weights.
  */
 val BodyFontFamily = FontFamily(
-    Font(R.font.inter, FontWeight.Normal),
-    Font(R.font.inter, FontWeight.Medium),
-    Font(R.font.inter, FontWeight.SemiBold),
-    Font(R.font.inter, FontWeight.Bold)
+    Font(R.font.inter, FontWeight.Normal)
 )
 
 val Typography = Typography(
@@ -39,7 +35,7 @@ val Typography = Typography(
     ),
     displayMedium = TextStyle(
         fontFamily = DisplayFontFamily,
-        fontWeight = FontWeight.Bold,
+        fontWeight = FontWeight.ExtraBold,
         fontSize = 34.sp,
         lineHeight = 40.sp,
         letterSpacing = (-0.5).sp
@@ -81,58 +77,58 @@ val Typography = Typography(
     ),
     titleMedium = TextStyle(
         fontFamily = DisplayFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 16.sp,
         lineHeight = 22.sp,
         letterSpacing = (-0.1).sp
     ),
     titleSmall = TextStyle(
         fontFamily = BodyFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = BodyFontFamily,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.Medium,
         fontSize = 15.sp,
         lineHeight = 22.sp,
         letterSpacing = 0.1.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = BodyFontFamily,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.Medium,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.1.sp
     ),
     bodySmall = TextStyle(
         fontFamily = BodyFontFamily,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.Medium,
         fontSize = 12.sp,
         lineHeight = 17.sp,
         letterSpacing = 0.15.sp
     ),
     labelLarge = TextStyle(
         fontFamily = BodyFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         letterSpacing = 0.1.sp
     ),
     labelMedium = TextStyle(
         fontFamily = BodyFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         letterSpacing = 0.2.sp
     ),
     labelSmall = TextStyle(
         fontFamily = BodyFontFamily,
-        fontWeight = FontWeight.Medium,
+        fontWeight = FontWeight.SemiBold,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.3.sp
+        letterSpacing = 0.25.sp
     )
 )

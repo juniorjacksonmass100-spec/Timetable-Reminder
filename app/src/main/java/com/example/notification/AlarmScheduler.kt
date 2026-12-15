@@ -453,7 +453,7 @@ object AlarmScheduler {
             context = context,
             triggerMillis = cal.timeInMillis,
             requestCode = reqCode,
-            title = "${routine.title} ⏰",
+            title = routine.title,
             message = "${routine.category} (${routine.startTime} – ${routine.endTime})",
             channelId = NotificationHelper.CHANNEL_ROUTINE,
             soundKey = routine.soundKey,

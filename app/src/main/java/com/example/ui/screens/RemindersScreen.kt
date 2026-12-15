@@ -98,7 +98,7 @@ fun RemindersScreen(
                     .padding(horizontal = if (isWide) 24.dp else 18.dp)
             ) {
                 ScreenBackHeader(
-                    title = "${strings.remindersTitle} 🔔",
+                    title = strings.remindersTitle,
                     subtitle = strings.remindersSubtitle,
                     onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
                 )
@@ -334,12 +334,12 @@ private fun ReminderCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     StatusPill(
-                        text = "⏰ ${strings.remindersFullAlarmBadge}",
+                        text = strings.remindersFullAlarmBadge,
                         accentColor = AppStatusColors.Success
                     )
                     if (!item.repeatRule.equals("NONE", ignoreCase = true)) {
                         StatusPill(
-                            text = "🔁 ${localizedRepeatRule(item.repeatRule, strings)}",
+                            text = localizedRepeatRule(item.repeatRule, strings),
                             accentColor = palette.primary
                         )
                     }

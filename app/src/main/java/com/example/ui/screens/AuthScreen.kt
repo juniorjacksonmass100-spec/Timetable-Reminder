@@ -53,11 +53,13 @@ import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.PremiumSurfaceCard
 import com.example.ui.components.ProgramSelection
 import com.example.ui.components.TermsAndPrivacySheet
+import com.example.ui.components.ThemeStyleSelectorRow
 import com.example.ui.components.TimetableRequestWhatsAppCard
 import com.example.ui.components.premiumOutlinedFieldColors
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
+import com.example.ui.theme.ThemeStyle
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -83,6 +85,10 @@ fun AuthScreen(
     var termsAccepted by remember { mutableStateOf(false) }
     var termsErrorHighlight by remember { mutableStateOf(false) }
     var showTermsSheet by remember { mutableStateOf(false) }
+    var selectedThemeStyle by remember(profile.themeStyle) {
+        val parsed = ThemeStyle.parse(profile.themeStyle)
+        mutableStateOf(if (parsed == ThemeStyle.CLASSIC) ThemeStyle.GENTS.key else parsed.key)
+    }
 
     var selection by remember {
         mutableStateOf(
@@ -360,6 +366,25 @@ fun AuthScreen(
                         .testTag("auth_input_password")
                 )
 
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Text(
+                    text = strings.themeStyleTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                ThemeStyleSelectorRow(
+                    selectedStyle = selectedThemeStyle,
+                    gentsLabel = strings.themeStyleGents,
+                    ladiesLabel = strings.themeStyleLadies,
+                    onSelect = { chosen ->
+                        selectedThemeStyle = chosen
+                        viewModel.setThemeStyle(chosen)
+                    }
+                )
+
                 if (isCreateAccountMode) {
                     Spacer(modifier = Modifier.height(16.dp))
 
@@ -568,9 +593,11 @@ fun AuthScreen(
                                 course = selection.course,
                                 yearLevel = selection.yearLevel,
                                 stream = selection.stream,
-                                groupName = selection.groupName
+                                groupName = selection.groupName,
+                                themeStyle = selectedThemeStyle
                             )
                         } else {
+                            viewModel.setThemeStyle(selectedThemeStyle)
                             viewModel.signIn(identifier = loginIdentifier, password = password)
                         }
                     },

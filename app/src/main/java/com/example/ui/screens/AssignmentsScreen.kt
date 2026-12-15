@@ -124,7 +124,7 @@ fun AssignmentsScreen(
                     .padding(horizontal = 20.dp)
             ) {
                 ScreenBackHeader(
-                    title = "${strings.assignmentsScreenTitle} 📝",
+                    title = strings.assignmentsScreenTitle,
                     subtitle = strings.assignmentsScreenSubtitle,
                     onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
                 )
@@ -470,7 +470,7 @@ private fun AssignmentCard(
                     }
                     if (countdownLabel != null) {
                         StatusPill(
-                            text = "⏱ $countdownLabel",
+                            text = countdownLabel,
                             accentColor = if (isOverdue) AppStatusColors.Danger else palette.secondary
                         )
                     }
@@ -527,7 +527,7 @@ private fun AssignmentCard(
                     )
                     if (!item.isCompleted && enabledStages.isNotEmpty()) {
                         StatusPill(
-                            text = "🔔 ${enabledStages.joinToString("/")}",
+                            text = enabledStages.joinToString("/"),
                             accentColor = AppStatusColors.Success
                         )
                     }

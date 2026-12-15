@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,16 +47,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
+import com.example.ui.theme.ThemeStyle
+import com.example.ui.theme.resolveDefaultAvatarRes
 
 /**
  * Layered obsidian/light surface card with hairline specular border and zero heavy shadow overdraw.
@@ -350,3 +356,90 @@ fun premiumOutlinedFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedTextColor = LocalTimeThemePalette.current.textPrimary,
     cursorColor = LocalTimeThemePalette.current.primary
 )
+
+/**
+ * Compact selector for Gents / Ladies (and optional Classic Dynamic) theme styles with matching avatar thumbnails.
+ */
+@Composable
+fun ThemeStyleSelectorRow(
+    selectedStyle: String,
+    gentsLabel: String,
+    ladiesLabel: String,
+    classicLabel: String? = null,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTimeThemePalette.current
+    val normalizedSelected = ThemeStyle.parse(selectedStyle)
+
+    val options = buildList {
+        add(Triple(ThemeStyle.GENTS, gentsLabel, Color(0xFF2563EB)))
+        add(Triple(ThemeStyle.LADIES, ladiesLabel, Color(0xFFDB2777)))
+        if (classicLabel != null) {
+            add(Triple(ThemeStyle.CLASSIC, classicLabel, Color(0xFF7B61FF)))
+        }
+    }
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { (style, label, accentSwatch) ->
+            val isSelected = normalizedSelected == style
+            val shape = RoundedCornerShape(AppRadii.md)
+            Surface(
+                color = if (isSelected) palette.primaryContainer else palette.surfaceVariant.copy(alpha = 0.55f),
+                shape = shape,
+                border = BorderStroke(
+                    width = if (isSelected) 1.5.dp else 1.dp,
+                    color = if (isSelected) palette.primary else palette.cardBorder.copy(alpha = 0.55f)
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 52.dp)
+                    .clip(shape)
+                    .clickable { onSelect(style.key) }
+                    .testTag("theme_style_${style.key.lowercase()}")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp)
+                ) {
+                    if (style == ThemeStyle.GENTS || style == ThemeStyle.LADIES) {
+                        Image(
+                            painter = painterResource(id = resolveDefaultAvatarRes(style.key)),
+                            contentDescription = label,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (isSelected) palette.primary else accentSwatch.copy(alpha = 0.6f),
+                                    shape = CircleShape
+                                )
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .background(accentSwatch)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+

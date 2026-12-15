@@ -26,6 +26,7 @@ import com.example.R
 import com.example.data.model.UserProfile
 import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
+import com.example.ui.theme.ThemeStyle
 import com.example.ui.theme.TimeCategory
 import java.io.File
 import kotlin.random.Random
@@ -115,6 +116,7 @@ fun StudySyncBackground(
                         primaryGlow = palette.primary,
                         secondaryGlow = palette.secondary,
                         category = palette.category,
+                        style = palette.style,
                         isDark = palette.isDark,
                         showAmbientDetail = perf.allowDecorativeInfiniteAnim
                     )
@@ -126,6 +128,7 @@ fun StudySyncBackground(
                 primaryGlow = palette.primary,
                 secondaryGlow = palette.secondary,
                 category = palette.category,
+                style = palette.style,
                 isDark = palette.isDark,
                 showAmbientDetail = perf.allowDecorativeInfiniteAnim
             )
@@ -163,6 +166,7 @@ private fun AtmosphericGradientBackground(
     primaryGlow: Color,
     secondaryGlow: Color,
     category: TimeCategory,
+    style: ThemeStyle,
     isDark: Boolean,
     showAmbientDetail: Boolean
 ) {
@@ -200,7 +204,7 @@ private fun AtmosphericGradientBackground(
                     drawRect(brush = topOrb)
                     if (showAmbientDetail) {
                         drawRect(brush = bottomOrb)
-                        if (isNightOrDawn && isDark) {
+                        if (style == ThemeStyle.CLASSIC && isNightOrDawn && isDark) {
                             val w = size.width
                             val h = size.height * 0.48f
                             stars.forEach { (rx, ry, r) ->

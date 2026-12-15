@@ -349,6 +349,11 @@ interface AppStrings {
     val personaliseTitle: String
     val personaliseSubtitle: String
     val personaliseThemeModeTitle: String
+    val themeStyleTitle: String
+    val themeStyleSubtitle: String
+    val themeStyleGents: String
+    val themeStyleLadies: String
+    val themeStyleClassic: String
     val themeAutoTime: String
     val themeLight: String
     val themeDark: String
@@ -788,7 +793,7 @@ object EnglishStrings : AppStrings {
         "Next class: $day • $name at $time in $room"
     }
     override val sessionDoneToggle = "Done"
-    override val sessionCompletedBadge = "Done ✓"
+    override val sessionCompletedBadge = "Done"
     override val finishedAddAssignmentPrompt = "Got an assignment from this class?"
     override val finishedPendingAssignmentsPrompt: (Int) -> String = { n -> "$n pending • + Add" }
     override val noClassScheduledEnjoy = "No classes scheduled today. Enjoy your study or rest time!"
@@ -1029,6 +1034,11 @@ object EnglishStrings : AppStrings {
     override val personaliseTitle = "Personalisation"
     override val personaliseSubtitle = "Customise themes, wallpapers & visual comfort"
     override val personaliseThemeModeTitle = "Theme Mode"
+    override val themeStyleTitle = "Theme Style & Avatar"
+    override val themeStyleSubtitle = "Consistent colour identity across every time of day"
+    override val themeStyleGents = "Gents"
+    override val themeStyleLadies = "Ladies"
+    override val themeStyleClassic = "Dynamic"
     override val themeAutoTime = "Auto (Time of Day)"
     override val themeLight = "Light"
     override val themeDark = "Dark"
@@ -1104,53 +1114,53 @@ object EnglishStrings : AppStrings {
     override val checkInNotePlaceholder = "Quick note for next week's prep (optional)..."
     override val checkInSubmit = "Save Check-In"
 
-    override val notifScheduleUpdatedTitle = "Schedule Updated ✨"
+    override val notifScheduleUpdatedTitle = "Schedule Updated"
     override val notifScheduleUpdatedBody: (String, String) -> String = { stream, group ->
         "Your $stream ($group) class schedule has been updated."
     }
     override val notifTomorrowSingleTitle: (String, String) -> String = { day, course ->
-        "Tomorrow ($day): $course 📚"
+        "Tomorrow ($day): $course"
     }
     override val notifTomorrowMultiTitle: (String, Int) -> String = { day, count ->
-        "Tomorrow ($day): $count classes 📚"
+        "Tomorrow ($day): $count classes"
     }
     override val notifTomorrowSingleBody: (String, String) -> String = { time, room ->
-        "Starts tomorrow at $time in $room. Check your upcoming assignments and notes!"
+        "Starts tomorrow at $time in $room. Review your upcoming assignments and notes."
     }
     override val notifTomorrowMultiBody: (String, String, String) -> String = { course, time, room ->
-        "First up: $course at $time in $room. Check your upcoming assignments!"
+        "First session: $course at $time in $room."
     }
     override val notifMorningTitle: (Int) -> String = { count ->
-        "Good Morning! $count class${if (count == 1) "" else "es"} today 🌅"
+        "Today's Schedule: $count class${if (count == 1) "" else "es"}"
     }
     override val notifMorningBody: (String, String, String, Int) -> String = { course, time, room, total ->
         val extra = if (total > 1) " (+ ${total - 1} more today)" else ""
-        "First up: $course at $time in $room$extra."
+        "First session: $course at $time in $room$extra."
     }
-    override val notifOneHourTitle: (String) -> String = { course -> "$course in 1 Hour ⏳" }
+    override val notifOneHourTitle: (String) -> String = { course -> "$course in 1 Hour" }
     override val notifOneHourBody: (String, String, String) -> String = { type, time, roomClause ->
         "$type starts at $time$roomClause."
     }
-    override val notifThirtyMinTitle: (String) -> String = { course -> "$course in 30 Minutes 🏃" }
+    override val notifThirtyMinTitle: (String) -> String = { course -> "$course in 30 Minutes" }
     override val notifThirtyMinBodyWithRoom: (String) -> String = { room ->
-        "Head over to $room. Have your notes and materials ready!"
+        "Starts soon in $room. Have your materials ready."
     }
     override val notifThirtyMinBodyNoRoom: (String) -> String = { course ->
-        "Get ready for $course. Have your notes and materials ready!"
+        "Get ready for $course. Have your materials ready."
     }
-    override val notifStartNowTitle: (String) -> String = { course -> "$course is Starting Now! 🔔" }
-    override val notifFocusCompleteTitle = "Study Focus Complete! 🎯"
+    override val notifStartNowTitle: (String) -> String = { course -> "$course is Starting Now" }
+    override val notifFocusCompleteTitle = "Focus Session Complete"
     override val notifFocusCompleteBody: (Int, String) -> String = { mins, label ->
-        "You completed $mins minutes of focused study ($label). Great work!"
+        "Completed $mins minutes of study ($label)."
     }
-    override val notifReminderTitle: (String) -> String = { title -> "Reminder: $title ⏰" }
+    override val notifReminderTitle: (String) -> String = { title -> "Reminder: $title" }
     override val notifReminderDueBody: (String) -> String = { cat -> "Due now ($cat)" }
-    override val notifPostLectureTitle: (String) -> String = { course -> "How was $course? ✨" }
+    override val notifPostLectureTitle: (String) -> String = { course -> "Check in: $course" }
     override val notifPostLectureBody: (String, String) -> String = { type, endTime ->
-        "Your ${type.lowercase()} just finished ($endTime). Tap to check in & jot a quick takeaway!"
+        "Your ${type.lowercase()} ended at $endTime. Tap to add a quick note."
     }
-    override val notifTestTitle = "Timetable Reminder Notification Active 🔔"
-    override val notifTestBody = "All academic reminders, post-lecture check-ins, and daily alarms are synced!"
+    override val notifTestTitle = "Timetable Reminders Active"
+    override val notifTestBody = "Academic reminders, lecture check-ins, and daily alarms are synced."
     override val notifActionRateClass = "Rate Class"
     override val notifActionDismiss = "Dismiss"
     override val notifActionStopAlarm = "Stop"
@@ -1160,7 +1170,7 @@ object EnglishStrings : AppStrings {
     override val notifCampusNewsSub = "Campus News"
     override val errorGenericOffline = "Offline mode active. Using saved schedule."
 
-    override val helloUser: (String, String) -> String = { name, icon -> "Hello, $name! $icon" }
+    override val helloUser: (String, String) -> String = { name, _ -> "Hello, $name" }
     override val yearLabel: (Int) -> String = { yr -> "Year $yr" }
     override val groupLabel: (String) -> String = { grp -> "Group $grp" }
     override val changeStreamBtn = "Change Stream"
@@ -1172,22 +1182,22 @@ object EnglishStrings : AppStrings {
     override val statTasks = "Tasks"
     override val statDone = "Done"
     override val lecturerPrefix: (String) -> String = { name -> "Lecturer: $name" }
-    override val wellDoneToday: (String) -> String = { name -> "Well done today, $name!" }
+    override val wellDoneToday: (String) -> String = { name -> "All clear for today, $name" }
     override val allDoneBody: (Int) -> String = { n ->
-        "You wrapped up all $n scheduled ${if (n == 1) "session" else "sessions"} for today. Rest well or start a Focus session."
+        "Completed all $n scheduled ${if (n == 1) "session" else "sessions"} today."
     }
     override val nextScheduledLine: (String, String, String) -> String = { day, time, name ->
         "Next scheduled: $day at $time • $name"
     }
-    override val freeDayBadge = "FREE DAY ✨"
-    override val freeDayHeadline = "No Classes Scheduled Today 🌸"
-    override val freeDaySubBody = "Great opportunity to catch up on personal study or recharge."
+    override val freeDayBadge = "FREE DAY"
+    override val freeDayHeadline = "No Classes Scheduled Today"
+    override val freeDaySubBody = "Open schedule for independent revision or coursework."
     override val upNextLine: (String, String, String) -> String = { day, time, name ->
         "Up next: $day at $time • $name"
     }
     override val todaysTimelineTitle = "Today's Timeline"
     override val viewFullWeek = "View Full Week"
-    override val emptyTimelineBody = "No university classes on the schedule for today. Enjoy your day! 🌸"
+    override val emptyTimelineBody = "No university classes on the schedule for today."
     override val switchProgrammeTitle = "Switch Academic Programme"
     override val switchAndView = "Switch & View"
     override val applyLabel = "Apply"
@@ -1233,8 +1243,8 @@ object EnglishStrings : AppStrings {
     override val reportCopyBtn = "Copy"
     override val reportCopiedToast = "Feedback copied to clipboard!"
     override val reportEmptyError = "Please write a brief description of the error or adjustment."
-    override val authTagline = "Welcome — Born to Shine ✨"
-    override val authMotto = "Plan • Prepare • Achieve"
+    override val authTagline = "University Schedule & Exam Planner"
+    override val authMotto = "Timetables • Deadlines • Focus"
     override val authPhoneSupport = "New accounts sign in with their phone number (no SMS code needed)."
     override val authIdentifierSupport = "Use your phone number, or your email if you registered earlier."
     override val authViewTerms = "View Terms & Privacy Policy"
@@ -1258,7 +1268,7 @@ object EnglishStrings : AppStrings {
     override val personaliseDisplayName = "Display Name"
     override val personaliseDisplayNameSub = "Used in all personal greetings and daily routines."
     override val personaliseBuiltinWallpapers = "Or choose built-in theme wallpapers:"
-    override val settingsAudioTitle = "Playable Built-in & Custom Audio 🎵"
+    override val settingsAudioTitle = "Notification & Focus Audio"
     override val settingsAudioSub = "Tap any sound below to listen to its real audio waveform."
     override val settingsUploadMp3 = "Upload Audio"
     override val settingsSoundAssignTitle = "Sound Assignments"
@@ -1298,7 +1308,7 @@ object EnglishStrings : AppStrings {
     override val notifAssignmentStage1h = "Due in 1 hour"
     override val notifAssignmentStageDue = "Due now"
     override val notifAssignmentTitle: (String, String) -> String = { course, title ->
-        "📝 $course: $title"
+        "$course: $title"
     }
     override val playMigrationTitle = "We've Moved to Google Play Store"
     override val playMigrationBody = "This early test version has been discontinued. Please install the official release on Google Play Store to continue receiving live timetable updates. Your profile, streak, and saved data remain safely preserved in your account. If Play Store shows a conflict, uninstall this test build first and sign back in."
@@ -1313,41 +1323,41 @@ object EnglishStrings : AppStrings {
     override val appStreakTotalDaysLabel: (Int) -> String = { total -> "$total active days" }
     override val appStreakFreezesPill: (Int, Int) -> String = { count, max -> "$count/$max Freeze" }
     override val appStreakSavedByFreeze: (Int) -> String = { used ->
-        if (used == 1) "1-day Streak Freeze protected your streak!" else "$used-day Streak Freeze protected your streak!"
+        if (used == 1) "1-day Streak Freeze protected your streak." else "$used-day Streak Freeze protected your streak."
     }
     override val appStreakEarnedFreeze: (Int, Int) -> String = { count, max ->
-        "Milestone unlocked! +1 Streak Freeze ($count/$max)"
+        "+1 Streak Freeze unlocked ($count/$max)"
     }
-    override val appStreakFreshStartTitle = "Fresh Start — Day 1!"
+    override val appStreakFreshStartTitle = "Day 1 Streak"
     override val appStreakFreshStartSub: (Int) -> String = { prev ->
-        if (prev > 1) "Previous best run was $prev days. Build a new streak today!" else "Welcome back! Open daily to grow your flame."
+        if (prev > 1) "Previous best run was $prev days. Start a new streak today." else "Check in daily to keep your study streak active."
     }
-    override val appStreakDayOneWelcome = "Your study flame is lit! Visit daily to grow it."
+    override val appStreakDayOneWelcome = "Day 1 recorded. Open daily to build your streak."
     override val appStreakKeepGoingSub: (Int) -> String = { daysLeft ->
-        if (daysLeft == 1) "1 more day to unlock a Streak Freeze shield!" else "$daysLeft days until your next Streak Freeze!"
+        if (daysLeft == 1) "1 more day to earn a Streak Freeze" else "$daysLeft days until your next Streak Freeze"
     }
-    override val appStreakMaxFreezeSub = "Max 2-day Streak Freeze armed & ready!"
+    override val appStreakMaxFreezeSub = "Max 2-day Streak Freeze active"
     override val appStreakNextFreezeHint: (Int) -> String = { daysLeft ->
         "$daysLeft more consecutive day(s) for +1 Freeze"
     }
-    override val appStreakCelebrationBtn = "Keep Going!"
+    override val appStreakCelebrationBtn = "Continue"
     override val appStreakDetailsTitle = "App Visit Streak"
     override val appStreakFreezeRuleTitle = "Streak Freeze Protection (Max 2)"
     override val appStreakFreezeRuleDesc = "Earn +1 Freeze every 7 consecutive visit days (up to 2 max). If you miss 1 or 2 days, your Freeze protects your streak automatically."
-    override val appStreakStageSpark = "Spark Starter"
-    override val appStreakStageFlame = "Steady Flame"
-    override val appStreakStageScholar = "Scholar Flame"
-    override val appStreakStageChampion = "Golden Champion"
+    override val appStreakStageSpark = "Starter"
+    override val appStreakStageFlame = "Consistent"
+    override val appStreakStageScholar = "Dedicated"
+    override val appStreakStageChampion = "Mastery"
     override val appStreakStatCurrent = "Current"
     override val appStreakStatBest = "Best"
     override val appStreakStatTotal = "Total Days"
-    override val appStreakCardCta = "Tap to view milestones & freeze shield"
+    override val appStreakCardCta = "View milestones and freeze status"
 
     override val notifCatTitle: (String, String) -> String = { course, title ->
-        "⏳ CAT ($course): $title"
+        "CAT ($course): $title"
     }
     override val notifExamTitle: (String, String) -> String = { course, title ->
-        "🎓 UE Exam ($course): $title"
+        "UE Exam ($course): $title"
     }
     override val notifAssignmentStage7d = "7 days remaining"
     override val notifAssignmentStage2h = "Starts in 2 hours"
@@ -1515,7 +1525,7 @@ object SwahiliStrings : AppStrings {
         "Kipindi kijacho: $day • $name saa $time, chumba $room"
     }
     override val sessionDoneToggle = "Tayari"
-    override val sessionCompletedBadge = "Tayari ✓"
+    override val sessionCompletedBadge = "Tayari"
     override val finishedAddAssignmentPrompt = "Kuna kazi ya somo hili?"
     override val finishedPendingAssignmentsPrompt: (Int) -> String = { n -> "$n zinasubiri • + Ongeza" }
     override val noClassScheduledEnjoy = "Hakuna vipindi vilivyopangwa leo. Tumia muda huu kujisomea au kupumzika!"
@@ -1761,6 +1771,11 @@ object SwahiliStrings : AppStrings {
     override val personaliseTitle = "Muonekano wa Programu"
     override val personaliseSubtitle = "Badilisha rangi, picha ya nyuma na mpangilio wa mwanga"
     override val personaliseThemeModeTitle = "Hali ya Mwanga"
+    override val themeStyleTitle = "Mtindo wa Rangi na Picha"
+    override val themeStyleSubtitle = "Rangi thabiti zinazodumu siku nzima"
+    override val themeStyleGents = "Wavulana"
+    override val themeStyleLadies = "Wasichana"
+    override val themeStyleClassic = "Kiotomatiki"
     override val themeAutoTime = "Otomatiki (Kulingana na Muda)"
     override val themeLight = "Mwangaza"
     override val themeDark = "Giza"
@@ -1836,54 +1851,54 @@ object SwahiliStrings : AppStrings {
     override val checkInNotePlaceholder = "Andika dokezo fupi la maandalizi ya wiki ijayo (hiari)..."
     override val checkInSubmit = "Hifadhi Tathmini"
 
-    override val notifScheduleUpdatedTitle = "Ratiba Imesasishwa ✨"
+    override val notifScheduleUpdatedTitle = "Ratiba Imesasishwa"
     override val notifScheduleUpdatedBody: (String, String) -> String = { stream, group ->
         "Ratiba yako ya $stream ($group) imesasishwa kikamilifu."
     }
     override val notifTomorrowSingleTitle: (String, String) -> String = { day, course ->
-        "Kesho ($day): $course 📚"
+        "Kesho ($day): $course"
     }
     override val notifTomorrowMultiTitle: (String, Int) -> String = { day, count ->
-        "Kesho ($day): Vipindi $count 📚"
+        "Kesho ($day): Vipindi $count"
     }
     override val notifTomorrowSingleBody: (String, String) -> String = { time, room ->
-        "Kinaanza kesho saa $time katika ukumbi $room. Kagua kazi zako na kumbukumbu!"
+        "Kinaanza kesho saa $time katika ukumbi $room. Kagua kazi zako na kumbukumbu."
     }
     override val notifTomorrowMultiBody: (String, String, String) -> String = { course, time, room ->
-        "Cha kwanza: $course saa $time katika ukumbi $room. Kagua kazi zako!"
+        "Cha kwanza: $course saa $time katika ukumbi $room."
     }
     override val notifMorningTitle: (Int) -> String = { count ->
-        if (count == 1) "Habari za Asubuhi! Kipindi 1 leo 🌅"
-        else "Habari za Asubuhi! Vipindi $count leo 🌅"
+        if (count == 1) "Ratiba ya Leo: Kipindi 1"
+        else "Ratiba ya Leo: Vipindi $count"
     }
     override val notifMorningBody: (String, String, String, Int) -> String = { course, time, room, total ->
         val extra = if (total > 1) " (pamoja na vingine ${total - 1} leo)" else ""
         "Cha kwanza: $course saa $time katika ukumbi $room$extra."
     }
-    override val notifOneHourTitle: (String) -> String = { course -> "$course baada ya Saa 1 ⏳" }
+    override val notifOneHourTitle: (String) -> String = { course -> "$course baada ya Saa 1" }
     override val notifOneHourBody: (String, String, String) -> String = { type, time, roomClause ->
         "$type kinaanza saa $time$roomClause."
     }
-    override val notifThirtyMinTitle: (String) -> String = { course -> "$course baada ya Dakika 30 🏃" }
+    override val notifThirtyMinTitle: (String) -> String = { course -> "$course baada ya Dakika 30" }
     override val notifThirtyMinBodyWithRoom: (String) -> String = { room ->
-        "Elekea katika ukumbi $room. Hakikisha daftari na vifaa vyako viko tayari!"
+        "Kinaanza hivi karibuni katika ukumbi $room. Weka vifaa vyako tayari."
     }
     override val notifThirtyMinBodyNoRoom: (String) -> String = { course ->
-        "Jiandae kwa $course. Hakikisha daftari na vifaa vyako viko tayari!"
+        "Jiandae kwa $course. Weka vifaa vyako tayari."
     }
-    override val notifStartNowTitle: (String) -> String = { course -> "$course Kinaanza Sasa! 🔔" }
-    override val notifFocusCompleteTitle = "Kipindi cha Umakini Kimekamilika! 🎯"
+    override val notifStartNowTitle: (String) -> String = { course -> "$course Kinaanza Sasa" }
+    override val notifFocusCompleteTitle = "Kipindi cha Umakini Kimekamilika"
     override val notifFocusCompleteBody: (Int, String) -> String = { mins, label ->
-        "Umekamilisha dakika $mins za kusoma kwa umakini ($label). Hongera!"
+        "Umekamilisha dakika $mins za kusoma kwa umakini ($label)."
     }
-    override val notifReminderTitle: (String) -> String = { title -> "Kikumbusho: $title ⏰" }
+    override val notifReminderTitle: (String) -> String = { title -> "Kikumbusho: $title" }
     override val notifReminderDueBody: (String) -> String = { cat -> "Muda umefika ($cat)" }
-    override val notifPostLectureTitle: (String) -> String = { course -> "Kipindi cha $course kilikuwaje? ✨" }
+    override val notifPostLectureTitle: (String) -> String = { course -> "Tathmini: $course" }
     override val notifPostLectureBody: (String, String) -> String = { type, endTime ->
-        "Kipindi chako ($type) kimeisha saa $endTime. Gusa kufanya tathmini fupi!"
+        "Kipindi chako ($type) kimeisha saa $endTime. Gusa kufanya tathmini fupi."
     }
-    override val notifTestTitle = "Arifa za Kumbusho la Ratiba Zinafanya Kazi 🔔"
-    override val notifTestBody = "Vikumbusho vya masomo, tathmini za baada ya kipindi na kengele za siku zote zimesawazishwa!"
+    override val notifTestTitle = "Arifa za Kumbusho la Ratiba Zinafanya Kazi"
+    override val notifTestBody = "Vikumbusho vya masomo, tathmini za baada ya kipindi na kengele za siku zote zimesawazishwa."
     override val notifActionRateClass = "Tathmini Kipindi"
     override val notifActionDismiss = "Ondoa"
     override val notifActionStopAlarm = "Zima"
@@ -1893,7 +1908,7 @@ object SwahiliStrings : AppStrings {
     override val notifCampusNewsSub = "Habari za Chuo"
     override val errorGenericOffline = "Hali ya nje ya mtandao inatumika. Ratiba iliyohifadhiwa inatumika."
 
-    override val helloUser: (String, String) -> String = { name, icon -> "Habari, $name! $icon" }
+    override val helloUser: (String, String) -> String = { name, _ -> "Habari, $name" }
     override val yearLabel: (Int) -> String = { yr -> "Mwaka wa $yr" }
     override val groupLabel: (String) -> String = { grp -> "Kundi $grp" }
     override val changeStreamBtn = "Badili Mkondo"
@@ -1905,23 +1920,23 @@ object SwahiliStrings : AppStrings {
     override val statTasks = "Kazi"
     override val statDone = "Tayari"
     override val lecturerPrefix: (String) -> String = { name -> "Mhadhiri: $name" }
-    override val wellDoneToday: (String) -> String = { name -> "Hongera sana leo, $name!" }
+    override val wellDoneToday: (String) -> String = { name -> "Vipindi vimekamilika leo, $name" }
     override val allDoneBody: (Int) -> String = { n ->
-        if (n == 1) "Umekamilisha kipindi 1 kilichopangwa leo. Pumzika au anza kipindi cha Umakini wa Kusoma."
-        else "Umekamilisha vipindi vyote $n vilivyopangwa leo. Pumzika au anza kipindi cha Umakini wa Kusoma."
+        if (n == 1) "Umekamilisha kipindi 1 kilichopangwa leo."
+        else "Umekamilisha vipindi vyote $n vilivyopangwa leo."
     }
     override val nextScheduledLine: (String, String, String) -> String = { day, time, name ->
         "Kipindi kijacho: $day saa $time • $name"
     }
-    override val freeDayBadge = "SIKU HURU ✨"
-    override val freeDayHeadline = "Hakuna Vipindi Vilivyopangwa Leo 🌸"
-    override val freeDaySubBody = "Nafasi nzuri ya kujisomea binafsi au kupumzika."
+    override val freeDayBadge = "SIKU HURU"
+    override val freeDayHeadline = "Hakuna Vipindi Vilivyopangwa Leo"
+    override val freeDaySubBody = "Muda wazi kwa kujisomea binafsi au kukamilisha kazi."
     override val upNextLine: (String, String, String) -> String = { day, time, name ->
         "Kinachofuata: $day saa $time • $name"
     }
     override val todaysTimelineTitle = "Ratiba ya Leo"
     override val viewFullWeek = "Wiki Nzima"
-    override val emptyTimelineBody = "Hakuna vipindi vya chuo leo. Furahia siku yako! 🌸"
+    override val emptyTimelineBody = "Hakuna vipindi vya chuo vilivyopangwa leo."
     override val switchProgrammeTitle = "Badilisha Programu ya Masomo"
     override val switchAndView = "Badili na Tazama"
     override val applyLabel = "Tumia"
@@ -1969,8 +1984,8 @@ object SwahiliStrings : AppStrings {
     override val reportCopyBtn = "Nakili"
     override val reportCopiedToast = "Ujumbe umenakiliwa!"
     override val reportEmptyError = "Tafadhali andika maelezo mafupi ya kosa au marekebisho."
-    override val authTagline = "Karibu — Umezaliwa Kung'aa ✨"
-    override val authMotto = "Panga • Jiandae • Fanikiwa"
+    override val authTagline = "Mpangilio wa Ratiba na Mitihani"
+    override val authMotto = "Ratiba • Kazi • Umakini"
     override val authPhoneSupport = "Akaunti mpya zinaingia kwa namba ya simu (hakuna msimbo wa ujumbe unaohitajika)."
     override val authIdentifierSupport = "Tumia namba yako ya simu, au barua pepe ikiwa ulijisajili awali."
     override val authViewTerms = "Tazama Masharti na Sera ya Faragha"
@@ -1994,7 +2009,7 @@ object SwahiliStrings : AppStrings {
     override val personaliseDisplayName = "Jina Linaloonekana"
     override val personaliseDisplayNameSub = "Linatumika kwenye salamu na ratiba zako za kila siku."
     override val personaliseBuiltinWallpapers = "Au chagua picha zilizopo za mandhari:"
-    override val settingsAudioTitle = "Sauti za Ndani na Sauti Zako 🎵"
+    override val settingsAudioTitle = "Sauti za Arifa na Umakini"
     override val settingsAudioSub = "Gusa sauti yoyote hapo chini kuisikiliza."
     override val settingsUploadMp3 = "Pakia Sauti"
     override val settingsSoundAssignTitle = "Mpangilio wa Sauti"
@@ -2034,7 +2049,7 @@ object SwahiliStrings : AppStrings {
     override val notifAssignmentStage1h = "Mwisho ni saa 1 ijayo"
     override val notifAssignmentStageDue = "Mwisho ni sasa"
     override val notifAssignmentTitle: (String, String) -> String = { course, title ->
-        "📝 $course: $title"
+        "$course: $title"
     }
     override val playMigrationTitle = "Tumehamia Google Play Store"
     override val playMigrationBody = "Toleo hili la majaribio limesitishwa. Tafadhali pakua toleo rasmi kupitia Google Play Store ili kuendelea kupata maboresho ya ratiba. Wasifu wako, mfululizo wa siku, na taarifa zako zote zimehifadhiwa salama kwenye akaunti yako. Ukiona tatizo la kusakinisha, futa kwanza toleo hili la majaribio kisha ingia tena."
@@ -2049,41 +2064,41 @@ object SwahiliStrings : AppStrings {
     override val appStreakTotalDaysLabel: (Int) -> String = { total -> "Siku $total hai" }
     override val appStreakFreezesPill: (Int, Int) -> String = { count, max -> "Kinga $count/$max" }
     override val appStreakSavedByFreeze: (Int) -> String = { used ->
-        if (used == 1) "Kinga ya siku 1 imeokoa mfululizo wako!" else "Kinga ya siku $used imeokoa mfululizo wako!"
+        if (used == 1) "Kinga ya siku 1 imeokoa mfululizo wako." else "Kinga ya siku $used imeokoa mfululizo wako."
     }
     override val appStreakEarnedFreeze: (Int, Int) -> String = { count, max ->
-        "Hongera! Umepata Kinga +1 ($count/$max)"
+        "Umepata Kinga +1 ($count/$max)"
     }
-    override val appStreakFreshStartTitle = "Mwanzo Mpya — Siku ya 1!"
+    override val appStreakFreshStartTitle = "Mfululizo wa Siku ya 1"
     override val appStreakFreshStartSub: (Int) -> String = { prev ->
-        if (prev > 1) "Mfululizo uliopita ulikuwa siku $prev. Anza mpya leo!" else "Karibu tena! Tembelea kila siku kukuza moto wako."
+        if (prev > 1) "Mfululizo uliopita ulikuwa siku $prev. Anza mpya leo." else "Fungua kila siku kuendeleza mfululizo wako."
     }
-    override val appStreakDayOneWelcome = "Moto wako umewaka! Tembelea kila siku kuukuza."
+    override val appStreakDayOneWelcome = "Siku ya 1 imerekodiwa. Fungua kila siku kujenga mfululizo."
     override val appStreakKeepGoingSub: (Int) -> String = { daysLeft ->
-        if (daysLeft == 1) "Bado siku 1 tu kupata Kinga ya Mfululizo!" else "Zimebaki siku $daysLeft kupata Kinga ijayo!"
+        if (daysLeft == 1) "Imebaki siku 1 kupata Kinga ya Mfululizo" else "Zimebaki siku $daysLeft kupata Kinga ijayo"
     }
-    override val appStreakMaxFreezeSub = "Kinga za juu (siku 2) ziko tayari kukulinda!"
+    override val appStreakMaxFreezeSub = "Kinga za juu (siku 2) zimewashwa"
     override val appStreakNextFreezeHint: (Int) -> String = { daysLeft ->
         "Siku $daysLeft zaidi mfululizo kupata Kinga +1"
     }
-    override val appStreakCelebrationBtn = "Endelea Vivyo Hivyo!"
+    override val appStreakCelebrationBtn = "Endelea"
     override val appStreakDetailsTitle = "Mfululizo wa Kutembelea App"
     override val appStreakFreezeRuleTitle = "Kinga ya Mfululizo (Upeo Siku 2)"
     override val appStreakFreezeRuleDesc = "Unapata Kinga +1 kila baada ya siku 7 mfululizo (upeo ni 2). Ukikosa siku 1 au 2, Kinga inalinda mfululizo wako moja kwa moja."
-    override val appStreakStageSpark = "Cheche ya Mwanzo"
-    override val appStreakStageFlame = "Moto Thabiti"
-    override val appStreakStageScholar = "Moto wa Msomi"
-    override val appStreakStageChampion = "Bingwa wa Dhahabu"
+    override val appStreakStageSpark = "Mwanzo"
+    override val appStreakStageFlame = "Thabiti"
+    override val appStreakStageScholar = "Msomi"
+    override val appStreakStageChampion = "Bingwa"
     override val appStreakStatCurrent = "Sasa"
     override val appStreakStatBest = "Rekodi"
     override val appStreakStatTotal = "Jumla Siku"
     override val appStreakCardCta = "Gusa kuona hatua na kinga zako"
 
     override val notifCatTitle: (String, String) -> String = { course, title ->
-        "⏳ Jaribio/CAT ($course): $title"
+        "Jaribio/CAT ($course): $title"
     }
     override val notifExamTitle: (String, String) -> String = { course, title ->
-        "🎓 Mtihani ($course): $title"
+        "Mtihani ($course): $title"
     }
     override val notifAssignmentStage7d = "Zimebaki siku 7"
     override val notifAssignmentStage2h = "Unaanza baada ya saa 2"

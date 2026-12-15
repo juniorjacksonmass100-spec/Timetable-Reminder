@@ -1,22 +1,46 @@
 package com.example.ui.theme
 
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.example.R
 import java.util.Calendar
 
-enum class TimeCategory(val label: String, val icon: String) {
-    DAWN("Dawn", "🌅"),
-    MORNING("Morning", "☀️"),
-    AFTERNOON("Afternoon", "🌤️"),
-    EVENING("Evening", "🌇"),
-    NIGHT("Night", "🌙")
+enum class TimeCategory(val label: String) {
+    DAWN("Dawn"),
+    MORNING("Morning"),
+    AFTERNOON("Afternoon"),
+    EVENING("Evening"),
+    NIGHT("Night")
+}
+
+enum class ThemeStyle(val key: String) {
+    GENTS("GENTS"),
+    LADIES("LADIES"),
+    CLASSIC("CLASSIC");
+
+    companion object {
+        fun parse(raw: String?): ThemeStyle {
+            return entries.firstOrNull { it.key.equals(raw?.trim(), ignoreCase = true) } ?: CLASSIC
+        }
+    }
+}
+
+@DrawableRes
+fun resolveDefaultAvatarRes(themeStyle: String?): Int {
+    return when (ThemeStyle.parse(themeStyle)) {
+        ThemeStyle.GENTS -> R.drawable.img_avatar_male_anime
+        ThemeStyle.LADIES -> R.drawable.img_avatar_female_anime
+        ThemeStyle.CLASSIC -> R.drawable.avatar_student
+    }
 }
 
 @Immutable
 data class TimeThemePalette(
     val category: TimeCategory,
+    val style: ThemeStyle = ThemeStyle.CLASSIC,
     val isDark: Boolean,
     val primary: Color,
     val primaryContainer: Color,
@@ -37,7 +61,7 @@ data class TimeThemePalette(
 )
 
 val LocalTimeThemePalette = staticCompositionLocalOf {
-    getThemePaletteForTime(TimeCategory.NIGHT, isDark = true)
+    getThemePaletteForTime(TimeCategory.NIGHT, isDark = true, themeStyle = ThemeStyle.GENTS)
 }
 
 object TimeThemeEngine {
@@ -67,59 +91,50 @@ object TimeThemeEngine {
     fun getRandomGreeting(category: TimeCategory, name: String, lang: String = "en"): String {
         if (lang.equals("sw", ignoreCase = true)) {
             return when (category) {
-                TimeCategory.DAWN -> "Alfajiri njema, $name! Siku mpya yenye baraka na umakini inakusubiri. ✨"
-                TimeCategory.MORNING -> "Habari za asubuhi, $name! Siku mpya, nafasi mpya ya kufanya maendeleo."
-                TimeCategory.AFTERNOON -> "Habari za mchana, $name! Endelea na kasi nzuri katika vipindi vyako."
-                TimeCategory.EVENING -> "Habari za jioni, $name! Umefanya vyema leo, pumzika na kagua maandalizi."
-                TimeCategory.NIGHT -> "Usiku mwema, $name! Pumzika kwa amani na uwe tayari kwa kesho. 🌙"
+                TimeCategory.DAWN -> "Alfajiri njema, $name. Ratiba ya leo iko tayari."
+                TimeCategory.MORNING -> "Habari za asubuhi, $name. Angalia vipindi vyako vya leo."
+                TimeCategory.AFTERNOON -> "Habari za mchana, $name. Endelea na ratiba yako ya mchana."
+                TimeCategory.EVENING -> "Habari za jioni, $name. Kagua maandalizi ya kesho."
+                TimeCategory.NIGHT -> "Usiku mwema, $name. Kagua ratiba ya kesho kabla ya kupumzika."
             }
         }
-        val greetings = when (category) {
-            TimeCategory.DAWN -> listOf(
-                "Rise and shine, $name! A calm new day is ready for deep focus. ✨",
-                "Early dawn peace, $name. Quiet hours bring clarity.",
-                "Good dawn, $name! Ahead of the schedule and ready to excel."
-            )
-            TimeCategory.MORNING -> listOf(
-                "Good morning, $name! Fresh focus and another chance to make steady progress.",
-                "Rise and shine, $name! Let's make today count.",
-                "Hey $name! Bright morning energy—check what's lined up next."
-            )
-            TimeCategory.AFTERNOON -> listOf(
-                "Hey $name! Hope your day is flowing smoothly. Here is what comes next.",
-                "Good afternoon, $name! Keep the momentum going strong.",
-                "Hey $name! Stay sharp and refreshed for your afternoon sessions."
-            )
-            TimeCategory.EVENING -> listOf(
-                "Good evening, $name! Great work getting through today—let's wrap up cleanly.",
-                "Sunset review time, $name. Celebrate today's progress!",
-                "Hey $name! Take a breath and glance at tomorrow's preparation."
-            )
-            TimeCategory.NIGHT -> listOf(
-                "Hey $name! Getting late—prep lightly for tomorrow and recharge well. 🌙",
-                "Good night, $name! Brilliant effort today. Rest well.",
-                "Rest peacefully, $name. Tomorrow brings a fresh start."
-            )
+        return when (category) {
+            TimeCategory.DAWN -> "Good early morning, $name. Your schedule for today is ready."
+            TimeCategory.MORNING -> "Good morning, $name. Here is what is lined up today."
+            TimeCategory.AFTERNOON -> "Good afternoon, $name. Stay on track with your remaining sessions."
+            TimeCategory.EVENING -> "Good evening, $name. Review tomorrow's schedule and deadlines."
+            TimeCategory.NIGHT -> "Good evening, $name. Check tomorrow's classes before winding down."
         }
-        return greetings.first()
     }
 }
 
-fun getThemePaletteForTime(category: TimeCategory, isDark: Boolean): TimeThemePalette {
-    // Layered Obsidian Dark & Crisp Frosted Light base tokens
-    val obsidianBase = Color(0xFF0B0E17)
-    val obsidianSurface = Color(0xFF131826)
-    val obsidianVariant = Color(0xFF1B2236)
-    val obsidianCard = Color(0xE8141A29)
-    val obsidianTextPrimary = Color(0xFFF3F6FC)
-    val obsidianTextSecondary = Color(0xFF9EA8C4)
+fun getThemePaletteForTime(
+    category: TimeCategory,
+    isDark: Boolean,
+    themeStyle: ThemeStyle = ThemeStyle.CLASSIC
+): TimeThemePalette {
+    // Dedicated, consistent Gents & Ladies themes unaffected by time-of-day hue shifts
+    if (themeStyle == ThemeStyle.GENTS) {
+        return buildGentsPalette(category = category, isDark = isDark)
+    }
+    if (themeStyle == ThemeStyle.LADIES) {
+        return buildLadiesPalette(category = category, isDark = isDark)
+    }
 
-    val lightBase = Color(0xFFF4F6FB)
+    // Classic Time-of-Day Dynamic palettes (higher contrast textSecondary for legibility)
+    val obsidianBase = Color(0xFF0A0D16)
+    val obsidianSurface = Color(0xFF131826)
+    val obsidianVariant = Color(0xFF1C2338)
+    val obsidianCard = Color(0xEB141A2A)
+    val obsidianTextPrimary = Color(0xFFF5F7FC)
+    val obsidianTextSecondary = Color(0xFFB4C0DA)
+
+    val lightBase = Color(0xFFF3F6FB)
     val lightSurface = Color(0xFFFFFFFF)
-    val lightVariant = Color(0xFFEAF0FA)
-    val lightCard = Color(0xF5FFFFFF)
-    val lightTextPrimary = Color(0xFF10172A)
-    val lightTextSecondary = Color(0xFF52607D)
+    val lightVariant = Color(0xFFE7EEF9)
+    val lightCard = Color(0xF7FFFFFF)
+    val lightTextPrimary = Color(0xFF0F172A)
+    val lightTextSecondary = Color(0xFF3E4C67)
 
     return when (category) {
         TimeCategory.DAWN -> {
@@ -127,6 +142,7 @@ fun getThemePaletteForTime(category: TimeCategory, isDark: Boolean): TimeThemePa
             val secondary = Color(0xFFF59E0B)
             buildPalette(
                 category = TimeCategory.DAWN,
+                style = ThemeStyle.CLASSIC,
                 isDark = isDark,
                 primary = primary,
                 primaryContainer = if (isDark) Color(0xFF2D1D24) else Color(0xFFFFEAE3),
@@ -148,6 +164,7 @@ fun getThemePaletteForTime(category: TimeCategory, isDark: Boolean): TimeThemePa
             val secondary = Color(0xFF10B981)
             buildPalette(
                 category = TimeCategory.MORNING,
+                style = ThemeStyle.CLASSIC,
                 isDark = isDark,
                 primary = primary,
                 primaryContainer = if (isDark) Color(0xFF1E1D3B) else Color(0xFFECE9FF),
@@ -169,6 +186,7 @@ fun getThemePaletteForTime(category: TimeCategory, isDark: Boolean): TimeThemePa
             val secondary = Color(0xFF14B8A6)
             buildPalette(
                 category = TimeCategory.AFTERNOON,
+                style = ThemeStyle.CLASSIC,
                 isDark = isDark,
                 primary = primary,
                 primaryContainer = if (isDark) Color(0xFF14253B) else Color(0xFFE0F2FE),
@@ -190,6 +208,7 @@ fun getThemePaletteForTime(category: TimeCategory, isDark: Boolean): TimeThemePa
             val secondary = Color(0xFF8B5CF6)
             buildPalette(
                 category = TimeCategory.EVENING,
+                style = ThemeStyle.CLASSIC,
                 isDark = isDark,
                 primary = primary,
                 primaryContainer = if (isDark) Color(0xFF2B1830) else Color(0xFFFCE7F3),
@@ -211,6 +230,7 @@ fun getThemePaletteForTime(category: TimeCategory, isDark: Boolean): TimeThemePa
             val secondary = Color(0xFF38BDF8)
             buildPalette(
                 category = TimeCategory.NIGHT,
+                style = ThemeStyle.CLASSIC,
                 isDark = true,
                 primary = primary,
                 primaryContainer = Color(0xFF1D1D3B),
@@ -229,8 +249,107 @@ fun getThemePaletteForTime(category: TimeCategory, isDark: Boolean): TimeThemePa
     }
 }
 
+private fun buildGentsPalette(
+    category: TimeCategory,
+    isDark: Boolean
+): TimeThemePalette {
+    return if (isDark) {
+        val base = Color(0xFF090D14)
+        val surface = Color(0xFF121926)
+        val variant = Color(0xFF1B2538)
+        buildPalette(
+            category = category,
+            style = ThemeStyle.GENTS,
+            isDark = true,
+            primary = Color(0xFF3B82F6),
+            primaryContainer = Color(0xFF162744),
+            onPrimaryContainer = Color(0xFFDBEAFE),
+            secondary = Color(0xFF0EA5E9),
+            base = base,
+            surface = surface,
+            variant = variant,
+            card = Color(0xEB121A28),
+            textPrimary = Color(0xFFF4F7FC),
+            textSecondary = Color(0xFFB3C2DA),
+            glow = Color(0xFF60A5FA),
+            bgColors = listOf(Color(0xFF0D1524), base, Color(0xFF070A10))
+        )
+    } else {
+        val base = Color(0xFFF1F5FA)
+        val surface = Color(0xFFFFFFFF)
+        val variant = Color(0xFFE3EBF6)
+        buildPalette(
+            category = category,
+            style = ThemeStyle.GENTS,
+            isDark = false,
+            primary = Color(0xFF1D4ED8),
+            primaryContainer = Color(0xFFDBEAFE),
+            onPrimaryContainer = Color(0xFF0F295C),
+            secondary = Color(0xFF0284C7),
+            base = base,
+            surface = surface,
+            variant = variant,
+            card = Color(0xF7FFFFFF),
+            textPrimary = Color(0xFF0F172A),
+            textSecondary = Color(0xFF3B4B66),
+            glow = Color(0xFF3B82F6),
+            bgColors = listOf(Color(0xFFE6EEF9), Color(0xFFF2F6FC), base)
+        )
+    }
+}
+
+private fun buildLadiesPalette(
+    category: TimeCategory,
+    isDark: Boolean
+): TimeThemePalette {
+    return if (isDark) {
+        val base = Color(0xFF110A15)
+        val surface = Color(0xFF1B1222)
+        val variant = Color(0xFF281B33)
+        buildPalette(
+            category = category,
+            style = ThemeStyle.LADIES,
+            isDark = true,
+            primary = Color(0xFFE11D74),
+            primaryContainer = Color(0xFF39172E),
+            onPrimaryContainer = Color(0xFFFCE7F3),
+            secondary = Color(0xFFD4A373),
+            base = base,
+            surface = surface,
+            variant = variant,
+            card = Color(0xEB1B1222),
+            textPrimary = Color(0xFFFAF5FA),
+            textSecondary = Color(0xFFCCBAD2),
+            glow = Color(0xFFF472B6),
+            bgColors = listOf(Color(0xFF1C1023), base, Color(0xFF0B070E))
+        )
+    } else {
+        val base = Color(0xFFFAF4F7)
+        val surface = Color(0xFFFFFFFF)
+        val variant = Color(0xFFF3E7EE)
+        buildPalette(
+            category = category,
+            style = ThemeStyle.LADIES,
+            isDark = false,
+            primary = Color(0xFFBE185D),
+            primaryContainer = Color(0xFFFCE7F3),
+            onPrimaryContainer = Color(0xFF590D35),
+            secondary = Color(0xFFB47B56),
+            base = base,
+            surface = surface,
+            variant = variant,
+            card = Color(0xF8FFFFFF),
+            textPrimary = Color(0xFF1E1321),
+            textSecondary = Color(0xFF553F5B),
+            glow = Color(0xFFEC4899),
+            bgColors = listOf(Color(0xFFF9EAF2), Color(0xFFFAF4F7), base)
+        )
+    }
+}
+
 private fun buildPalette(
     category: TimeCategory,
+    style: ThemeStyle,
     isDark: Boolean,
     primary: Color,
     primaryContainer: Color,
@@ -245,7 +364,7 @@ private fun buildPalette(
     glow: Color,
     bgColors: List<Color>
 ): TimeThemePalette {
-    val borderBase = if (isDark) Color.White.copy(alpha = 0.09f) else Color(0xFF1E293B).copy(alpha = 0.08f)
+    val borderBase = if (isDark) Color.White.copy(alpha = 0.11f) else Color(0xFF1E293B).copy(alpha = 0.10f)
     val heroColors = if (isDark) {
         listOf(primaryContainer, surface.copy(alpha = 0.96f), primary.copy(alpha = 0.22f))
     } else {
@@ -253,6 +372,7 @@ private fun buildPalette(
     }
     return TimeThemePalette(
         category = category,
+        style = style,
         isDark = isDark,
         primary = primary,
         primaryContainer = primaryContainer,
@@ -271,7 +391,7 @@ private fun buildPalette(
         ctaBrush = Brush.horizontalGradient(listOf(primary, primary.copy(alpha = 0.85f).compositeOverSafe(secondary))),
         cardStrokeBrush = Brush.verticalGradient(
             listOf(
-                if (isDark) Color.White.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.9f),
+                if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.92f),
                 borderBase
             )
         )

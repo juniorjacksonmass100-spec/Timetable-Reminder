@@ -39,10 +39,12 @@ import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.PremiumSurfaceCard
 import com.example.ui.components.ScreenBackHeader
 import com.example.ui.components.StatusPill
+import com.example.ui.components.ThemeStyleSelectorRow
 import com.example.ui.components.premiumOutlinedFieldColors
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
+import com.example.ui.theme.resolveDefaultAvatarRes
 import java.io.File
 
 @Composable
@@ -98,7 +100,7 @@ fun PersonalisationScreen(
         ) {
             item {
                 ScreenBackHeader(
-                    title = "${strings.personaliseTitle} 🎨",
+                    title = strings.personaliseTitle,
                     subtitle = strings.personaliseSubtitle,
                     onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
                 )
@@ -165,6 +167,7 @@ fun PersonalisationScreen(
                                     )
                                 },
                                 onResetAvatar = { viewModel.removeAvatar() },
+                                onSelectThemeStyle = { viewModel.setThemeStyle(it) },
                                 modifier = Modifier.weight(1f)
                             )
                             DisplayNameEditorCard(
@@ -189,7 +192,8 @@ fun PersonalisationScreen(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
-                            onResetAvatar = { viewModel.removeAvatar() }
+                            onResetAvatar = { viewModel.removeAvatar() },
+                            onSelectThemeStyle = { viewModel.setThemeStyle(it) }
                         )
                     }
                     item {
@@ -289,6 +293,7 @@ private fun AvatarEditorCard(
     context: android.content.Context,
     onPickPhoto: () -> Unit,
     onResetAvatar: () -> Unit,
+    onSelectThemeStyle: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     PremiumSurfaceCard(modifier = modifier, contentPadding = 22.dp) {
@@ -322,7 +327,7 @@ private fun AvatarEditorCard(
                     )
                 } else {
                     Image(
-                        painter = painterResource(id = R.drawable.avatar_student),
+                        painter = painterResource(id = resolveDefaultAvatarRes(profile.themeStyle)),
                         contentDescription = strings.personaliseTabProfile,
                         modifier = Modifier
                             .fillMaxSize()
@@ -372,6 +377,24 @@ private fun AvatarEditorCard(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = strings.themeStyleTitle,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = palette.textPrimary,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            ThemeStyleSelectorRow(
+                selectedStyle = profile.themeStyle,
+                gentsLabel = strings.themeStyleGents,
+                ladiesLabel = strings.themeStyleLadies,
+                classicLabel = strings.themeStyleClassic,
+                onSelect = onSelectThemeStyle
+            )
         }
     }
 }

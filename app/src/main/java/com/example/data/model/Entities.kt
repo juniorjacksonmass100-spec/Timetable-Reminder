@@ -30,6 +30,7 @@ data class UserProfile(
     val backgroundBlur: Float = 0f,
     val backgroundBrightness: Float = 0.85f,
     val themeMode: String = "AUTO_TIME",     // AUTO_TIME, PERMANENT_LIGHT, PERMANENT_DARK
+    val themeStyle: String = "GENTS",        // GENTS, LADIES, CLASSIC
     val reducedMotion: Boolean = false,
     val defaultSoundKey: String = "sound_cute_notification",
     val vibrationEnabled: Boolean = true,

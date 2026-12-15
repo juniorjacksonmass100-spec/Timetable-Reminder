@@ -243,12 +243,17 @@ fun StatusUpdatesQuickActionCard(
                     .fillMaxSize()
                     .padding(vertical = 10.dp, horizontal = 8.dp)
             ) {
-                Text(text = "📢", fontSize = 22.sp)
+                Icon(
+                    imageVector = Icons.Default.Campaign,
+                    contentDescription = strings.navStatusUpdates,
+                    tint = accentColor,
+                    modifier = Modifier.size(22.dp)
+                )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = strings.navStatusUpdates,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

@@ -177,7 +177,7 @@ fun ReviewComposerDialog(
                             },
                             label = {
                                 Text(
-                                    text = if (isRecommended) "${tpl.label} ★" else tpl.label,
+                                    text = if (isRecommended) "${tpl.label} (Suggested)" else tpl.label,
                                     fontSize = 11.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                 )

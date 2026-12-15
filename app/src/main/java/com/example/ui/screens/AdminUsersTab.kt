@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -515,7 +516,7 @@ private fun LiveActiveUsersGoalCard(
                         }
                         Text(
                             text = if (goalReached) {
-                                "Milestone reached! $activeCount students active before ${goalStatus.targetLabel} 🎉"
+                                "Milestone reached: $activeCount students active before ${goalStatus.targetLabel}"
                             } else {
                                 "${goalStatus.remainingNeeded} more to go • ${goalStatus.daysRemaining}d ${goalStatus.hoursRemaining}h left (~${goalStatus.dailyPaceNeeded}/day)"
                             },
@@ -584,19 +585,19 @@ private fun LiveActiveUsersGoalCard(
                     GoalMiniStatPill(
                         label = "Phone Users",
                         value = "$phoneCount",
-                        icon = "📱",
+                        icon = Icons.Default.Phone,
                         modifier = Modifier.weight(1f)
                     )
                     GoalMiniStatPill(
                         label = "Email Users",
                         value = "$emailCount",
-                        icon = "✉️",
+                        icon = Icons.Default.Email,
                         modifier = Modifier.weight(1f)
                     )
                     GoalMiniStatPill(
                         label = "Universities",
                         value = "${universitiesBreakdown.size}",
-                        icon = "🏛️",
+                        icon = Icons.Default.AccountBalance,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -730,7 +731,7 @@ private fun CuteGoalMascotBadge(
 private fun GoalMiniStatPill(
     label: String,
     value: String,
-    icon: String,
+    icon: ImageVector,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTimeThemePalette.current
@@ -743,7 +744,18 @@ private fun GoalMiniStatPill(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp)
         ) {
-            Text(text = "$icon $value", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = palette.textPrimary)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = palette.primary,
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(text = value, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = palette.textPrimary)
+            }
             Text(text = label, fontSize = 10.sp, color = palette.textSecondary, maxLines = 1)
         }
     }

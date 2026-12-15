@@ -402,9 +402,9 @@ class MainActivity : ComponentActivity() {
                                 title = {
                                     Text(
                                         text = if (isMandatoryMigration) {
-                                            "${appStrings.playMigrationTitle} 🚀"
+                                            appStrings.playMigrationTitle
                                         } else {
-                                            "${appStrings.updatesRecommendedTitle(versionLabel)} ✨"
+                                            appStrings.updatesRecommendedTitle(versionLabel)
                                         },
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,

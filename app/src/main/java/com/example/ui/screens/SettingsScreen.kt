@@ -17,6 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,6 +52,7 @@ import com.example.ui.components.ReportErrorQuickActionCard
 import com.example.ui.components.ScreenBackHeader
 import com.example.ui.components.StatusPill
 import com.example.ui.components.TermsAndPrivacySheet
+import com.example.ui.components.ThemeStyleSelectorRow
 import com.example.ui.components.resolveSelectionFromProfile
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
@@ -127,7 +131,7 @@ fun SettingsScreen(
         ) {
             item {
                 ScreenBackHeader(
-                    title = "${strings.settingsTitle} ⚙️",
+                    title = strings.settingsTitle,
                     subtitle = strings.settingsSubtitle,
                     onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
                 )
@@ -380,7 +384,7 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "${strings.settingsTestNotification} 🔔",
+                            text = strings.settingsTestNotification,
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
@@ -663,15 +667,45 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    Text(
+                        text = strings.themeStyleTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = strings.themeStyleSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary,
+                        modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
+                    )
+                    ThemeStyleSelectorRow(
+                        selectedStyle = profile.themeStyle,
+                        gentsLabel = strings.themeStyleGents,
+                        ladiesLabel = strings.themeStyleLadies,
+                        classicLabel = strings.themeStyleClassic,
+                        onSelect = { viewModel.setThemeStyle(it) }
+                    )
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Text(
+                        text = strings.personaliseThemeModeTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(
-                            "AUTO_TIME" to "${strings.themeAutoTime} 🌅",
-                            "PERMANENT_LIGHT" to "${strings.themeLight} ☀️",
-                            "PERMANENT_DARK" to "${strings.themeDark} 🌙"
-                        ).forEach { (mode, label) ->
+                            Triple("AUTO_TIME", strings.themeAutoTime, Icons.Rounded.Schedule),
+                            Triple("PERMANENT_LIGHT", strings.themeLight, Icons.Rounded.LightMode),
+                            Triple("PERMANENT_DARK", strings.themeDark, Icons.Rounded.DarkMode)
+                        ).forEach { (mode, label, modeIcon) ->
                             val isSelected = profile.themeMode == mode
                             Surface(
                                 color = if (isSelected) palette.primary else palette.surfaceVariant.copy(alpha = 0.55f),
@@ -683,14 +717,22 @@ fun SettingsScreen(
                                     .clip(RoundedCornerShape(AppRadii.sm))
                                     .clickable { viewModel.setThemeMode(mode) }
                             ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
                                     modifier = Modifier.padding(horizontal = 6.dp)
                                 ) {
+                                    Icon(
+                                        imageVector = modeIcon,
+                                        contentDescription = null,
+                                        tint = if (isSelected) Color.White else palette.textSecondary,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = label,
                                         fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                         color = if (isSelected) Color.White else palette.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis

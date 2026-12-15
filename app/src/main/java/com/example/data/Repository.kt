@@ -608,7 +608,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
         if (lastNotified >= versionInfo.latestAppVersion) return
 
         val lang = LanguagePrefs.getLanguage(context)
-        val title = if (lang == "sw") "Toleo Jipya Linapatikana ✨" else "Update Available ✨"
+        val title = if (lang == "sw") "Toleo Jipya Linapatikana" else "Update Available"
         val message = if (lang == "sw") {
             "Toleo jipya la Kumbusho la Ratiba linapatikana. Fungua programu kusasisha."
         } else {

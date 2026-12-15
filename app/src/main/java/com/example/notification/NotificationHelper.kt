@@ -412,23 +412,23 @@ object NotificationHelper {
                 .setUsesChronometer(false)
                 .setShowWhen(false)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
-                .addAction(0, "Resume ▶️", pendingPauseResume)
-                .addAction(0, "Stop ⏹️", pendingStop)
+                .addAction(0, "Resume", pendingPauseResume)
+                .addAction(0, "Stop", pendingStop)
         } else {
             val safeEnd = if (endEpochMillis > System.currentTimeMillis()) {
                 endEpochMillis
             } else {
                 System.currentTimeMillis() + (minsLeft * 60 + secsLeft) * 1000L
             }
-            builder.setContentTitle("Focusing: $courseName 🎯")
+            builder.setContentTitle("Focusing: $courseName")
                 .setContentText("Focus session in progress • Tap to open")
                 .setWhen(safeEnd)
                 .setShowWhen(true)
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
-                .addAction(0, "Pause ⏸️", pendingPauseResume)
-                .addAction(0, "Stop ⏹️", pendingStop)
+                .addAction(0, "Pause", pendingPauseResume)
+                .addAction(0, "Stop", pendingStop)
         }
 
         try {

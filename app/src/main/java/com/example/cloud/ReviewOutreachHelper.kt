@@ -20,11 +20,11 @@ enum class OutreachChannel(val key: String, val label: String) {
 }
 
 enum class ReviewSentiment(val key: String, val label: String, val shortBadge: String) {
-    PENDING_REPLY("PENDING_REPLY", "Pending Reply", "⏳ Pending"),
-    POSITIVE("POSITIVE", "Positive / Happy", "👍 Positive"),
-    ISSUE_REPORTED("ISSUE_REPORTED", "Issue Reported", "⚠️ Issue"),
-    NO_REPLY("NO_REPLY", "No Reply Yet", "🔇 No Reply"),
-    OPTED_OUT("OPTED_OUT", "Opted Out (DNC)", "🚫 Opted Out");
+    PENDING_REPLY("PENDING_REPLY", "Pending Reply", "Pending"),
+    POSITIVE("POSITIVE", "Positive / Happy", "Positive"),
+    ISSUE_REPORTED("ISSUE_REPORTED", "Issue Reported", "Issue"),
+    NO_REPLY("NO_REPLY", "No Reply Yet", "No Reply"),
+    OPTED_OUT("OPTED_OUT", "Opted Out (DNC)", "Opted Out");
 
     companion object {
         fun fromKey(raw: String): ReviewSentiment =

@@ -109,12 +109,17 @@ fun AppUpdatesQuickActionCard(
                     .fillMaxSize()
                     .padding(vertical = 10.dp, horizontal = 8.dp)
             ) {
-                Text(text = if (hasUpdateAvailable) "🚀" else "✨", fontSize = 22.sp)
+                Icon(
+                    imageVector = if (hasUpdateAvailable) Icons.Default.SystemUpdate else Icons.Default.CheckCircle,
+                    contentDescription = strings.appUpdatesTileTitle,
+                    tint = accentColor,
+                    modifier = Modifier.size(22.dp)
+                )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = strings.appUpdatesTileTitle,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     color = palette.textPrimary,
                     maxLines = 1
                 )

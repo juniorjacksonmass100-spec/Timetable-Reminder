@@ -7,12 +7,19 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
+import androidx.compose.material.icons.rounded.Alarm
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -107,7 +114,7 @@ fun ProgressScreen(
         ) {
             item {
                 ScreenBackHeader(
-                    title = "${strings.progressTitle} 📈",
+                    title = strings.progressTitle,
                     subtitle = strings.progressSubtitle,
                     onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
                 )
@@ -179,7 +186,7 @@ fun ProgressScreen(
                                 total = totalAssignments,
                                 percentage = assignmentPercentage,
                                 emptyLabel = strings.progressNoItemsYet,
-                                icon = "📝",
+                                icon = Icons.Rounded.EditNote,
                                 palette = palette
                             )
                         }
@@ -190,7 +197,7 @@ fun ProgressScreen(
                                 total = totalTasks,
                                 percentage = taskPercentage,
                                 emptyLabel = strings.progressNoItemsYet,
-                                icon = "📋",
+                                icon = Icons.AutoMirrored.Rounded.Assignment,
                                 palette = palette
                             )
                         }
@@ -204,7 +211,7 @@ fun ProgressScreen(
                         total = totalAssignments,
                         percentage = assignmentPercentage,
                         emptyLabel = strings.progressNoItemsYet,
-                        icon = "📝",
+                        icon = Icons.Rounded.EditNote,
                         palette = palette
                     )
                 }
@@ -216,7 +223,7 @@ fun ProgressScreen(
                         total = totalTasks,
                         percentage = taskPercentage,
                         emptyLabel = strings.progressNoItemsYet,
-                        icon = "📋",
+                        icon = Icons.AutoMirrored.Rounded.Assignment,
                         palette = palette
                     )
                 }
@@ -291,7 +298,7 @@ fun ProgressScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "${strings.progressCheckInsTitle} 💬",
+                                text = strings.progressCheckInsTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.textPrimary
@@ -315,19 +322,19 @@ fun ProgressScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 RatingSummaryChip(
-                                    text = "🔥 $greatCount ${strings.checkInRateGreat}",
+                                    text = "$greatCount ${strings.checkInRateGreat}",
                                     backgroundColor = palette.primary.copy(alpha = 0.14f),
                                     textColor = palette.textPrimary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 RatingSummaryChip(
-                                    text = "🙂 $okayCount ${strings.checkInRateOkay}",
+                                    text = "$okayCount ${strings.checkInRateOkay}",
                                     backgroundColor = palette.surfaceVariant.copy(alpha = 0.6f),
                                     textColor = palette.textPrimary,
                                     modifier = Modifier.weight(1f)
                                 )
                                 RatingSummaryChip(
-                                    text = "😕 $toughCount ${strings.checkInRateTough}",
+                                    text = "$toughCount ${strings.checkInRateTough}",
                                     backgroundColor = AppStatusColors.Danger.copy(alpha = 0.14f),
                                     textColor = palette.textPrimary,
                                     modifier = Modifier.weight(1f)
@@ -336,9 +343,9 @@ fun ProgressScreen(
 
                             checkIns.take(4).forEach { entry ->
                                 val badge = when (entry.rating) {
-                                    "Great" -> "🔥 ${strings.checkInRateGreat}"
-                                    "Okay" -> "🙂 ${strings.checkInRateOkay}"
-                                    else -> "😕 ${strings.checkInRateTough}"
+                                    "Great" -> strings.checkInRateGreat
+                                    "Okay" -> strings.checkInRateOkay
+                                    else -> strings.checkInRateTough
                                 }
                                 Surface(
                                     color = palette.surfaceVariant.copy(alpha = 0.45f),
@@ -429,7 +436,12 @@ private fun RoutineConsistencyCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Text(text = "⏰", fontSize = 20.sp)
+                    Icon(
+                        imageVector = Icons.Rounded.Alarm,
+                        contentDescription = null,
+                        tint = palette.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = strings.progressRoutineConsistency,
@@ -466,7 +478,7 @@ private fun RoutineConsistencyCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = "🔥 ${strings.progressRoutineStreakLabel(routineStats.currentStreakDays)}",
+                        text = strings.progressRoutineStreakLabel(routineStats.currentStreakDays),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary,
@@ -479,7 +491,7 @@ private fun RoutineConsistencyCard(
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(
-                        text = "📊 ${strings.progressSevenDayRateLabel(routineStats.sevenDayConsistencyPct)}",
+                        text = strings.progressSevenDayRateLabel(routineStats.sevenDayConsistencyPct),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.textPrimary,
@@ -507,7 +519,12 @@ private fun FocusStudyStatsCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Text(text = "🎯", fontSize = 20.sp)
+                    Icon(
+                        imageVector = Icons.Rounded.CenterFocusStrong,
+                        contentDescription = null,
+                        tint = AppStatusColors.Success,
+                        modifier = Modifier.size(20.dp)
+                    )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = strings.progressFocusStudyTime,
@@ -615,7 +632,7 @@ private fun MetricProgressCard(
     total: Int,
     percentage: Int,
     emptyLabel: String,
-    icon: String,
+    icon: ImageVector,
     palette: TimeThemePalette
 ) {
     PremiumSurfaceCard(contentPadding = 18.dp) {
@@ -628,7 +645,12 @@ private fun MetricProgressCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                Text(text = icon, fontSize = 20.sp)
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = palette.primary,
+                    modifier = Modifier.size(20.dp)
+                )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = title,

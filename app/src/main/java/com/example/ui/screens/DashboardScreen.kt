@@ -19,7 +19,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -29,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -77,6 +81,7 @@ import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
 import com.example.ui.theme.TimeThemeEngine
+import com.example.ui.theme.resolveDefaultAvatarRes
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
@@ -294,7 +299,7 @@ fun DashboardScreen(
                             )
                         } else {
                             Image(
-                                painter = painterResource(id = R.drawable.avatar_student),
+                                painter = painterResource(id = resolveDefaultAvatarRes(profile.themeStyle)),
                                 contentDescription = strings.navPersonalise,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -308,7 +313,7 @@ fun DashboardScreen(
 
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = strings.helloUser(displayName, category.icon),
+                            text = strings.helloUser(displayName, ""),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = palette.textPrimary,
@@ -365,7 +370,7 @@ fun DashboardScreen(
                                 .widthIn(min = 228.dp)
                         ) {
                             QuickMenuItem(
-                                emoji = "📢",
+                                icon = Icons.Default.Campaign,
                                 label = strings.navStatusUpdates,
                                 badge = if (statusUpdatesState.unreadCount > 0) "${statusUpdatesState.unreadCount}" else null,
                                 textColor = palette.textPrimary,
@@ -376,7 +381,7 @@ fun DashboardScreen(
                                 }
                             )
                             QuickMenuItem(
-                                emoji = "🎯",
+                                icon = Icons.Default.CenterFocusStrong,
                                 label = strings.navFocus,
                                 badge = if (focusState.isRunning || focusState.isPaused) "LIVE" else null,
                                 textColor = palette.textPrimary,
@@ -387,7 +392,7 @@ fun DashboardScreen(
                                 }
                             )
                             QuickMenuItem(
-                                emoji = "📅",
+                                icon = Icons.Default.CalendarMonth,
                                 label = strings.navTimetable,
                                 textColor = palette.textPrimary,
                                 onClick = {
@@ -396,7 +401,7 @@ fun DashboardScreen(
                                 }
                             )
                             QuickMenuItem(
-                                emoji = "📝",
+                                icon = Icons.AutoMirrored.Filled.Assignment,
                                 label = strings.navAssignments,
                                 badge = if (pendingAssignmentsCount > 0) "$pendingAssignmentsCount" else null,
                                 textColor = palette.textPrimary,
@@ -407,7 +412,7 @@ fun DashboardScreen(
                                 }
                             )
                             QuickMenuItem(
-                                emoji = "🔔",
+                                icon = Icons.Default.Notifications,
                                 label = strings.navReminders,
                                 textColor = palette.textPrimary,
                                 onClick = {
@@ -416,7 +421,7 @@ fun DashboardScreen(
                                 }
                             )
                             QuickMenuItem(
-                                emoji = "⏰",
+                                icon = Icons.Default.Alarm,
                                 label = strings.navRoutine,
                                 textColor = palette.textPrimary,
                                 onClick = {
@@ -425,7 +430,7 @@ fun DashboardScreen(
                                 }
                             )
                             QuickMenuItem(
-                                emoji = "📆",
+                                icon = Icons.Default.DateRange,
                                 label = strings.navCalendar,
                                 textColor = palette.textPrimary,
                                 onClick = {
@@ -434,7 +439,7 @@ fun DashboardScreen(
                                 }
                             )
                             QuickMenuItem(
-                                emoji = "📈",
+                                icon = Icons.AutoMirrored.Filled.TrendingUp,
                                 label = strings.navProgress,
                                 textColor = palette.textPrimary,
                                 onClick = {
@@ -443,7 +448,7 @@ fun DashboardScreen(
                                 }
                             )
                             QuickMenuItem(
-                                emoji = "🎨",
+                                icon = Icons.Default.Palette,
                                 label = strings.navPersonalise,
                                 textColor = palette.textPrimary,
                                 onClick = {
@@ -452,7 +457,7 @@ fun DashboardScreen(
                                 }
                             )
                             QuickMenuItem(
-                                emoji = "⚙️",
+                                icon = Icons.Default.Settings,
                                 label = strings.navSettings,
                                 textColor = palette.textPrimary,
                                 onClick = {
@@ -463,7 +468,7 @@ fun DashboardScreen(
                             HorizontalDivider(color = palette.cardBorder)
                             if (isIfmUser) {
                                 QuickMenuItem(
-                                    emoji = "🏛️",
+                                    icon = Icons.Default.AccountBalance,
                                     label = strings.freeVenuesTitle,
                                     badge = strings.comingSoonBadge,
                                     textColor = palette.textPrimary,
@@ -475,7 +480,7 @@ fun DashboardScreen(
                                 )
                             }
                             QuickMenuItem(
-                                emoji = "📲",
+                                icon = Icons.Default.Share,
                                 label = strings.inviteClassmatesTitle,
                                 textColor = palette.textPrimary,
                                 onClick = {
@@ -490,7 +495,7 @@ fun DashboardScreen(
                                 }
                             )
                             QuickMenuItem(
-                                emoji = "🛠️",
+                                icon = Icons.Default.BugReport,
                                 label = strings.reportErrorCardLabel,
                                 textColor = palette.textPrimary,
                                 onClick = {
@@ -499,7 +504,7 @@ fun DashboardScreen(
                                 }
                             )
                             QuickMenuItem(
-                                emoji = if (hasAppUpdateAvailable) "🚀" else "✨",
+                                icon = if (hasAppUpdateAvailable) Icons.Default.SystemUpdate else Icons.Default.CheckCircle,
                                 label = strings.navAppUpdates,
                                 badge = if (hasAppUpdateAvailable) strings.appUpdatesBadgeUpdate else null,
                                 textColor = palette.textPrimary,
@@ -736,12 +741,12 @@ fun DashboardScreen(
                         ) {
                             SectionHeaderRow(title = strings.todaysOverviewTitle)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OverviewStatCard(strings.statLectures, "$lecturesCount", "📖", Modifier.weight(1f))
-                                OverviewStatCard(strings.statTutLab, "$tutorialsCount", "🎓", Modifier.weight(1f))
+                                OverviewStatCard(strings.statLectures, "$lecturesCount", Icons.AutoMirrored.Filled.MenuBook, Modifier.weight(1f))
+                                OverviewStatCard(strings.statTutLab, "$tutorialsCount", Icons.Default.School, Modifier.weight(1f))
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OverviewStatCard(strings.statTasks, "$pendingTasksCount", "📋", Modifier.weight(1f))
-                                OverviewStatCard(strings.statDone, "$doneCount", "✅", Modifier.weight(1f))
+                                OverviewStatCard(strings.statTasks, "$pendingTasksCount", Icons.AutoMirrored.Filled.Assignment, Modifier.weight(1f))
+                                OverviewStatCard(strings.statDone, "$doneCount", Icons.Default.CheckCircle, Modifier.weight(1f))
                             }
                         }
                     }
@@ -754,10 +759,10 @@ fun DashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OverviewStatCard(strings.statLectures, "$lecturesCount", "📖", Modifier.weight(1f))
-                        OverviewStatCard(strings.statTutLab, "$tutorialsCount", "🎓", Modifier.weight(1f))
-                        OverviewStatCard(strings.statTasks, "$pendingTasksCount", "📋", Modifier.weight(1f))
-                        OverviewStatCard(strings.statDone, "$doneCount", "✅", Modifier.weight(1f))
+                        OverviewStatCard(strings.statLectures, "$lecturesCount", Icons.AutoMirrored.Filled.MenuBook, Modifier.weight(1f))
+                        OverviewStatCard(strings.statTutLab, "$tutorialsCount", Icons.Default.School, Modifier.weight(1f))
+                        OverviewStatCard(strings.statTasks, "$pendingTasksCount", Icons.AutoMirrored.Filled.Assignment, Modifier.weight(1f))
+                        OverviewStatCard(strings.statDone, "$doneCount", Icons.Default.CheckCircle, Modifier.weight(1f))
                     }
                 }
 
@@ -1188,7 +1193,7 @@ private fun DashboardHeroPanel(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         StatusPill(
-                            text = "${strings.cardAllDoneToday} 🎉",
+                            text = strings.cardAllDoneToday,
                             accentColor = AppStatusColors.Success,
                             filled = true
                         )
@@ -1295,7 +1300,7 @@ private fun DashboardHeroPanel(
 
 @Composable
 private fun QuickMenuItem(
-    emoji: String,
+    icon: ImageVector,
     label: String,
     textColor: Color,
     badge: String? = null,
@@ -1309,7 +1314,12 @@ private fun QuickMenuItem(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(text = emoji, fontSize = 16.sp)
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = textColor.copy(alpha = 0.85f),
+                    modifier = Modifier.size(18.dp)
+                )
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
@@ -1423,7 +1433,12 @@ private fun StudyFocusDashboardCard(
                             color = accentColor
                         )
                     } else {
-                        Text(text = "🎯", fontSize = 26.sp)
+                        Icon(
+                            imageVector = Icons.Default.CenterFocusStrong,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(26.dp)
+                        )
                     }
                 }
 
@@ -1557,7 +1572,7 @@ private fun NextOfficialTestBanner(
                         accentColor = accent
                     )
                     StatusPill(
-                        text = "⏱ $countdownLabel",
+                        text = countdownLabel,
                         accentColor = palette.primary
                     )
                 }
@@ -1604,7 +1619,7 @@ private fun NextOfficialTestBanner(
 private fun OverviewStatCard(
     title: String,
     count: String,
-    icon: String,
+    icon: ImageVector,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTimeThemePalette.current
@@ -1621,8 +1636,13 @@ private fun OverviewStatCard(
                 .fillMaxWidth()
                 .padding(vertical = 14.dp, horizontal = 6.dp)
         ) {
-            Text(text = icon, fontSize = 20.sp)
-            Spacer(modifier = Modifier.height(4.dp))
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = palette.primary,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = count,
                 style = MaterialTheme.typography.headlineSmall,
@@ -1727,7 +1747,7 @@ private fun ClassTimelineCard(
                         )
                         if (isSessionCompleted) {
                             StatusPill(
-                                text = "✓ ${strings.sessionCompletedBadge}",
+                                text = strings.sessionCompletedBadge,
                                 accentColor = doneGreen
                             )
                         }
@@ -1775,9 +1795,9 @@ private fun ClassTimelineCard(
                 ) {
                     Text(
                         text = if (pendingCourseAssignmentsCount > 0) {
-                            "📝 ${strings.finishedPendingAssignmentsPrompt(pendingCourseAssignmentsCount)}"
+                            strings.finishedPendingAssignmentsPrompt(pendingCourseAssignmentsCount)
                         } else {
-                            "📝 ${strings.finishedAddAssignmentPrompt}"
+                            strings.finishedAddAssignmentPrompt
                         },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,

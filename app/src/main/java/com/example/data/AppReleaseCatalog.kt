@@ -26,9 +26,9 @@ object AppReleaseCatalog {
     fun buildInviteShareText(stream: String, isSw: Boolean): String {
         val streamNote = stream.trim().takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
         return if (isSw) {
-            "Jiunge nami kwenye Kumbusho la Ratiba$streamNote — pata ratiba ya masomo, kengele za mihadhara, CAT na kumbi zilizo wazi!\n\n📱 Android (Google Play): $PLAY_STORE_URL\n🍏 iPhone / Web App: $PWA_WEB_URL"
+            "Jiunge nami kwenye Kumbusho la Ratiba$streamNote — pata ratiba ya masomo, kengele za mihadhara, CAT na kumbi zilizo wazi.\n\nAndroid (Google Play): $PLAY_STORE_URL\niPhone / Web App: $PWA_WEB_URL"
         } else {
-            "Stay on top of our timetable$streamNote with Timetable Reminder — class alerts, CAT/exam countdowns & free campus venues!\n\n📱 Android (Google Play): $PLAY_STORE_URL\n🍏 iPhone / Web App: $PWA_WEB_URL"
+            "Stay on top of our timetable$streamNote with Timetable Reminder — class alerts, CAT/exam countdowns, and free campus venues.\n\nAndroid (Google Play): $PLAY_STORE_URL\niPhone / Web App: $PWA_WEB_URL"
         }
     }
 

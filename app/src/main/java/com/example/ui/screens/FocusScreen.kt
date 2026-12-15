@@ -79,7 +79,7 @@ fun FocusScreen(
             containerColor = palette.surface,
             title = {
                 Text(
-                    text = "Enable Auto Do Not Disturb 🌙",
+                    text = "Enable Auto Do Not Disturb",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = palette.textPrimary
@@ -87,7 +87,7 @@ fun FocusScreen(
             },
             text = {
                 Text(
-                    text = "To automatically silence calls and notifications during your study focus sessions, Timetable Reminder needs permission to manage Do Not Disturb. You only need to grant this once!",
+                    text = "To automatically silence calls and notifications during study focus sessions, Timetable Reminder needs permission to manage Do Not Disturb. You only need to grant this once.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.textSecondary
                 )
@@ -163,7 +163,7 @@ fun FocusScreen(
         ) {
             item {
                 ScreenBackHeader(
-                    title = "${strings.focusModeTitle} 🎯",
+                    title = strings.focusModeTitle,
                     subtitle = strings.focusModeSubtitle,
                     onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
                 )
@@ -181,7 +181,12 @@ fun FocusScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(text = "🎉", fontSize = 24.sp)
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = AppStatusColors.Success,
+                                modifier = Modifier.size(24.dp)
+                            )
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
                                 text = strings.focusCompletedBanner(completedMins),

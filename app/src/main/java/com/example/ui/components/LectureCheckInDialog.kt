@@ -27,9 +27,9 @@ fun LectureCheckInDialog(
     var note by remember(target) { mutableStateOf("") }
 
     val options = listOf(
-        Triple("Great", "🔥", strings.checkInRateGreat),
-        Triple("Okay", "🙂", strings.checkInRateOkay),
-        Triple("Tough", "😕", strings.checkInRateTough)
+        "Great" to strings.checkInRateGreat,
+        "Okay" to strings.checkInRateOkay,
+        "Tough" to strings.checkInRateTough
     )
 
     AlertDialog(
@@ -68,16 +68,16 @@ fun LectureCheckInDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    options.forEach { (key, emoji, label) ->
+                    options.forEach { (key, label) ->
                         val selected = selectedRating == key
                         FilterChip(
                             selected = selected,
                             onClick = { selectedRating = key },
                             label = {
                                 Text(
-                                    text = "$emoji $label",
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(

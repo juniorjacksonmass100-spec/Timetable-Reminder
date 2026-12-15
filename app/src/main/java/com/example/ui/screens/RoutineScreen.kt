@@ -113,7 +113,7 @@ fun RoutineScreen(
                     .padding(horizontal = if (isWide) 24.dp else 18.dp)
             ) {
                 ScreenBackHeader(
-                    title = "${strings.routineTitle} ⏰",
+                    title = strings.routineTitle,
                     subtitle = strings.routineSubtitle,
                     onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) },
                     trailingContent = if (routines.isNotEmpty()) {

@@ -162,7 +162,7 @@ fun CalendarScreen(
                 .padding(horizontal = if (isWide) 24.dp else 18.dp)
         ) {
             ScreenBackHeader(
-                title = "${strings.calendarTitle} 📆",
+                title = strings.calendarTitle,
                 subtitle = strings.calendarSubtitle,
                 onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
             )

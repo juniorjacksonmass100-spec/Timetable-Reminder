@@ -135,7 +135,7 @@ fun TimetableScreen(
                     .padding(horizontal = 20.dp)
             ) {
                 ScreenBackHeader(
-                    title = "${strings.timetableTitle} 📅",
+                    title = strings.timetableTitle,
                     subtitle = strings.timetableSubtitle,
                     onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) },
                     trailingContent = if (isIfmUser) {
@@ -617,7 +617,13 @@ private fun TimetableClassCard(
                 .heightIn(min = 44.dp)
                 .testTag("timetable_focus_button")
         ) {
-            Text(text = "⚡ Focus on this subject", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            Icon(
+                imageVector = Icons.Default.Bolt,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = "Focus on this subject", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -832,7 +838,7 @@ private fun ImportTimetableDialog(
         containerColor = palette.surface,
         title = {
             Text(
-                text = if (isSw) "Ingiza Ratiba ya Nje ya Mtandao 📄" else "Offline Timetable Import 📄",
+                text = if (isSw) "Ingiza Ratiba ya Nje ya Mtandao" else "Offline Timetable Import",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = palette.textPrimary

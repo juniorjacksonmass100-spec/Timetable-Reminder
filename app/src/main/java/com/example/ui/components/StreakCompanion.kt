@@ -21,6 +21,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -429,12 +434,12 @@ fun StreakWeekStrip(
                     fontWeight = if (day.status == StreakDayStatus.TODAY_VISITED) FontWeight.Bold else FontWeight.Medium,
                     color = if (day.status == StreakDayStatus.TODAY_VISITED) FlameOuter else palette.textSecondary
                 )
-                val (bgColor, borderColor, symbol, textColor) = when (day.status) {
-                    StreakDayStatus.TODAY_VISITED -> Quadruple(FlameOuter, FlameCore, "🔥", Color.White)
-                    StreakDayStatus.VISITED -> Quadruple(MintSuccess, MintSuccess, "✓", Color.White)
-                    StreakDayStatus.FROZEN -> Quadruple(FreezeIce.copy(alpha = 0.22f), FreezeIce, "❄️", FreezeIce)
-                    StreakDayStatus.MISSED -> Quadruple(palette.surfaceVariant.copy(alpha = 0.45f), palette.cardBorder.copy(alpha = 0.2f), "·", palette.textSecondary)
-                    StreakDayStatus.FUTURE -> Quadruple(Color.Transparent, palette.cardBorder.copy(alpha = 0.35f), "", palette.textSecondary)
+                val (bgColor, borderColor, iconTint) = when (day.status) {
+                    StreakDayStatus.TODAY_VISITED -> Triple(FlameOuter, FlameCore, Color.White)
+                    StreakDayStatus.VISITED -> Triple(MintSuccess, MintSuccess, Color.White)
+                    StreakDayStatus.FROZEN -> Triple(FreezeIce.copy(alpha = 0.22f), FreezeIce, FreezeIce)
+                    StreakDayStatus.MISSED -> Triple(palette.surfaceVariant.copy(alpha = 0.45f), palette.cardBorder.copy(alpha = 0.2f), palette.textSecondary)
+                    StreakDayStatus.FUTURE -> Triple(Color.Transparent, palette.cardBorder.copy(alpha = 0.35f), palette.textSecondary)
                 }
                 Box(
                     modifier = Modifier
@@ -448,13 +453,32 @@ fun StreakWeekStrip(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (symbol.isNotEmpty()) {
-                        Text(
-                            text = symbol,
-                            fontSize = if (day.status == StreakDayStatus.TODAY_VISITED || day.status == StreakDayStatus.FROZEN) 12.sp else 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = textColor
+                    when (day.status) {
+                        StreakDayStatus.TODAY_VISITED -> Icon(
+                            imageVector = Icons.Rounded.LocalFireDepartment,
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(15.dp)
                         )
+                        StreakDayStatus.VISITED -> Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        StreakDayStatus.FROZEN -> Icon(
+                            imageVector = Icons.Rounded.AcUnit,
+                            contentDescription = null,
+                            tint = iconTint,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        StreakDayStatus.MISSED -> Text(
+                            text = "·",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = iconTint
+                        )
+                        StreakDayStatus.FUTURE -> Unit
                     }
                 }
             }
@@ -592,7 +616,12 @@ fun DailyStreakBannerCard(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                     ) {
-                        Text(text = "❄️", fontSize = 12.sp)
+                        Icon(
+                            imageVector = Icons.Rounded.AcUnit,
+                            contentDescription = null,
+                            tint = if (streakState.freezeCount > 0) FreezeIce else palette.textSecondary,
+                            modifier = Modifier.size(13.dp)
+                        )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = "${streakState.freezeCount}/${streakState.maxFreezes}",
@@ -686,9 +715,9 @@ fun CompactStreakBar(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (wasReset) {
-                        "✨ ${strings.appStreakFreshStartTitle}"
+                        strings.appStreakFreshStartTitle
                     } else {
-                        "🔥 ${strings.appStreakDayCount(streakDays)}"
+                        strings.appStreakDayCount(streakDays)
                     },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
@@ -716,7 +745,12 @@ fun CompactStreakBar(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
-                    Text(text = "❄️", fontSize = 11.sp)
+                    Icon(
+                        imageVector = Icons.Rounded.AcUnit,
+                        contentDescription = null,
+                        tint = if (streakState.freezeCount > 0) FreezeIce else palette.textSecondary,
+                        modifier = Modifier.size(12.dp)
+                    )
                     Spacer(modifier = Modifier.width(3.dp))
                     Text(
                         text = "${streakState.freezeCount}/${streakState.maxFreezes}",
@@ -749,9 +783,9 @@ fun DailyStreakCelebrationDialog(
     LaunchedEffect(Unit) { visible = true }
 
     val headline = when {
-        savedByFreeze -> "❄️ ${strings.appStreakDayCount(state.currentStreak)}"
-        outcome.wasStreakReset -> "✨ ${strings.appStreakFreshStartTitle}"
-        else -> "🔥 ${strings.appStreakDayCount(state.currentStreak)}"
+        savedByFreeze -> strings.appStreakDayCount(state.currentStreak)
+        outcome.wasStreakReset -> strings.appStreakFreshStartTitle
+        else -> strings.appStreakDayCount(state.currentStreak)
     }
     val bodyMessage = when {
         savedByFreeze -> strings.appStreakSavedByFreeze(outcome.freezesConsumedToday)
@@ -827,18 +861,29 @@ fun DailyStreakCelebrationDialog(
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, FreezeIce.copy(alpha = 0.5f))
                         ) {
-                            Text(
-                                text = if (outcome.freezeEarnedToday) {
-                                    "🛡️ ${strings.appStreakEarnedFreeze(state.freezeCount, state.maxFreezes)}"
-                                } else {
-                                    "❄️ ${strings.appStreakFreezesPill(state.freezeCount, state.maxFreezes)}"
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = FreezeIce,
-                                textAlign = TextAlign.Center,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                            )
+                            ) {
+                                Icon(
+                                    imageVector = if (outcome.freezeEarnedToday) Icons.Rounded.Shield else Icons.Rounded.AcUnit,
+                                    contentDescription = null,
+                                    tint = FreezeIce,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = if (outcome.freezeEarnedToday) {
+                                        strings.appStreakEarnedFreeze(state.freezeCount, state.maxFreezes)
+                                    } else {
+                                        strings.appStreakFreezesPill(state.freezeCount, state.maxFreezes)
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = FreezeIce,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
 
@@ -869,7 +914,7 @@ fun DailyStreakCelebrationDialog(
                             .testTag("streak_celebration_dismiss_button")
                     ) {
                         Text(
-                            text = "${strings.appStreakCelebrationBtn} 🚀",
+                            text = strings.appStreakCelebrationBtn,
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp
@@ -967,12 +1012,23 @@ fun StreakDetailsDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = "❄️ ${strings.appStreakFreezeRuleTitle}",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AcUnit,
+                                    contentDescription = null,
+                                    tint = FreezeIce,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = strings.appStreakFreezeRuleTitle,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textPrimary
+                                )
+                            }
                             Text(
                                 text = "${streakState.freezeCount}/${streakState.maxFreezes}",
                                 style = MaterialTheme.typography.labelLarge,

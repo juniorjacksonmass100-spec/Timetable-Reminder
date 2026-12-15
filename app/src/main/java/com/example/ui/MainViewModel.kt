@@ -42,17 +42,17 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class AppScreen(val title: String, val icon: String) {
-    DASHBOARD("Home", "🏠"),
-    FOCUS("Focus Mode", "🎯"),
-    TIMETABLE("Timetable", "📅"),
-    ASSIGNMENTS("Assignments", "📝"),
-    REMINDERS("Reminders", "🔔"),
-    ROUTINE("My Routine", "⏰"),
-    CALENDAR("Calendar", "📆"),
-    PROGRESS("Progress", "📈"),
-    PERSONALISATION("Personalisation", "🎨"),
-    SETTINGS("Settings", "⚙️")
+enum class AppScreen(val title: String) {
+    DASHBOARD("Home"),
+    FOCUS("Focus Mode"),
+    TIMETABLE("Timetable"),
+    ASSIGNMENTS("Assignments"),
+    REMINDERS("Reminders"),
+    ROUTINE("My Routine"),
+    CALENDAR("Calendar"),
+    PROGRESS("Progress"),
+    PERSONALISATION("Personalisation"),
+    SETTINGS("Settings")
 }
 
 data class FocusUiState(
@@ -234,18 +234,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         userProfile,
         _currentCategory
     ) { profile, category ->
+        val style = ThemeStyle.parse(profile.themeStyle)
         when (profile.themeMode) {
-            "PERMANENT_LIGHT" -> getThemePaletteForTime(category, isDark = false)
-            "PERMANENT_DARK" -> getThemePaletteForTime(category, isDark = true)
+            "PERMANENT_LIGHT" -> getThemePaletteForTime(category, isDark = false, themeStyle = style)
+            "PERMANENT_DARK" -> getThemePaletteForTime(category, isDark = true, themeStyle = style)
             else -> {
                 val isNightOrDawn = category == TimeCategory.NIGHT || category == TimeCategory.DAWN
-                getThemePaletteForTime(category, isDark = isNightOrDawn)
+                getThemePaletteForTime(category, isDark = isNightOrDawn, themeStyle = style)
             }
         }
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
-        getThemePaletteForTime(TimeThemeEngine.getCurrentCategory(), isDark = true)
+        getThemePaletteForTime(TimeThemeEngine.getCurrentCategory(), isDark = true, themeStyle = ThemeStyle.GENTS)
     )
 
     private val _currentPlayingSound = MutableStateFlow<String?>(null)
@@ -476,7 +477,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         course: String,
         yearLevel: Int,
         stream: String,
-        groupName: String
+        groupName: String,
+        themeStyle: String? = null
     ) {
         if (fullName.isBlank()) {
             _authUiState.value = AuthUiState.Error("Please enter your full name.")
@@ -506,7 +508,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val acceptedAt = System.currentTimeMillis()
+        val chosenStyle = themeStyle?.let { ThemeStyle.parse(it).key }
         viewModelScope.launch {
+            if (chosenStyle != null) {
+                repository.saveUserProfile(userProfile.value.copy(themeStyle = chosenStyle))
+            }
             val groupLabel = if (groupName == "ALL") "All" else groupName
             _authUiState.value = AuthUiState.Loading("Setting up your $stream ($groupLabel) timetable...")
             when (
@@ -816,6 +822,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setThemeMode(mode: String) {
         viewModelScope.launch {
             repository.saveUserProfile(userProfile.value.copy(themeMode = mode))
+        }
+    }
+
+    fun setThemeStyle(style: String) {
+        viewModelScope.launch {
+            val normalized = ThemeStyle.parse(style).key
+            repository.saveUserProfile(userProfile.value.copy(themeStyle = normalized))
         }
     }
 
