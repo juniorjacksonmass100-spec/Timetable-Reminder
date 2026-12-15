@@ -1,0 +1,735 @@
+package com.example.ui.components
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.i18n.LocalAppStrings
+import com.example.ui.AppScreen
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
+import com.example.ui.theme.LocalDevicePerformance
+import com.example.ui.theme.LocalTimeThemePalette
+
+/**
+ * Extra bottom clearance that screens should add to scroll containers and FABs
+ * when the floating bottom navigation capsule is active on phone screens.
+ */
+val LocalBottomNavPadding = compositionLocalOf<Dp> { 0.dp }
+
+private data class PrimaryNavItem(
+    val id: String,
+    val screen: AppScreen?,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val badgeText: String? = null,
+    val badgeColor: Color = AppStatusColors.Success
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AdaptiveNavigationShell(
+    currentScreen: AppScreen,
+    pendingAssignmentsCount: Int,
+    unreadStatusCount: Int,
+    isFocusActive: Boolean,
+    hasAppUpdateAvailable: Boolean,
+    isIfmUser: Boolean,
+    onNavigate: (AppScreen) -> Unit,
+    onOpenStatusUpdates: () -> Unit,
+    onOpenFreeVenues: () -> Unit,
+    onInviteClassmates: () -> Unit,
+    onOpenReportError: () -> Unit,
+    onOpenAppUpdates: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val palette = LocalTimeThemePalette.current
+    val strings = LocalAppStrings.current
+    val perf = LocalDevicePerformance.current
+    var showMoreSheet by remember { mutableStateOf(false) }
+
+    val primaryScreens = remember {
+        setOf(AppScreen.DASHBOARD, AppScreen.TIMETABLE, AppScreen.ASSIGNMENTS, AppScreen.FOCUS)
+    }
+    val isSecondaryScreenActive = currentScreen !in primaryScreens
+
+    val moreBadgeText = when {
+        unreadStatusCount > 0 -> unreadStatusCount.coerceAtMost(99).toString()
+        hasAppUpdateAvailable -> "1"
+        else -> null
+    }
+
+    val navItems = remember(
+        strings,
+        pendingAssignmentsCount,
+        isFocusActive,
+        moreBadgeText,
+        hasAppUpdateAvailable
+    ) {
+        listOf(
+            PrimaryNavItem(
+                id = "home",
+                screen = AppScreen.DASHBOARD,
+                label = strings.navHome,
+                selectedIcon = Icons.Rounded.Home,
+                unselectedIcon = Icons.Outlined.Home
+            ),
+            PrimaryNavItem(
+                id = "timetable",
+                screen = AppScreen.TIMETABLE,
+                label = strings.navTimetable,
+                selectedIcon = Icons.Rounded.CalendarMonth,
+                unselectedIcon = Icons.Outlined.CalendarMonth
+            ),
+            PrimaryNavItem(
+                id = "tasks",
+                screen = AppScreen.ASSIGNMENTS,
+                label = strings.navTasksShort,
+                selectedIcon = Icons.Rounded.Assignment,
+                unselectedIcon = Icons.Outlined.Assignment,
+                badgeText = if (pendingAssignmentsCount > 0) pendingAssignmentsCount.coerceAtMost(99).toString() else null,
+                badgeColor = palette.primary
+            ),
+            PrimaryNavItem(
+                id = "focus",
+                screen = AppScreen.FOCUS,
+                label = strings.navFocus.split(" ").firstOrNull() ?: strings.navFocus,
+                selectedIcon = Icons.Rounded.CenterFocusStrong,
+                unselectedIcon = Icons.Outlined.CenterFocusStrong,
+                badgeText = if (isFocusActive) "•" else null,
+                badgeColor = AppStatusColors.Success
+            ),
+            PrimaryNavItem(
+                id = "more",
+                screen = null,
+                label = strings.navMore,
+                selectedIcon = Icons.Rounded.GridView,
+                unselectedIcon = Icons.Outlined.GridView,
+                badgeText = moreBadgeText,
+                badgeColor = if (hasAppUpdateAvailable) AppStatusColors.Warning else AppStatusColors.Success
+            )
+        )
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 600.dp
+        val bottomInset = if (useRail) 0.dp else 94.dp
+
+        CompositionLocalProvider(LocalBottomNavPadding provides bottomInset) {
+            if (useRail) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    TabletNavigationRail(
+                        items = navItems,
+                        currentScreen = currentScreen,
+                        isMoreActive = isSecondaryScreenActive || showMoreSheet,
+                        onSelectScreen = onNavigate,
+                        onOpenMore = { showMoreSheet = true },
+                        onOpenSettings = { onNavigate(AppScreen.SETTINGS) }
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        content()
+                    }
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    content()
+
+                    FloatingBottomNavBar(
+                        items = navItems,
+                        currentScreen = currentScreen,
+                        isMoreActive = isSecondaryScreenActive || showMoreSheet,
+                        onSelectScreen = onNavigate,
+                        onOpenMore = { showMoreSheet = true },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .widthIn(max = 520.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showMoreSheet) {
+        MoreHubBottomSheet(
+            currentScreen = currentScreen,
+            unreadStatusCount = unreadStatusCount,
+            hasAppUpdateAvailable = hasAppUpdateAvailable,
+            isIfmUser = isIfmUser,
+            onDismiss = { showMoreSheet = false },
+            onNavigate = { target ->
+                showMoreSheet = false
+                onNavigate(target)
+            },
+            onOpenStatusUpdates = {
+                showMoreSheet = false
+                onOpenStatusUpdates()
+            },
+            onOpenFreeVenues = {
+                showMoreSheet = false
+                onOpenFreeVenues()
+            },
+            onInviteClassmates = {
+                showMoreSheet = false
+                onInviteClassmates()
+            },
+            onOpenReportError = {
+                showMoreSheet = false
+                onOpenReportError()
+            },
+            onOpenAppUpdates = {
+                showMoreSheet = false
+                onOpenAppUpdates()
+            }
+        )
+    }
+}
+
+@Composable
+private fun FloatingBottomNavBar(
+    items: List<PrimaryNavItem>,
+    currentScreen: AppScreen,
+    isMoreActive: Boolean,
+    onSelectScreen: (AppScreen) -> Unit,
+    onOpenMore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTimeThemePalette.current
+    val perf = LocalDevicePerformance.current
+    val surfaceColor = if (palette.isDark) {
+        Color(0xF2121725)
+    } else {
+        Color(0xFAFFFFFF)
+    }
+
+    Surface(
+        color = surfaceColor,
+        shape = RoundedCornerShape(AppRadii.xl),
+        border = BorderStroke(1.dp, palette.cardStrokeBrush),
+        shadowElevation = if (perf.isLowEndDevice) 2.dp else 10.dp,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp)
+        ) {
+            items.forEach { item ->
+                val isSelected = if (item.screen != null) {
+                    currentScreen == item.screen
+                } else {
+                    isMoreActive
+                }
+
+                val pillBg by animateColorAsState(
+                    targetValue = if (isSelected) palette.primary.copy(alpha = 0.16f) else Color.Transparent,
+                    animationSpec = tween(durationMillis = perf.transitionDurationMs),
+                    label = "nav_pill_bg_${item.id}"
+                )
+                val tintColor by animateColorAsState(
+                    targetValue = if (isSelected) palette.primary else palette.textSecondary,
+                    animationSpec = tween(durationMillis = perf.transitionDurationMs),
+                    label = "nav_tint_${item.id}"
+                )
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(pillBg)
+                        .clickable {
+                            if (item.screen != null) onSelectScreen(item.screen) else onOpenMore()
+                        }
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                        .testTag("nav_bar_${item.id}")
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(
+                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = tintColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            if (item.badgeText != null) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .offset(x = 8.dp, y = (-4).dp)
+                                        .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
+                                        .clip(CircleShape)
+                                        .background(item.badgeColor)
+                                        .padding(horizontal = 4.dp)
+                                ) {
+                                    Text(
+                                        text = item.badgeText,
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = tintColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TabletNavigationRail(
+    items: List<PrimaryNavItem>,
+    currentScreen: AppScreen,
+    isMoreActive: Boolean,
+    onSelectScreen: (AppScreen) -> Unit,
+    onOpenMore: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val palette = LocalTimeThemePalette.current
+    val strings = LocalAppStrings.current
+    val surfaceColor = if (palette.isDark) Color(0xEB101522) else Color(0xF8FFFFFF)
+
+    Surface(
+        color = surfaceColor,
+        border = BorderStroke(1.dp, palette.cardBorder),
+        modifier = Modifier
+            .width(92.dp)
+            .fillMaxHeight()
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(vertical = 16.dp, horizontal = 8.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.ctaBrush)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = strings.appName,
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.weight(1f)
+            ) {
+                items.forEach { item ->
+                    val isSelected = if (item.screen != null) currentScreen == item.screen else isMoreActive
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (isSelected) palette.primary.copy(alpha = 0.16f) else Color.Transparent
+                            )
+                            .clickable {
+                                if (item.screen != null) onSelectScreen(item.screen) else onOpenMore()
+                            }
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                            .testTag("nav_rail_${item.id}")
+                    ) {
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Icon(
+                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                contentDescription = item.label,
+                                tint = if (isSelected) palette.primary else palette.textSecondary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            if (item.badgeText != null) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .offset(x = 8.dp, y = (-4).dp)
+                                        .defaultMinSize(minWidth = 14.dp, minHeight = 14.dp)
+                                        .clip(CircleShape)
+                                        .background(item.badgeColor)
+                                        .padding(horizontal = 3.dp)
+                                ) {
+                                    Text(
+                                        text = item.badgeText,
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) palette.primary else palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (currentScreen == AppScreen.SETTINGS) palette.primary.copy(alpha = 0.16f)
+                        else palette.surfaceVariant.copy(alpha = 0.45f)
+                    )
+                    .testTag("nav_rail_settings_quick")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Settings,
+                    contentDescription = strings.navSettings,
+                    tint = if (currentScreen == AppScreen.SETTINGS) palette.primary else palette.textSecondary
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MoreHubBottomSheet(
+    currentScreen: AppScreen,
+    unreadStatusCount: Int,
+    hasAppUpdateAvailable: Boolean,
+    isIfmUser: Boolean,
+    onDismiss: () -> Unit,
+    onNavigate: (AppScreen) -> Unit,
+    onOpenStatusUpdates: () -> Unit,
+    onOpenFreeVenues: () -> Unit,
+    onInviteClassmates: () -> Unit,
+    onOpenReportError: () -> Unit,
+    onOpenAppUpdates: () -> Unit
+) {
+    val palette = LocalTimeThemePalette.current
+    val strings = LocalAppStrings.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = AppRadii.xl, topEnd = AppRadii.xl),
+        containerColor = palette.surface,
+        contentColor = palette.textPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 580.dp)
+                .align(Alignment.CenterHorizontally)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = strings.moreHubTitle,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = strings.moreHubSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary
+                )
+            }
+
+            // Section 1: Study & Planning
+            MoreSectionLabel(strings.moreHubToolsSection)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoreHubTile(
+                        title = strings.navReminders,
+                        subtitle = strings.quickActionRemindersSub,
+                        icon = Icons.Rounded.Alarm,
+                        accent = AppStatusColors.Warning,
+                        isSelected = currentScreen == AppScreen.REMINDERS,
+                        testTag = "more_tile_reminders",
+                        onClick = { onNavigate(AppScreen.REMINDERS) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    MoreHubTile(
+                        title = strings.navRoutine,
+                        subtitle = strings.quickActionRoutineSub,
+                        icon = Icons.Rounded.Repeat,
+                        accent = AppStatusColors.Info,
+                        isSelected = currentScreen == AppScreen.ROUTINE,
+                        testTag = "more_tile_routine",
+                        onClick = { onNavigate(AppScreen.ROUTINE) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoreHubTile(
+                        title = strings.navCalendar,
+                        subtitle = strings.quickActionCalendarSub,
+                        icon = Icons.Rounded.DateRange,
+                        accent = palette.primary,
+                        isSelected = currentScreen == AppScreen.CALENDAR,
+                        testTag = "more_tile_calendar",
+                        onClick = { onNavigate(AppScreen.CALENDAR) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    MoreHubTile(
+                        title = strings.navProgress,
+                        subtitle = strings.quickActionProgressSub,
+                        icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                        accent = AppStatusColors.Success,
+                        isSelected = currentScreen == AppScreen.PROGRESS,
+                        testTag = "more_tile_progress",
+                        onClick = { onNavigate(AppScreen.PROGRESS) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                MoreHubTile(
+                    title = strings.navStatusUpdates,
+                    subtitle = strings.quickActionStatusSub,
+                    icon = Icons.Rounded.Campaign,
+                    accent = AppStatusColors.Success,
+                    badge = if (unreadStatusCount > 0) strings.statusUpdatesUnreadBadge(unreadStatusCount) else null,
+                    isSelected = false,
+                    testTag = "more_tile_status_updates",
+                    onClick = onOpenStatusUpdates,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Section 2: Campus & Support
+            MoreSectionLabel(strings.moreHubCampusSection)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (isIfmUser) {
+                    MoreHubTile(
+                        title = strings.freeVenuesTitle,
+                        subtitle = strings.freeVenuesDialogBody,
+                        icon = Icons.Rounded.MeetingRoom,
+                        accent = AppStatusColors.Success,
+                        badge = strings.comingSoonBadge,
+                        isSelected = false,
+                        testTag = "more_tile_free_venues",
+                        onClick = onOpenFreeVenues,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoreHubTile(
+                        title = strings.inviteClassmatesTitle,
+                        subtitle = strings.inviteClassmatesSub,
+                        icon = Icons.Rounded.Share,
+                        accent = palette.secondary,
+                        isSelected = false,
+                        testTag = "more_tile_invite",
+                        onClick = onInviteClassmates,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MoreHubTile(
+                        title = strings.reportErrorCardLabel,
+                        subtitle = strings.reportErrorTitle,
+                        icon = Icons.Rounded.Build,
+                        accent = AppStatusColors.WarningCoral,
+                        isSelected = false,
+                        testTag = "more_tile_report_error",
+                        onClick = onOpenReportError,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                MoreHubTile(
+                    title = strings.navAppUpdates,
+                    subtitle = strings.appUpdatesBannerTap,
+                    icon = Icons.Rounded.SystemUpdate,
+                    accent = if (hasAppUpdateAvailable) AppStatusColors.Warning else palette.primary,
+                    badge = if (hasAppUpdateAvailable) strings.appUpdatesBadgeUpdate else null,
+                    isSelected = false,
+                    testTag = "more_tile_app_updates",
+                    onClick = onOpenAppUpdates,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            // Section 3: Appearance & System
+            MoreSectionLabel(strings.moreHubSystemSection)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                MoreHubTile(
+                    title = strings.navPersonalise,
+                    subtitle = strings.quickActionPersonaliseSub,
+                    icon = Icons.Rounded.Palette,
+                    accent = palette.primary,
+                    isSelected = currentScreen == AppScreen.PERSONALISATION,
+                    testTag = "more_tile_personalise",
+                    onClick = { onNavigate(AppScreen.PERSONALISATION) },
+                    modifier = Modifier.weight(1f)
+                )
+                MoreHubTile(
+                    title = strings.navSettings,
+                    subtitle = strings.quickActionSettingsSub,
+                    icon = Icons.Rounded.Settings,
+                    accent = palette.secondary,
+                    isSelected = currentScreen == AppScreen.SETTINGS,
+                    testTag = "more_tile_settings",
+                    onClick = { onNavigate(AppScreen.SETTINGS) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoreSectionLabel(text: String) {
+    val palette = LocalTimeThemePalette.current
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+        color = palette.textSecondary
+    )
+}
+
+@Composable
+private fun MoreHubTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    isSelected: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badge: String? = null
+) {
+    val palette = LocalTimeThemePalette.current
+    Surface(
+        color = if (isSelected) accent.copy(alpha = 0.14f) else palette.surfaceVariant.copy(alpha = 0.65f),
+        shape = RoundedCornerShape(AppRadii.md),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isSelected) accent.copy(alpha = 0.45f) else palette.cardBorder
+        ),
+        modifier = modifier
+            .heightIn(min = 68.dp)
+            .clip(RoundedCornerShape(AppRadii.md))
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(accent.copy(alpha = 0.16f))
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (badge != null) {
+                        StatusPill(text = badge, accentColor = accent)
+                    }
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontSize = 11.sp,
+                    color = palette.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}

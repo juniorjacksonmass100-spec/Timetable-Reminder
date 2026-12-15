@@ -37,6 +37,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cloud.CloudActiveUserRow
 import com.example.data.UniversityTimetablesCatalog
+import com.example.ui.components.premiumOutlinedFieldColors
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
+import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
 import java.util.Calendar
 import kotlin.math.ceil
@@ -205,7 +209,8 @@ fun AdminUsersTab(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("admin_users_search")
@@ -320,6 +325,7 @@ private fun LiveActiveUsersGoalCard(
     onRefresh: () -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
+    val perf = LocalDevicePerformance.current
     val goalStatus = remember(activeCount) { computeDec20GoalStatus(activeCount) }
     val targetFraction = (activeCount.toFloat() / DECEMBER_20_USER_GOAL.toFloat()).coerceIn(0f, 1f)
     val goalReached = activeCount >= DECEMBER_20_USER_GOAL
@@ -327,54 +333,71 @@ private fun LiveActiveUsersGoalCard(
     // Live spring counter & progress animations
     val animatedCount by animateIntAsState(
         targetValue = activeCount,
-        animationSpec = tween(durationMillis = 850, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (perf.reducedMotion) 200 else 850, easing = FastOutSlowInEasing),
         label = "active_users_counter"
     )
     val animatedProgress by animateFloatAsState(
         targetValue = targetFraction,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
+        animationSpec = if (perf.reducedMotion) {
+            tween(durationMillis = 150)
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessLow
+            )
+        },
         label = "goal_progress_spring"
     )
 
-    // Continuous cute live animations
-    val infinite = rememberInfiniteTransition(label = "live_goal_animations")
-    val livePulseScale by infinite.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.28f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "live_dot_pulse"
-    )
-    val mascotFloat by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = (2 * Math.PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(2600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "mascot_float_phase"
-    )
-    val shimmerShift by infinite.animateFloat(
-        initialValue = -0.35f,
-        targetValue = 1.35f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "progress_shimmer"
-    )
+    // Continuous cute live animations (gated for low-end / reduced-motion devices)
+    val livePulseScale: Float
+    val mascotFloat: Float
+    val shimmerShift: Float
+    if (perf.allowDecorativeInfiniteAnim) {
+        val infinite = rememberInfiniteTransition(label = "live_goal_animations")
+        val pulseAnim by infinite.animateFloat(
+            initialValue = 0.88f,
+            targetValue = 1.28f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "live_dot_pulse"
+        )
+        val floatAnim by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = (2 * Math.PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(2600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "mascot_float_phase"
+        )
+        val shimmerAnim by infinite.animateFloat(
+            initialValue = -0.35f,
+            targetValue = 1.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "progress_shimmer"
+        )
+        livePulseScale = pulseAnim
+        mascotFloat = floatAnim
+        shimmerShift = shimmerAnim
+    } else {
+        livePulseScale = 1f
+        mascotFloat = 0f
+        shimmerShift = -1f
+    }
 
     val percentText = ((activeCount * 100f) / DECEMBER_20_USER_GOAL).toInt().coerceAtMost(999)
-    val liveGreen = Color(0xFF00B894)
-    val accentGold = Color(0xFFFDCB6E)
+    val liveGreen = AppStatusColors.Success
+    val accentGold = AppStatusColors.Gold
 
     Card(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(AppRadii.lg),
+        border = BorderStroke(1.dp, palette.cardStrokeBrush),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         modifier = Modifier
             .fillMaxWidth()

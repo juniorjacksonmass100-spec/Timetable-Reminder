@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
 import kotlin.math.PI
 import kotlin.math.cos
@@ -24,7 +25,7 @@ import kotlin.math.sin
 
 /**
  * Cute looping Compose Canvas study buddy shown when all lectures for today have finished.
- * Honors reducedMotion accessibility preference by freezing phase cleanly when enabled.
+ * Honors reducedMotion and low-end device tier by freezing phase cleanly when needed.
  */
 @Composable
 fun EndOfDayCompanion(
@@ -33,12 +34,14 @@ fun EndOfDayCompanion(
     size: Dp = 84.dp
 ) {
     val palette = LocalTimeThemePalette.current
+    val perf = LocalDevicePerformance.current
+    val animateLoop = !reducedMotion && perf.allowDecorativeInfiniteAnim
 
     val floatPhase: Float
     val sparklePulse: Float
     val waveAngle: Float
 
-    if (!reducedMotion) {
+    if (animateLoop) {
         val transition = rememberInfiniteTransition(label = "end_of_day_companion")
         val animFloat by transition.animateFloat(
             initialValue = 0f,

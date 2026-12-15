@@ -23,7 +23,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.BorderStroke
 import com.example.i18n.LocalAppStrings
+import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalTimeThemePalette
 
 private const val DEVELOPER_PHONE_DISPLAY = "0695 119 136"
@@ -67,12 +69,13 @@ fun DeveloperContactCard(
     val whatsAppGreen = Color(0xFF25D366)
 
     Surface(
-        color = palette.cardBackground.copy(alpha = 0.86f),
-        shape = RoundedCornerShape(16.dp),
+        color = palette.cardBackground.copy(alpha = 0.88f),
+        shape = RoundedCornerShape(AppRadii.md),
+        border = BorderStroke(1.dp, palette.cardStrokeBrush),
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(AppRadii.md))
             .combinedClickable(
                 onClick = { openDeveloperWhatsApp(context) },
                 onLongClick = onLongClick
@@ -134,11 +137,11 @@ fun DeveloperSupportQuickActionCard(
 
     Surface(
         color = palette.cardBackground,
-        shape = RoundedCornerShape(16.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, whatsAppGreen.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(AppRadii.md),
+        border = BorderStroke(1.dp, whatsAppGreen.copy(alpha = 0.35f)),
         modifier = modifier
             .height(84.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(AppRadii.md))
             .clickable { openDeveloperWhatsApp(context) }
             .testTag("quick_action_developer_support")
     ) {

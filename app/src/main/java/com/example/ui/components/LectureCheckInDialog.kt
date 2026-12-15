@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.i18n.LocalAppStrings
 import com.example.ui.PendingLectureCheckIn
+import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalTimeThemePalette
 
 @Composable
@@ -33,6 +34,8 @@ fun LectureCheckInDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        shape = RoundedCornerShape(AppRadii.xl),
         title = {
             Column {
                 Text(
@@ -94,7 +97,8 @@ fun LectureCheckInDialog(
                     onValueChange = { note = it },
                     label = { Text(strings.checkInNotePlaceholder) },
                     maxLines = 2,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("checkin_note_input")

@@ -31,9 +31,13 @@ import com.example.cloud.ReviewOutreachHelper
 import com.example.data.AppReleaseNote
 import com.example.data.CatalogTimetableEntry
 import com.example.data.model.ProgramEntity
+import androidx.compose.foundation.BorderStroke
 import com.example.ui.MainViewModel
 import com.example.ui.components.CascadingProgramSelector
 import com.example.ui.components.ProgramSelection
+import com.example.ui.components.premiumOutlinedFieldColors
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -181,6 +185,8 @@ fun AdminPortalDialog(
     if (!pinUnlocked) {
         AlertDialog(
             onDismissRequest = onDismiss,
+            containerColor = palette.surface,
+            shape = RoundedCornerShape(AppRadii.xl),
             title = {
                 Text("Developer Access", fontWeight = FontWeight.Bold, color = palette.textPrimary)
             },
@@ -237,9 +243,11 @@ fun AdminPortalDialog(
     ) {
         Surface(
             color = palette.surface,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(AppRadii.xl),
+            border = BorderStroke(1.dp, palette.cardStrokeBrush),
             modifier = Modifier
                 .fillMaxWidth(0.95f)
+                .widthIn(max = 720.dp)
                 .fillMaxHeight(0.90f)
         ) {
             Column(

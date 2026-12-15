@@ -39,6 +39,9 @@ import com.example.cloud.CloudVersionInfo
 import com.example.data.AppReleaseCatalog
 import com.example.data.AppReleaseNote
 import com.example.i18n.LocalAppStrings
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
+import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
 
 @Composable
@@ -49,30 +52,35 @@ fun AppUpdatesQuickActionCard(
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
-    val infiniteTransition = rememberInfiniteTransition(label = "app_update_badge")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (hasUpdateAvailable) 1.07f else 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "update_badge_scale"
-    )
+    val perf = LocalDevicePerformance.current
+    val pulseScale by if (hasUpdateAvailable && perf.allowDecorativeInfiniteAnim) {
+        val infiniteTransition = rememberInfiniteTransition(label = "app_update_badge")
+        infiniteTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.07f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "update_badge_scale"
+        )
+    } else {
+        remember { mutableFloatStateOf(1f) }
+    }
 
     val badgeText = if (hasUpdateAvailable) strings.appUpdatesBadgeUpdate else "v${BuildConfig.VERSION_NAME}"
-    val accentColor = if (hasUpdateAvailable) Color(0xFF00B894) else palette.primary
+    val accentColor = if (hasUpdateAvailable) AppStatusColors.Success else palette.primary
 
     Surface(
         color = palette.cardBackground,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(AppRadii.md),
         border = BorderStroke(
             width = 1.dp,
-            color = if (hasUpdateAvailable) accentColor.copy(alpha = 0.55f) else palette.cardBorder.copy(alpha = 0.35f)
+            color = if (hasUpdateAvailable) accentColor.copy(alpha = 0.55f) else palette.cardBorder.copy(alpha = 0.45f)
         ),
         modifier = modifier
             .height(84.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(AppRadii.md))
             .clickable(onClick = onClick)
             .testTag("quick_action_app_updates")
     ) {
@@ -146,9 +154,11 @@ fun AppUpdatesDialog(
     ) {
         Surface(
             color = palette.surface,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(AppRadii.xl),
+            border = BorderStroke(1.dp, palette.cardStrokeBrush),
             modifier = Modifier
                 .fillMaxWidth(0.93f)
+                .widthIn(max = 600.dp)
                 .fillMaxHeight(0.84f)
                 .testTag("app_updates_dialog")
         ) {

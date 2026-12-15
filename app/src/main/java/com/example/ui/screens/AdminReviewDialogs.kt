@@ -29,6 +29,9 @@ import com.example.cloud.ReviewActivityTier
 import com.example.cloud.ReviewOutreachHelper
 import com.example.cloud.ReviewSentiment
 import com.example.cloud.ReviewTemplateKind
+import com.example.ui.components.premiumOutlinedFieldColors
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 
 @Composable
@@ -70,9 +73,11 @@ fun ReviewComposerDialog(
     ) {
         Surface(
             color = palette.surface,
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(AppRadii.xl),
+            border = BorderStroke(1.dp, palette.cardStrokeBrush),
             modifier = Modifier
                 .fillMaxWidth(0.93f)
+                .widthIn(max = 600.dp)
                 .wrapContentHeight()
                 .testTag("review_composer_dialog")
         ) {
@@ -192,7 +197,8 @@ fun ReviewComposerDialog(
                     label = { Text("Editable Message") },
                     minLines = 4,
                     maxLines = 8,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("review_message_input")
@@ -299,6 +305,8 @@ fun ReviewOutcomeDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        shape = RoundedCornerShape(AppRadii.xl),
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -371,7 +379,8 @@ fun ReviewOutcomeDialog(
                     placeholder = { Text("e.g. Requested dark widget or reported missing tutorial") },
                     minLines = 2,
                     maxLines = 4,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("review_outcome_note_input")

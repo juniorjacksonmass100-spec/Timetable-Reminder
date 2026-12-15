@@ -1,12 +1,27 @@
 -- ============================================================================
 -- Timetable Reminder — IFM 2026/2027 Semester I Test Timetable (Dec 12–21, 2026)
--- Source: IFM Comprehensive Test Timetable V_TWO (Published 30/11/2026, 73 pages)
--- Scope: 84 IFM Bachelor Streams (572 Test Sessions across 251 exams)
--- Leaves all other 12 universities untouched. Zero app update required.
--- Safe & idempotent: backs up existing regular IFM lectures before replacing.
+-- Source: IFM Comprehensive Test Timetable FINAL (Published 10/12/2026, 74 pages)
+-- Scope: All 84 IFM Bachelor Streams (573 Test Sessions across 252 exams)
+-- Behavior:
+--   1. Un-suspends IFM (`is_suspended = FALSE`, `official_tests_enabled = TRUE`)
+--      and bumps version so Android + iOS PWA wipe suspension locks & go live.
+--   2. Preserves regular lecture backup cleanly (never overwriting with SUSPENDED).
+--   3. Loads all updated 10/12/2026 Final exam sessions with (Elective / Option)
+--      tags for colored italic papers (Exam-Only Mode until Dec 21).
+--   4. Deactivates the technical-issue banner and pushes an IFM-only announcement
+--      letting students know the exam timetable is live & thanking them for patience.
+-- Leaves all other 13 universities completely untouched. Zero APK update needed.
 -- ============================================================================
 
 BEGIN;
+
+-- 0. Ensure v1.31 remote-suspension columns & Realtime publication exist safely
+ALTER TABLE public.timetable_versions
+    ADD COLUMN IF NOT EXISTS is_suspended BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN IF NOT EXISTS suspension_message TEXT NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS official_tests_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+
+ALTER TABLE public.timetable_versions REPLICA IDENTITY FULL;
 
 -- 1. Create & populate backup table for IFM regular lectures (only if backup is empty)
 CREATE TABLE IF NOT EXISTS public.timetables_ifm_lecture_backup (
@@ -30,13 +45,15 @@ FROM public.timetables t
 JOIN public.programs p ON p.stream = t.stream
 WHERE p.university = 'IFM'
   AND t.type <> 'Test'
+  AND t.course_code <> 'SUSPENDED'
+  AND t.day_of_week BETWEEN 1 AND 7
   AND NOT EXISTS (SELECT 1 FROM public.timetables_ifm_lecture_backup LIMIT 1);
 
--- 2. Shutdown regular IFM lecture rows in public.timetables
+-- 2. Clear paused/placeholder or older IFM rows in public.timetables (Exam-Only Mode until Dec 21)
 DELETE FROM public.timetables
 WHERE stream IN (SELECT stream FROM public.programs WHERE university = 'IFM');
 
--- 3. Insert verified IFM Semester I Test Timetable (Sat 12th Dec – Mon 21st Dec 2026)
+-- 3. Insert verified IFM 10/12/2026 FINAL Semester I Test Timetable (Sat 12th Dec – Mon 21st Dec 2026)
 INSERT INTO public.timetables (stream, group_name, day_of_week, start_time, end_time, type, course_code, course_name, room, lecturer, color_hex)
 VALUES
     ('BAcc 1A', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_07103', '[Sat 12th Dec] DEVELOPMENT STUDIES', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 120[51]', 'IFM Test • Sat 12th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
@@ -65,24 +82,28 @@ VALUES
     ('BSc IRM 2A', 'ALL', 6, '11:30', '13:30', 'Test', 'IRU_07314', '[Sat 12th Dec] PRINCIPLES OF MARKETING', 'BsM2[116], EnP[35], TH-C[80], TH-E[80], TH-F[80], 343[38]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BSc IRM 2B', 'ALL', 6, '11:30', '13:30', 'Test', 'IRU_07314', '[Sat 12th Dec] PRINCIPLES OF MARKETING', 'BsM2[116], EnP[35], TH-C[80], TH-E[80], TH-F[80], 343[38]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BSc IRM 2C', 'ALL', 6, '11:30', '13:30', 'Test', 'IRU_07314', '[Sat 12th Dec] PRINCIPLES OF MARKETING', 'BsM2[116], EnP[35], TH-C[80], TH-E[80], TH-F[80], 343[38]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BAcc 2A', 'ALL', 6, '11:30', '13:30', 'Test', 'ACU_07321', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], 116[51], 120[51], 115[30]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BAcc 2B', 'ALL', 6, '11:30', '13:30', 'Test', 'ACU_07321', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], 116[51], 120[51], 115[30]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BAcc 2C', 'ALL', 6, '11:30', '13:30', 'Test', 'ACU_07321', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], 116[51], 120[51], 115[30]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BAcc 2D', 'ALL', 6, '11:30', '13:30', 'Test', 'ACU_07321', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], 116[51], 120[51], 115[30]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BAcc 2A', 'ALL', 6, '11:30', '13:30', 'Test', 'ACU_07321', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'F/H[150], TH-B[55]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BAcc 2B', 'ALL', 6, '11:30', '13:30', 'Test', 'ACU_07321', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'F/H[150], TH-B[55]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BAcc 2C', 'ALL', 6, '11:30', '13:30', 'Test', 'ACU_07321', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'F/H[150], TH-B[55]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BAcc 2D', 'ALL', 6, '11:30', '13:30', 'Test', 'ACU_07321', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'F/H[150], TH-B[55]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BSc SP 2A', 'ALL', 6, '11:30', '13:30', 'Test', 'SPU_07120', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'TH-D[54], 113[57], 213[57], 338[57]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BSc SP 2B', 'ALL', 6, '11:30', '13:30', 'Test', 'SPU_07120', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'TH-D[54], 113[57], 213[57], 338[57]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BCS 1A', 'ALL', 6, '11:30', '13:30', 'Test', 'CSU_07106', '[Sat 12th Dec] DEVELOPMENT STUDIES', '220[43], 219[43], 119[42], 342[43], 336[23], TH-J[36], TH-K[36], 111[34], 337[23]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BCS 1B', 'ALL', 6, '11:30', '13:30', 'Test', 'CSU_07106', '[Sat 12th Dec] DEVELOPMENT STUDIES', '220[43], 219[43], 119[42], 342[43], 336[23], TH-J[36], TH-K[36], 111[34], 337[23]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BEF 2A', 'ALL', 6, '11:30', '13:30', 'Test', 'MSU_07301', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'TH-G[100], 212[24], 215[23], 112[22]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BEF 2B', 'ALL', 6, '11:30', '13:30', 'Test', 'MSU_07301', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'TH-G[100], 212[24], 215[23], 112[22]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BEF 2C', 'ALL', 6, '11:30', '13:30', 'Test', 'MSU_07301', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'TH-G[100], 212[24], 215[23], 112[22]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BEF 2D', 'ALL', 6, '11:30', '13:30', 'Test', 'MSU_07301', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'TH-G[100], 212[24], 215[23], 112[22]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BSc TX 3A', 'ALL', 6, '11:30', '13:30', 'Test', 'TMU_08102', '[Sat 12th Dec] Advanced Indirect Taxation', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34], TH-L[102], TH-H[100], 211[23]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BSc TX 3B', 'ALL', 6, '11:30', '13:30', 'Test', 'TMU_08102', '[Sat 12th Dec] Advanced Indirect Taxation', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34], TH-L[102], TH-H[100], 211[23]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BSc TX 3C', 'ALL', 6, '11:30', '13:30', 'Test', 'TMU_08102', '[Sat 12th Dec] Advanced Indirect Taxation', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34], TH-L[102], TH-H[100], 211[23]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BAIT 1A', 'ALL', 6, '14:00', '16:00', 'Test', 'ITU_07103', '[Sat 12th Dec] BUSINESS INFORMATION SYSTEMS', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BAIT 1B', 'ALL', 6, '14:00', '16:00', 'Test', 'ITU_07103', '[Sat 12th Dec] BUSINESS INFORMATION SYSTEMS', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BAIT 1C', 'ALL', 6, '14:00', '16:00', 'Test', 'ITU_07103', '[Sat 12th Dec] BUSINESS INFORMATION SYSTEMS', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BEF 2A', 'ALL', 6, '11:30', '13:30', 'Test', 'MSU_07301', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'TH-G[100], TH-A[93], 116[51], 112[22]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BEF 2B', 'ALL', 6, '11:30', '13:30', 'Test', 'MSU_07301', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'TH-G[100], TH-A[93], 116[51], 112[22]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BEF 2C', 'ALL', 6, '11:30', '13:30', 'Test', 'MSU_07301', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'TH-G[100], TH-A[93], 116[51], 112[22]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BEF 2D', 'ALL', 6, '11:30', '13:30', 'Test', 'MSU_07301', '[Sat 12th Dec] PRINCIPLES OF MARKETING (Elective / Option)', 'TH-G[100], TH-A[93], 116[51], 112[22]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BSc TX 3A', 'ALL', 6, '11:30', '13:30', 'Test', 'TMU_08102', '[Sat 12th Dec] ADVANCED INDIRECT TAXATION', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34], TH-L[102], TH-H[100], 211[23]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BSc TX 3B', 'ALL', 6, '11:30', '13:30', 'Test', 'TMU_08102', '[Sat 12th Dec] ADVANCED INDIRECT TAXATION', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34], TH-L[102], TH-H[100], 211[23]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BSc TX 3C', 'ALL', 6, '11:30', '13:30', 'Test', 'TMU_08102', '[Sat 12th Dec] ADVANCED INDIRECT TAXATION', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34], TH-L[102], TH-H[100], 211[23]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BSc SP 3', 'ALL', 6, '11:30', '13:30', 'Test', 'SPU_08102', '[Sat 12th Dec] ACTUARIAL PRACTICE IN SOCIAL PROTECTION', '120[51], 117[49], 346[43], 345[43], 115[30]', 'IFM Test • Sat 12th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BIT 2A', 'ALL', 6, '14:00', '16:00', 'Test', 'ITU_07318', '[Sat 12th Dec] VISUAL PROGRAMMING (Elective / Option)', 'EcLb[180], BsM1[120], KW[20]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BIT 2B', 'ALL', 6, '14:00', '16:00', 'Test', 'ITU_07318', '[Sat 12th Dec] VISUAL PROGRAMMING (Elective / Option)', 'EcLb[180], BsM1[120], KW[20]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BIT 2C', 'ALL', 6, '14:00', '16:00', 'Test', 'ITU_07318', '[Sat 12th Dec] VISUAL PROGRAMMING (Elective / Option)', 'EcLb[180], BsM1[120], KW[20]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BSc IRM 3A', 'ALL', 6, '14:00', '16:00', 'Test', 'IRU_08503', '[Sat 12th Dec] PRINCIPLES OF MARINE INSURANCE', 'Lh4[100], BsM2[116], KW[50]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BSc IRM 3B', 'ALL', 6, '14:00', '16:00', 'Test', 'IRU_08503', '[Sat 12th Dec] PRINCIPLES OF MARINE INSURANCE', 'Lh4[100], BsM2[116], KW[50]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BCS 2', 'ALL', 6, '14:00', '16:00', 'Test', 'CSU_07318', '[Sat 12th Dec] VISUAL PROGRAMMING (Elective / Option)', 'Lh3[80]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BEF 1A', 'ALL', 6, '14:00', '16:00', 'Test', 'EFU_07106', '[Sat 12th Dec] PRINCIPLES OF ACCOUNTING', 'TH-G[100], TH-H[100], TH-L[102], 117[49], 116[51], 342[43], 343[38], 345[43], 346[43], 219[43], 119[42], 220[43]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BEF 1B', 'ALL', 6, '14:00', '16:00', 'Test', 'EFU_07106', '[Sat 12th Dec] PRINCIPLES OF ACCOUNTING', 'TH-G[100], TH-H[100], TH-L[102], 117[49], 116[51], 342[43], 343[38], 345[43], 346[43], 219[43], 119[42], 220[43]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BEF 1C', 'ALL', 6, '14:00', '16:00', 'Test', 'EFU_07106', '[Sat 12th Dec] PRINCIPLES OF ACCOUNTING', 'TH-G[100], TH-H[100], TH-L[102], 117[49], 116[51], 342[43], 343[38], 345[43], 346[43], 219[43], 119[42], 220[43]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
@@ -92,7 +113,6 @@ VALUES
     ('BBF 2C', 'ALL', 6, '14:00', '16:00', 'Test', 'BFU_07316', '[Sat 12th Dec] INTERNATIONAL TRADE FINANCE', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-J[36], TH-K[36]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BIT 3 (SysAdmin)', 'ALL', 6, '14:00', '16:00', 'Test', 'ITU_08108', '[Sat 12th Dec] IS RESEARCH METHODS', '113[57], 213[57], 338[57], 120[51]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BIT 3 (SysDev)', 'ALL', 6, '14:00', '16:00', 'Test', 'ITU_08108', '[Sat 12th Dec] IS RESEARCH METHODS', 'F/H[150], 115[30], 210[23], 216[23]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BSc AS 2', 'ALL', 6, '14:00', '16:00', 'Test', 'ASU_07311', '[Sat 12th Dec] ACTUARIAL RISK MANAGEMENT', 'TH-E[80], 341[30]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BCS 3 (SoftEng)', 'ALL', 6, '14:00', '16:00', 'Test', 'CSU_08108', '[Sat 12th Dec] IS RESEARCH METHODS', '110[25], 212[25]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BCS 3 (CompNet)', 'ALL', 6, '14:00', '16:00', 'Test', 'CSU_08108', '[Sat 12th Dec] IS RESEARCH METHODS', 'LAB 4[24], LAB 5[24]', 'IFM Test • Sat 12th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BAcc 1A', 'ALL', 6, '16:30', '18:30', 'Test', 'ACU_07101', '[Sat 12th Dec] PRINCIPLES OF ACCOUNTING', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 120[51]', 'IFM Test • Sat 12th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
@@ -110,19 +130,22 @@ VALUES
     ('BSc TX 1C', 'ALL', 6, '16:30', '18:30', 'Test', 'TMU_07107', '[Sat 12th Dec] PRINCIPLES OF ACCOUNTING', 'TH-G[100], TH-H[100], TH-L[102], 117[49], 116[51], 345[43], 346[43], 219[43], 119[42], 220[43]', 'IFM Test • Sat 12th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BSc IRM 1A', 'ALL', 6, '16:30', '18:30', 'Test', 'IRU_07105', '[Sat 12th Dec] PRINCIPLES OF ACCOUNTING', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34], 342[43], 343[38], 111[34], 115[30], 110[25], 341[30], 212[24], 215[23], 112[22], 217[21]', 'IFM Test • Sat 12th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BSc IRM 1B', 'ALL', 6, '16:30', '18:30', 'Test', 'IRU_07105', '[Sat 12th Dec] PRINCIPLES OF ACCOUNTING', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34], 342[43], 343[38], 111[34], 115[30], 110[25], 341[30], 212[24], 215[23], 112[22], 217[21]', 'IFM Test • Sat 12th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
-    ('BAIT 1A', 'ALL', 7, '09:00', '11:00', 'Test', 'ITU_07101X', '[Sun 13th Dec] Basic Of Computing Science', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAIT 1B', 'ALL', 7, '09:00', '11:00', 'Test', 'ITU_07101X', '[Sun 13th Dec] Basic Of Computing Science', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAIT 1C', 'ALL', 7, '09:00', '11:00', 'Test', 'ITU_07101X', '[Sun 13th Dec] Basic Of Computing Science', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BBF 3A', 'ALL', 7, '09:00', '11:00', 'Test', 'BFU_08102', '[Sun 13th Dec] Risk Management In Banking', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BBF 3B', 'ALL', 7, '09:00', '11:00', 'Test', 'BFU_08102', '[Sun 13th Dec] Risk Management In Banking', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BBF 3C', 'ALL', 7, '09:00', '11:00', 'Test', 'BFU_08102', '[Sun 13th Dec] Risk Management In Banking', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc AS 2', 'ALL', 6, '16:30', '18:30', 'Test', 'ASU_07311', '[Sat 12th Dec] ACTUARIAL RISK MANAGEMENT', '210[23], 216[23], 211[23], 336[23], 337[23]', 'IFM Test • Sat 12th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
+    ('BAIT 1A', 'ALL', 7, '09:00', '11:00', 'Test', 'ITU_07101X', '[Sun 13th Dec] BASIC OF COMPUTING SCIENCE', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAIT 1B', 'ALL', 7, '09:00', '11:00', 'Test', 'ITU_07101X', '[Sun 13th Dec] BASIC OF COMPUTING SCIENCE', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAIT 1C', 'ALL', 7, '09:00', '11:00', 'Test', 'ITU_07101X', '[Sun 13th Dec] BASIC OF COMPUTING SCIENCE', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BBF 3A', 'ALL', 7, '09:00', '11:00', 'Test', 'BFU_08102', '[Sun 13th Dec] RISK MANAGEMENT IN BANKING', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BBF 3B', 'ALL', 7, '09:00', '11:00', 'Test', 'BFU_08102', '[Sun 13th Dec] RISK MANAGEMENT IN BANKING', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BBF 3C', 'ALL', 7, '09:00', '11:00', 'Test', 'BFU_08102', '[Sun 13th Dec] RISK MANAGEMENT IN BANKING', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 2A', 'ALL', 7, '09:00', '11:00', 'Test', 'TMU_07303', '[Sun 13th Dec] VALUE ADDED TAXATION', 'TH-G[100], TH-H[100], TH-L[102], 345[43], 346[43], 219[43], 119[42], 220[43], 116[48]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 2B', 'ALL', 7, '09:00', '11:00', 'Test', 'TMU_07303', '[Sun 13th Dec] VALUE ADDED TAXATION', 'TH-G[100], TH-H[100], TH-L[102], 345[43], 346[43], 219[43], 119[42], 220[43], 116[48]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 2C', 'ALL', 7, '09:00', '11:00', 'Test', 'TMU_07303', '[Sun 13th Dec] VALUE ADDED TAXATION', 'TH-G[100], TH-H[100], TH-L[102], 345[43], 346[43], 219[43], 119[42], 220[43], 116[48]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc SP 3', 'ALL', 7, '09:00', '11:00', 'Test', 'SPU_08102', '[Sun 13th Dec] ACTUARIAL PRACTICE IN SOC. PROTECTION', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc AS 1', 'ALL', 7, '09:00', '11:00', 'Test', 'ASU_07102', '[Sun 13th Dec] FUNDAMENTALS OF ACTUARIAL SCIENCE', 'TH-F[80]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc IRM 2A', 'ALL', 7, '09:00', '11:00', 'Test', 'IRU_07318', '[Sun 13th Dec] INSURANCE BROKING (Elective / Option)', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc IRM 2B', 'ALL', 7, '09:00', '11:00', 'Test', 'IRU_07318', '[Sun 13th Dec] INSURANCE BROKING (Elective / Option)', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc IRM 2C', 'ALL', 7, '09:00', '11:00', 'Test', 'IRU_07318', '[Sun 13th Dec] INSURANCE BROKING (Elective / Option)', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BIT 3 (SysDev)', 'ALL', 7, '09:00', '11:00', 'Test', 'ITU_08104', '[Sun 13th Dec] SUPPLY CHAIN MANAGEMENT', 'F/H[150], 341[30], 211[23], 216[23]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BIT 3 (SysAdmin)', 'ALL', 7, '09:00', '11:00', 'Test', 'ITU_08104', '[Sun 13th Dec] SUPPLY CHAIN MANAGEMENT', '113[57], 213[57], 338[57], 120[51]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc AS 1', 'ALL', 7, '09:00', '11:00', 'Test', 'ASU_07102', '[Sun 13th Dec] FUNDAMENTALS OF ACTUARIAL SCIENCE', 'TH-F[80]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BCS 3 (SoftEng)', 'ALL', 7, '09:00', '11:00', 'Test', 'CSU_08103', '[Sun 13th Dec] DISTRIBUTED SYSTEMS', 'LAB 4[25], LAB 5[25]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BCS 3 (CompNet)', 'ALL', 7, '09:00', '11:00', 'Test', 'CSU_08103', '[Sun 13th Dec] DISTRIBUTED SYSTEMS', '111[34], LAB 2[14]', 'IFM Test • Sun 13th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BAcc 3A', 'ALL', 7, '11:30', '13:30', 'Test', 'ACU_08102', '[Sun 13th Dec] MANAGEMENT ACCOUNTING', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95]', 'IFM Test • Sun 13th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
@@ -178,7 +201,7 @@ VALUES
     ('BSc TX 3A', 'ALL', 7, '16:30', '18:30', 'Test', 'TMU_08101', '[Sun 13th Dec] TANZANIA REVENUE APPEALS PROCEDURES', 'TH-H[100], TH-L[102], TH-G[100], 113[57], 213[57], 115[30]', 'IFM Test • Sun 13th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BSc TX 3B', 'ALL', 7, '16:30', '18:30', 'Test', 'TMU_08101', '[Sun 13th Dec] TANZANIA REVENUE APPEALS PROCEDURES', 'TH-H[100], TH-L[102], TH-G[100], 113[57], 213[57], 115[30]', 'IFM Test • Sun 13th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BSc TX 3C', 'ALL', 7, '16:30', '18:30', 'Test', 'TMU_08101', '[Sun 13th Dec] TANZANIA REVENUE APPEALS PROCEDURES', 'TH-H[100], TH-L[102], TH-G[100], 113[57], 213[57], 115[30]', 'IFM Test • Sun 13th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
-    ('BSc AS 3', 'ALL', 7, '16:30', '18:30', 'Test', 'IRU_07306', '[Sun 13th Dec] Life Assurance', 'LAB 2[24], LAB 3[24], LAB 4[24]', 'IFM Test • Sun 13th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
+    ('BSc AS 3', 'ALL', 7, '16:30', '18:30', 'Test', 'IRU_07306', '[Sun 13th Dec] LIFE ASSURANCE', 'LAB 2[24], LAB 3[24], LAB 4[24]', 'IFM Test • Sun 13th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BBF 2A', 'ALL', 7, '16:30', '18:30', 'Test', 'BFU_07328', '[Sun 13th Dec] PRINCIPLES OF FINANCIAL REPORTING (Elective / Option)', '216[23], LAB 5[24]', 'IFM Test • Sun 13th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BBF 2B', 'ALL', 7, '16:30', '18:30', 'Test', 'BFU_07328', '[Sun 13th Dec] PRINCIPLES OF FINANCIAL REPORTING (Elective / Option)', '216[23], LAB 5[24]', 'IFM Test • Sun 13th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BBF 2C', 'ALL', 7, '16:30', '18:30', 'Test', 'BFU_07328', '[Sun 13th Dec] PRINCIPLES OF FINANCIAL REPORTING (Elective / Option)', '216[23], LAB 5[24]', 'IFM Test • Sun 13th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
@@ -209,12 +232,9 @@ VALUES
     ('BAcc 2B', 'ALL', 1, '11:30', '13:30', 'Test', 'ACU_07315', '[Mon 14th Dec] AUDITING', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 113[57], 213[57], 338[57], 120[51], 336[23]', 'IFM Test • Mon 14th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BAcc 2C', 'ALL', 1, '11:30', '13:30', 'Test', 'ACU_07315', '[Mon 14th Dec] AUDITING', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 113[57], 213[57], 338[57], 120[51], 336[23]', 'IFM Test • Mon 14th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BAcc 2D', 'ALL', 1, '11:30', '13:30', 'Test', 'ACU_07315', '[Mon 14th Dec] AUDITING', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 113[57], 213[57], 338[57], 120[51], 336[23]', 'IFM Test • Mon 14th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BIT 2A', 'ALL', 1, '11:30', '13:30', 'Test', 'ITU_07318', '[Mon 14th Dec] VISUAL PROGRAMMING (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102], 211[23]', 'IFM Test • Mon 14th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BIT 2B', 'ALL', 1, '11:30', '13:30', 'Test', 'ITU_07318', '[Mon 14th Dec] VISUAL PROGRAMMING (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102], 211[23]', 'IFM Test • Mon 14th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BIT 2C', 'ALL', 1, '11:30', '13:30', 'Test', 'ITU_07318', '[Mon 14th Dec] VISUAL PROGRAMMING (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102], 211[23]', 'IFM Test • Mon 14th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BCS 2', 'ALL', 1, '11:30', '13:30', 'Test', 'CSU_07318', '[Mon 14th Dec] VISUAL PROGRAMMING (Elective / Option)', '119[42], 343[38]', 'IFM Test • Mon 14th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BSc IRM 3A', 'ALL', 1, '11:30', '13:30', 'Test', 'IRU_08503', '[Mon 14th Dec] Principles Of Marine Insurance', 'TH-J[36], TH-K[36], 342[43], 219[43], 119[42], 220[43], LAB 4[24], LAB 5[24]', 'IFM Test • Mon 14th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BSc IRM 3B', 'ALL', 1, '11:30', '13:30', 'Test', 'IRU_08503', '[Mon 14th Dec] Principles Of Marine Insurance', 'TH-J[36], TH-K[36], 342[43], 219[43], 119[42], 220[43], LAB 4[24], LAB 5[24]', 'IFM Test • Mon 14th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BAIT 1A', 'ALL', 1, '11:30', '13:30', 'Test', 'ITU_07103', '[Mon 14th Dec] BUSINESS INFORMATION SYSTEMS', 'TH-G[100], TH-H[100], TH-L[102], 211[23], 119[42], 343[38], TH-J[36], TH-K[36], 342[43], 219[43], 220[43], LAB 4[24], LAB 5[24], 215[23], 112[22], 217[21], LAB 3[24]', 'IFM Test • Mon 14th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BAIT 1B', 'ALL', 1, '11:30', '13:30', 'Test', 'ITU_07103', '[Mon 14th Dec] BUSINESS INFORMATION SYSTEMS', 'TH-G[100], TH-H[100], TH-L[102], 211[23], 119[42], 343[38], TH-J[36], TH-K[36], 342[43], 219[43], 220[43], LAB 4[24], LAB 5[24], 215[23], 112[22], 217[21], LAB 3[24]', 'IFM Test • Mon 14th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BAIT 1C', 'ALL', 1, '11:30', '13:30', 'Test', 'ITU_07103', '[Mon 14th Dec] BUSINESS INFORMATION SYSTEMS', 'TH-G[100], TH-H[100], TH-L[102], 211[23], 119[42], 343[38], TH-J[36], TH-K[36], 342[43], 219[43], 220[43], LAB 4[24], LAB 5[24], 215[23], 112[22], 217[21], LAB 3[24]', 'IFM Test • Mon 14th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BIT 1A', 'ALL', 1, '14:00', '16:00', 'Test', 'ITU_07103', '[Mon 14th Dec] FUNDAMENTALS OF COMPUTERS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Mon 14th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BIT 1B', 'ALL', 1, '14:00', '16:00', 'Test', 'ITU_07103', '[Mon 14th Dec] FUNDAMENTALS OF COMPUTERS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Mon 14th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BIT 1C', 'ALL', 1, '14:00', '16:00', 'Test', 'ITU_07103', '[Mon 14th Dec] FUNDAMENTALS OF COMPUTERS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Mon 14th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
@@ -225,6 +245,7 @@ VALUES
     ('BSc TX 3C', 'ALL', 1, '14:00', '16:00', 'Test', 'ECU_08103', '[Mon 14th Dec] PUBLIC FINANCE', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 341[30]', 'IFM Test • Mon 14th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BCsec 1', 'ALL', 1, '14:00', '16:00', 'Test', 'CYU_07102', '[Mon 14th Dec] COMPUTER ARCHITECTURE', 'TH-J[36], TH-K[36], 343[38], 111[34], 115[30], 341[30], 212[24]', 'IFM Test • Mon 14th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BSc SP 3', 'ALL', 1, '14:00', '16:00', 'Test', 'SPU_08105', '[Mon 14th Dec] PUBLIC FINANCE', '120[51], 117[49], 338[57], LAB 1[15], LAB 2[24]', 'IFM Test • Mon 14th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BCNS 1', 'ALL', 1, '14:00', '16:00', 'Test', 'CNU_07102', '[Mon 14th Dec] COMPUTER ARCHITECTURE', 'TH-B[55], 116[51], 215[23]', 'IFM Test • Mon 14th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BCsec 3', 'ALL', 1, '14:00', '16:00', 'Test', 'CYU_08103', '[Mon 14th Dec] ADVANCED NETWORK SECURITY', '112[22], 217[21], 210[23], 216[23], LAB 3[24]', 'IFM Test • Mon 14th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BAcc 2A', 'ALL', 1, '17:00', '19:00', 'Test', 'ACU_07318', '[Mon 14th Dec] COMPUTER APPLICATION', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 113[57], 115[30], 341[30], 338[57], 116[51], 336[23]', 'IFM Test • Mon 14th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BAcc 2B', 'ALL', 1, '17:00', '19:00', 'Test', 'ACU_07318', '[Mon 14th Dec] COMPUTER APPLICATION', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 113[57], 115[30], 341[30], 338[57], 116[51], 336[23]', 'IFM Test • Mon 14th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
@@ -238,10 +259,7 @@ VALUES
     ('BAIT 3A', 'ALL', 2, '09:00', '11:00', 'Test', 'ITU_08115', '[Tue 15th Dec] IS SECURITY AND RISK MANAGEMENT', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-E[80], TH-F[80], TH-J[36], TH-K[36], 111[34]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BAIT 3B', 'ALL', 2, '09:00', '11:00', 'Test', 'ITU_08115', '[Tue 15th Dec] IS SECURITY AND RISK MANAGEMENT', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-E[80], TH-F[80], TH-J[36], TH-K[36], 111[34]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BAIT 3C', 'ALL', 2, '09:00', '11:00', 'Test', 'ITU_08115', '[Tue 15th Dec] IS SECURITY AND RISK MANAGEMENT', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-E[80], TH-F[80], TH-J[36], TH-K[36], 111[34]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BCsec 1', 'ALL', 2, '09:00', '11:00', 'Test', 'CYU_07103', '[Tue 15th Dec] PRINCIPLES OF PROGRAMMING', 'TH-D[54], 116[51], 220[44], 115[30], 341[30], 212[24]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7');
-
-INSERT INTO public.timetables (stream, group_name, day_of_week, start_time, end_time, type, course_code, course_name, room, lecturer, color_hex)
-VALUES
+    ('BCsec 1', 'ALL', 2, '09:00', '11:00', 'Test', 'CYU_07103', '[Tue 15th Dec] PRINCIPLES OF PROGRAMMING', 'TH-D[54], 116[51], 220[44], 115[30], 341[30], 212[24]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc IRM 1A', 'ALL', 2, '09:00', '11:00', 'Test', 'IRU_07101', '[Tue 15th Dec] GENERAL INSURANCE', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc IRM 1B', 'ALL', 2, '09:00', '11:00', 'Test', 'IRU_07101', '[Tue 15th Dec] GENERAL INSURANCE', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc AS 1', 'ALL', 2, '09:00', '11:00', 'Test', 'ASU_07105', '[Tue 15th Dec] FUNDAMENTALS OF COMPUTER SCIENCE', 'IFM_MK7[80]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
@@ -252,24 +270,26 @@ VALUES
     ('BCsec 2', 'ALL', 2, '09:00', '11:00', 'Test', 'CYU_07317', '[Tue 15th Dec] SECURE SYSTEMS ARCHITECTURES', 'TH-L[102], 343[38], 119[42], 337[23]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BCNS 1', 'ALL', 2, '09:00', '11:00', 'Test', 'CNU_07103', '[Tue 15th Dec] PRINCIPLES OF PROGRAMMING', '342[43], 215[23], 112[22], 217[21], 210[23]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BCNS 2', 'ALL', 2, '09:00', '11:00', 'Test', 'CNU_07317', '[Tue 15th Dec] NETWORK MODELLING AND SIMULATION', '110[25]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 3A', 'ALL', 2, '09:00', '11:00', 'Test', 'ACU_08108', '[Tue 15th Dec] OPERATIONAL RESEARCH (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102], 120[51], 117[49]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 3B', 'ALL', 2, '09:00', '11:00', 'Test', 'ACU_08108', '[Tue 15th Dec] OPERATIONAL RESEARCH (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102], 120[51], 117[49]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 3C', 'ALL', 2, '09:00', '11:00', 'Test', 'ACU_08108', '[Tue 15th Dec] OPERATIONAL RESEARCH (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102], 120[51], 117[49]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 3D', 'ALL', 2, '09:00', '11:00', 'Test', 'ACU_08108', '[Tue 15th Dec] OPERATIONAL RESEARCH (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102], 120[51], 117[49]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 3A', 'ALL', 2, '09:00', '11:00', 'Test', 'ACU_08108', '[Tue 15th Dec] OPERATIONAL RESEARCH (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 3B', 'ALL', 2, '09:00', '11:00', 'Test', 'ACU_08108', '[Tue 15th Dec] OPERATIONAL RESEARCH (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 3C', 'ALL', 2, '09:00', '11:00', 'Test', 'ACU_08108', '[Tue 15th Dec] OPERATIONAL RESEARCH (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 3D', 'ALL', 2, '09:00', '11:00', 'Test', 'ACU_08108', '[Tue 15th Dec] OPERATIONAL RESEARCH (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 3A', 'ALL', 2, '09:00', '11:00', 'Test', 'TMU_08107', '[Tue 15th Dec] OPERATIONAL RESEARCH (Elective / Option)', '113[57], 213[57], 341[30]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 3B', 'ALL', 2, '09:00', '11:00', 'Test', 'TMU_08107', '[Tue 15th Dec] OPERATIONAL RESEARCH (Elective / Option)', '113[57], 213[57], 341[30]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 3C', 'ALL', 2, '09:00', '11:00', 'Test', 'TMU_08107', '[Tue 15th Dec] OPERATIONAL RESEARCH (Elective / Option)', '113[57], 213[57], 341[30]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BCS 2', 'ALL', 2, '09:00', '11:00', 'Test', 'CSU_07320', '[Tue 15th Dec] MATHEMATICS II', '345[43], 346[43], 219[43], 343[38], 211[23]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc AS 2', 'ALL', 2, '09:00', '11:00', 'Test', 'ASU_07313', '[Tue 15th Dec] OPERATIONAL RESEARCH', 'TH-J[36], TH-K[36], 110[25]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BCS 3 (CompNet)', 'ALL', 2, '09:00', '11:00', 'Test', 'CSU_08111', '[Tue 15th Dec] OPERATIONAL RESEARCH', '111[34], 212[24]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BCsec 3', 'ALL', 2, '09:00', '11:00', 'Test', 'CYU_08106', '[Tue 15th Dec] BIG DATA ANALYTICS (Elective / Option)', 'IFM_MK3[24]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BCsec 3', 'ALL', 2, '09:00', '11:00', 'Test', 'CYU_08105', '[Tue 15th Dec] MALWARE ANALYSIS & CORT.MAK (Elective / Option)', '337[23], 117[49]', 'IFM Test • Tue 15th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 2A', 'ALL', 2, '11:30', '13:30', 'Test', 'TMU_07310', '[Tue 15th Dec] ECONOMICS OF TAXATION', 'IFM_MK1[96], IFM_MK2[52], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[64]', 'IFM Test • Tue 15th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BSc TX 2B', 'ALL', 2, '11:30', '13:30', 'Test', 'TMU_07310', '[Tue 15th Dec] ECONOMICS OF TAXATION', 'IFM_MK1[96], IFM_MK2[52], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[64]', 'IFM Test • Tue 15th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BSc TX 2C', 'ALL', 2, '11:30', '13:30', 'Test', 'TMU_07310', '[Tue 15th Dec] ECONOMICS OF TAXATION', 'IFM_MK1[96], IFM_MK2[52], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[64]', 'IFM Test • Tue 15th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BCS 3 (SoftEng)', 'ALL', 2, '11:30', '13:30', 'Test', 'CSU_08111', '[Tue 15th Dec] OPERATIONAL RESEARCH', 'LAB 2[25], LAB 3[25]', 'IFM Test • Tue 15th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BEF 2A', 'ALL', 2, '11:30', '13:30', 'Test', 'ECU_07310', '[Tue 15th Dec] ECONOMICS OF TAXATION (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 115[30]', 'IFM Test • Tue 15th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BEF 2B', 'ALL', 2, '11:30', '13:30', 'Test', 'ECU_07310', '[Tue 15th Dec] ECONOMICS OF TAXATION (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 115[30]', 'IFM Test • Tue 15th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BEF 2C', 'ALL', 2, '11:30', '13:30', 'Test', 'ECU_07310', '[Tue 15th Dec] ECONOMICS OF TAXATION (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 115[30]', 'IFM Test • Tue 15th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BEF 2D', 'ALL', 2, '11:30', '13:30', 'Test', 'ECU_07310', '[Tue 15th Dec] ECONOMICS OF TAXATION (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 115[30]', 'IFM Test • Tue 15th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BEF 2A', 'ALL', 2, '11:30', '13:30', 'Test', 'ECU_07310', '[Tue 15th Dec] ECONOMICS OF TAXATION (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], 115[30]', 'IFM Test • Tue 15th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BEF 2B', 'ALL', 2, '11:30', '13:30', 'Test', 'ECU_07310', '[Tue 15th Dec] ECONOMICS OF TAXATION (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], 115[30]', 'IFM Test • Tue 15th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BEF 2C', 'ALL', 2, '11:30', '13:30', 'Test', 'ECU_07310', '[Tue 15th Dec] ECONOMICS OF TAXATION (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], 115[30]', 'IFM Test • Tue 15th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BEF 2D', 'ALL', 2, '11:30', '13:30', 'Test', 'ECU_07310', '[Tue 15th Dec] ECONOMICS OF TAXATION (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], 115[30]', 'IFM Test • Tue 15th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BIT 1A', 'ALL', 2, '14:00', '16:00', 'Test', 'ITU_07104', '[Tue 15th Dec] ADVANCED MATHEMATICS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Tue 15th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BIT 1B', 'ALL', 2, '14:00', '16:00', 'Test', 'ITU_07104', '[Tue 15th Dec] ADVANCED MATHEMATICS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Tue 15th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BIT 1C', 'ALL', 2, '14:00', '16:00', 'Test', 'ITU_07104', '[Tue 15th Dec] ADVANCED MATHEMATICS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Tue 15th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
@@ -278,8 +298,6 @@ VALUES
     ('BEF 3A', 'ALL', 2, '14:00', '16:00', 'Test', 'AFU_08509', '[Tue 15th Dec] INVESTMENT PORTFOLIO AND ANALYSIS', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 338[57], 120[51], 117[49], LAB 1[15]', 'IFM Test • Tue 15th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BEF 3B', 'ALL', 2, '14:00', '16:00', 'Test', 'AFU_08509', '[Tue 15th Dec] INVESTMENT PORTFOLIO AND ANALYSIS', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 338[57], 120[51], 117[49], LAB 1[15]', 'IFM Test • Tue 15th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BEF 3C', 'ALL', 2, '14:00', '16:00', 'Test', 'AFU_08509', '[Tue 15th Dec] INVESTMENT PORTFOLIO AND ANALYSIS', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 338[57], 120[51], 117[49], LAB 1[15]', 'IFM Test • Tue 15th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BCsec 3', 'ALL', 2, '14:00', '16:00', 'Test', 'CYU_08105', '[Tue 15th Dec] MALWARE ANALYSIS & CORT.MAK (Elective / Option)', 'LAB 5[24], LAB 7[25]', 'IFM Test • Tue 15th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BCsec 3', 'ALL', 2, '14:00', '16:00', 'Test', 'CYU_08106', '[Tue 15th Dec] BIG DATA ANALYTICS (Elective / Option)', 'LAB 2[24], LAB 3[24], LAB 4[24]', 'IFM Test • Tue 15th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BAcc 3A', 'ALL', 2, '17:00', '19:00', 'Test', 'ACU_08105', '[Tue 15th Dec] STRATEGIC MANAGEMENT', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 113[57], 338[57]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BAcc 3B', 'ALL', 2, '17:00', '19:00', 'Test', 'ACU_08105', '[Tue 15th Dec] STRATEGIC MANAGEMENT', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 113[57], 338[57]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BAcc 3C', 'ALL', 2, '17:00', '19:00', 'Test', 'ACU_08105', '[Tue 15th Dec] STRATEGIC MANAGEMENT', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 113[57], 338[57]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
@@ -288,16 +306,15 @@ VALUES
     ('BSc SP 2B', 'ALL', 2, '17:00', '19:00', 'Test', 'SPU_07113', '[Tue 15th Dec] POVERTY AND INEQUALITY', 'TH-G[100], TH-H[100], TH-L[102], 342[43], 343[38], 211[20]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BSc IRM 3A', 'ALL', 2, '17:00', '19:00', 'Test', 'IRU_08506', '[Tue 15th Dec] STRATEGIC MANAGEMENT', 'TH-J[36], TH-C[80], 219[43], 119[42], 220[43], LAB 3[24], LAB 5[24]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BSc IRM 3B', 'ALL', 2, '17:00', '19:00', 'Test', 'IRU_08506', '[Tue 15th Dec] STRATEGIC MANAGEMENT', 'TH-J[36], TH-C[80], 219[43], 119[42], 220[43], LAB 3[24], LAB 5[24]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BSc SP 3', 'ALL', 2, '17:00', '19:00', 'Test', 'SPU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'F/H[150], 115[30]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BBF 3A', 'ALL', 2, '17:00', '19:00', 'Test', 'BFU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'TH-A[80]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BBF 3B', 'ALL', 2, '17:00', '19:00', 'Test', 'BFU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'TH-A[80]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BBF 3C', 'ALL', 2, '17:00', '19:00', 'Test', 'BFU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'TH-A[80]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BSc TX 3A', 'ALL', 2, '17:00', '19:00', 'Test', 'TMU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'TH-A[10], 341[30]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BSc TX 3B', 'ALL', 2, '17:00', '19:00', 'Test', 'TMU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'TH-A[10], 341[30]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BSc TX 3C', 'ALL', 2, '17:00', '19:00', 'Test', 'TMU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'TH-A[10], 341[30]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BSc AS 3', 'ALL', 2, '17:00', '19:00', 'Test', 'MSU_08501', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'TH-B[55], LAB 1[10]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BSc SP 3', 'ALL', 2, '17:00', '19:00', 'Test', 'SPU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'F/H[130]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BBF 3A', 'ALL', 2, '17:00', '19:00', 'Test', 'BFU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'F/H[130]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BBF 3B', 'ALL', 2, '17:00', '19:00', 'Test', 'BFU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'F/H[130]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BBF 3C', 'ALL', 2, '17:00', '19:00', 'Test', 'BFU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'F/H[130]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BSc TX 3A', 'ALL', 2, '17:00', '19:00', 'Test', 'TMU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'F/H[20], TH-A[93]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BSc TX 3B', 'ALL', 2, '17:00', '19:00', 'Test', 'TMU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'F/H[20], TH-A[93]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BSc TX 3C', 'ALL', 2, '17:00', '19:00', 'Test', 'TMU_08106', '[Tue 15th Dec] STRATEGIC MANAGEMENT (Elective / Option)', 'F/H[20], TH-A[93]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BSc AS 3', 'ALL', 2, '17:00', '19:00', 'Test', 'MSU_08501', '[Tue 15th Dec] STRATEGIC MANAGEMENT', 'TH-B[55], LAB 1[10]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BSc AS 1', 'ALL', 2, '17:00', '19:00', 'Test', 'ASU_07103', '[Tue 15th Dec] BASICS OF STATISTICS', '336[20], 337[20], 346[43]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BSc AS 3', 'ALL', 2, '17:00', '19:00', 'Test', 'ASU_08501', '[Tue 15th Dec] RISK THEORY (Elective / Option)', '116[51], 212[24]', 'IFM Test • Tue 15th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BIT 1A', 'ALL', 3, '09:00', '11:00', 'Test', 'ITU_07101', '[Wed 16th Dec] PROBLEM SOLVING', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Wed 16th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BIT 1B', 'ALL', 3, '09:00', '11:00', 'Test', 'ITU_07101', '[Wed 16th Dec] PROBLEM SOLVING', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Wed 16th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BIT 1C', 'ALL', 3, '09:00', '11:00', 'Test', 'ITU_07101', '[Wed 16th Dec] PROBLEM SOLVING', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Wed 16th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
@@ -310,8 +327,8 @@ VALUES
     ('BIT 2A', 'ALL', 3, '09:00', '11:00', 'Test', 'ITU_07319', '[Wed 16th Dec] MULTIMEDIA SYSTEMS', 'F/H[150], TH-A[93], TH-C[80], TH-E[80], TH-F[80], 216[23]', 'IFM Test • Wed 16th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BIT 2B', 'ALL', 3, '09:00', '11:00', 'Test', 'ITU_07319', '[Wed 16th Dec] MULTIMEDIA SYSTEMS', 'F/H[150], TH-A[93], TH-C[80], TH-E[80], TH-F[80], 216[23]', 'IFM Test • Wed 16th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BIT 2C', 'ALL', 3, '09:00', '11:00', 'Test', 'ITU_07319', '[Wed 16th Dec] MULTIMEDIA SYSTEMS', 'F/H[150], TH-A[93], TH-C[80], TH-E[80], TH-F[80], 216[23]', 'IFM Test • Wed 16th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BCS 2', 'ALL', 3, '09:00', '11:00', 'Test', 'CSU_07319', '[Wed 16th Dec] MULTIMEDIA SYSTEMS (Elective / Option)', '113[60], 213[60]', 'IFM Test • Wed 16th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BCNS 1', 'ALL', 3, '09:00', '11:00', 'Test', 'CNU_07106', '[Wed 16th Dec] PROBLEM SOLVING', 'TH-J[36], TH-K[36], 111[34], 215[23]', 'IFM Test • Wed 16th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BCS 2', 'ALL', 3, '09:00', '11:00', 'Test', 'CSU_07319', '[Wed 16th Dec] MULTIMEDIA SYSTEMS (Elective / Option)', '113[57], LAB 3[24]', 'IFM Test • Wed 16th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BCNS 1', 'ALL', 3, '09:00', '11:00', 'Test', 'CNU_07106', '[Wed 16th Dec] PROBLEM SOLVING', 'TH-J[36], TH-K[36], 213[60]', 'IFM Test • Wed 16th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc AS 2', 'ALL', 3, '09:00', '11:00', 'Test', 'ASU_07314', '[Wed 16th Dec] INVESTMENT ANALYSIS (Elective / Option)', '112[22], 217[21]', 'IFM Test • Wed 16th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BEF 3A', 'ALL', 3, '11:30', '13:30', 'Test', 'ECU_08502', '[Wed 16th Dec] ECONOMICS POLICY AND PLANNING', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BEF 3B', 'ALL', 3, '11:30', '13:30', 'Test', 'ECU_08502', '[Wed 16th Dec] ECONOMICS POLICY AND PLANNING', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
@@ -322,47 +339,47 @@ VALUES
     ('BEF 1D', 'ALL', 3, '11:30', '13:30', 'Test', 'EFU_07101', '[Wed 16th Dec] MATHEMATICS FOR ECONOMICS', 'TH-G[100], TH-H[100], TH-L[102], 117[49], 116[51], 342[43], 343[38], 345[43], 346[43], 219[43], 119[42], 336[23]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BSc SP 1A', 'ALL', 3, '11:30', '13:30', 'Test', 'SPU_07101', '[Wed 16th Dec] PRINCIPLES OF SOCIAL PROTECTION', 'F/H[150], TH-A[93], TH-B[55], 220[43]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BSc SP 1B', 'ALL', 3, '11:30', '13:30', 'Test', 'SPU_07101', '[Wed 16th Dec] PRINCIPLES OF SOCIAL PROTECTION', 'F/H[150], TH-A[93], TH-B[55], 220[43]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BIT 3 (SysAdmin)', 'ALL', 3, '11:30', '13:30', 'Test', 'ITU_08101', '[Wed 16th Dec] Network Architecture', 'TH-E[80], TH-F[80], 120[51]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BIT 3 (SysAdmin)', 'ALL', 3, '11:30', '13:30', 'Test', 'ITU_08101', '[Wed 16th Dec] NETWORK ARCHITECTURE', 'TH-E[80], TH-F[80], 120[51]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BIT 3 (SysDev)', 'ALL', 3, '11:30', '13:30', 'Test', 'ITU_08102', '[Wed 16th Dec] WEB DATABASE APPLICATION', '113[57], 213[57], 338[57], 219[43]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BCS 3 (SoftEng)', 'ALL', 3, '11:30', '13:30', 'Test', 'CSU_08104', '[Wed 16th Dec] Advanced Software Engineering', '115[30], 212[24]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BCS 3 (CompNet)', 'ALL', 3, '11:30', '13:30', 'Test', 'CSU_08101', '[Wed 16th Dec] Network Architecture', 'LAB 4[25], LAB 5[25]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BCS 3 (SoftEng)', 'ALL', 3, '11:30', '13:30', 'Test', 'CSU_08104', '[Wed 16th Dec] ADVANCED SOFTWARE ENGINEERING', '115[30], 212[24]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BCS 3 (CompNet)', 'ALL', 3, '11:30', '13:30', 'Test', 'CSU_08101', '[Wed 16th Dec] NETWORK ARCHITECTURE', 'LAB 4[25], LAB 5[25]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BCsec 3', 'ALL', 3, '11:30', '13:30', 'Test', 'CYU_08104', '[Wed 16th Dec] CONCEPT OF DIGITAL FORENSICS', '215[23], 112[22], 217[21], 210[23], 216[13]', 'IFM Test • Wed 16th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BAIT 3A', 'ALL', 3, '14:00', '16:00', 'Test', 'AFU_08102', '[Wed 16th Dec] AUDITING & ASSURANCE SERV.', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-E[80], TH-F[80], TH-J[36], TH-K[36], 111[34]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BAIT 3B', 'ALL', 3, '14:00', '16:00', 'Test', 'AFU_08102', '[Wed 16th Dec] AUDITING & ASSURANCE SERV.', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-E[80], TH-F[80], TH-J[36], TH-K[36], 111[34]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BAIT 3C', 'ALL', 3, '14:00', '16:00', 'Test', 'AFU_08102', '[Wed 16th Dec] AUDITING & ASSURANCE SERV.', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-E[80], TH-F[80], TH-J[36], TH-K[36], 111[34]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BSc TX 3A', 'ALL', 3, '14:00', '16:00', 'Test', 'TMU_08104', '[Wed 16th Dec] AUDITING & ASSURANCE SERV.', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 341[30]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BSc TX 3B', 'ALL', 3, '14:00', '16:00', 'Test', 'TMU_08104', '[Wed 16th Dec] AUDITING & ASSURANCE SERV.', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 341[30]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BSc TX 3C', 'ALL', 3, '14:00', '16:00', 'Test', 'TMU_08104', '[Wed 16th Dec] AUDITING & ASSURANCE SERV.', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 341[30]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BAIT 3A', 'ALL', 3, '14:00', '16:00', 'Test', 'AFU_08102', '[Wed 16th Dec] AUDITING & ASSURANCE SERVICES', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-E[80], TH-F[80], TH-J[36], TH-K[36], 111[34]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BAIT 3B', 'ALL', 3, '14:00', '16:00', 'Test', 'AFU_08102', '[Wed 16th Dec] AUDITING & ASSURANCE SERVICES', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-E[80], TH-F[80], TH-J[36], TH-K[36], 111[34]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BAIT 3C', 'ALL', 3, '14:00', '16:00', 'Test', 'AFU_08102', '[Wed 16th Dec] AUDITING & ASSURANCE SERVICES', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-E[80], TH-F[80], TH-J[36], TH-K[36], 111[34]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BSc TX 3A', 'ALL', 3, '14:00', '16:00', 'Test', 'TMU_08104', '[Wed 16th Dec] AUDITING & ASSURANCE SERVICES', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 341[30]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BSc TX 3B', 'ALL', 3, '14:00', '16:00', 'Test', 'TMU_08104', '[Wed 16th Dec] AUDITING & ASSURANCE SERVICES', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 341[30]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BSc TX 3C', 'ALL', 3, '14:00', '16:00', 'Test', 'TMU_08104', '[Wed 16th Dec] AUDITING & ASSURANCE SERVICES', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 341[30]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BSc AS 1', 'ALL', 3, '14:00', '16:00', 'Test', 'ASU_07101', '[Wed 16th Dec] BASIC CALCULUS FOR ACTUARIES', 'IFM_MK8[80]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BEF 3A', 'ALL', 3, '14:00', '16:00', 'Test', 'BFU_08502', '[Wed 16th Dec] FINANCIAL MKTS & INSTITUTIONS', 'TH-G[100], TH-H[100], TH-L[102], 113[57], TH-J[36], 216[21], 338[57], 345[43], 346[43], 337[20], LAB 1[15]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BEF 3B', 'ALL', 3, '14:00', '16:00', 'Test', 'BFU_08502', '[Wed 16th Dec] FINANCIAL MKTS & INSTITUTIONS', 'TH-G[100], TH-H[100], TH-L[102], 113[57], TH-J[36], 216[21], 338[57], 345[43], 346[43], 337[20], LAB 1[15]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BEF 3C', 'ALL', 3, '14:00', '16:00', 'Test', 'BFU_08502', '[Wed 16th Dec] FINANCIAL MKTS & INSTITUTIONS', 'TH-G[100], TH-H[100], TH-L[102], 113[57], TH-J[36], 216[21], 338[57], 345[43], 346[43], 337[20], LAB 1[15]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BSc IRM 2A', 'ALL', 3, '14:00', '16:00', 'Test', 'IRU_07320', '[Wed 16th Dec] RESEARCH METHODOLOGY', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], 212[24], 215[23]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BSc IRM 2B', 'ALL', 3, '14:00', '16:00', 'Test', 'IRU_07320', '[Wed 16th Dec] RESEARCH METHODOLOGY', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], 212[24], 215[23]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BSc IRM 2C', 'ALL', 3, '14:00', '16:00', 'Test', 'IRU_07320', '[Wed 16th Dec] RESEARCH METHODOLOGY', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], 212[24], 215[23]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BCsec 2', 'ALL', 3, '14:00', '16:00', 'Test', 'CYU_07316', '[Wed 16th Dec] DATA STRUCTURE AND ALGORITHMS', 'LAB 1[10], 116[51], 115[30], 341[30], 119[42], 220[43]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BCNS 2', 'ALL', 3, '14:00', '16:00', 'Test', 'CNU_07316', '[Wed 16th Dec] DATA STRUCTURE AND ALGORITHMS', 'LAB 3[24]', 'IFM Test • Wed 16th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BBF 3A', 'ALL', 3, '17:00', '19:00', 'Test', 'BFU_08103', '[Wed 16th Dec] FINANCIAL MKTS & INSTITUTIONS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BBF 3B', 'ALL', 3, '17:00', '19:00', 'Test', 'BFU_08103', '[Wed 16th Dec] FINANCIAL MKTS & INSTITUTIONS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BBF 3C', 'ALL', 3, '17:00', '19:00', 'Test', 'BFU_08103', '[Wed 16th Dec] FINANCIAL MKTS & INSTITUTIONS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BBF 3A', 'ALL', 3, '17:00', '19:00', 'Test', 'BFU_08103', '[Wed 16th Dec] FINANCIAL MARKETS & INSTITUTIONS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BBF 3B', 'ALL', 3, '17:00', '19:00', 'Test', 'BFU_08103', '[Wed 16th Dec] FINANCIAL MARKETS & INSTITUTIONS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BBF 3C', 'ALL', 3, '17:00', '19:00', 'Test', 'BFU_08103', '[Wed 16th Dec] FINANCIAL MARKETS & INSTITUTIONS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BEF 3A', 'ALL', 3, '17:00', '19:00', 'Test', 'BFU_08502', '[Wed 16th Dec] FINANCIAL MARKETS & INSTITUTIONS', 'TH-G[100], TH-H[100], TH-L[102], 113[57], TH-J[36], 216[21], 338[57], 345[43], 346[43], 337[20], LAB 1[15]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BEF 3B', 'ALL', 3, '17:00', '19:00', 'Test', 'BFU_08502', '[Wed 16th Dec] FINANCIAL MARKETS & INSTITUTIONS', 'TH-G[100], TH-H[100], TH-L[102], 113[57], TH-J[36], 216[21], 338[57], 345[43], 346[43], 337[20], LAB 1[15]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BEF 3C', 'ALL', 3, '17:00', '19:00', 'Test', 'BFU_08502', '[Wed 16th Dec] FINANCIAL MARKETS & INSTITUTIONS', 'TH-G[100], TH-H[100], TH-L[102], 113[57], TH-J[36], 216[21], 338[57], 345[43], 346[43], 337[20], LAB 1[15]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BSc IRM 2A', 'ALL', 3, '17:00', '19:00', 'Test', 'IRU_07320', '[Wed 16th Dec] RESEARCH METHODOLOGY', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], 212[24], 215[23]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BSc IRM 2B', 'ALL', 3, '17:00', '19:00', 'Test', 'IRU_07320', '[Wed 16th Dec] RESEARCH METHODOLOGY', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], 212[24], 215[23]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BSc IRM 2C', 'ALL', 3, '17:00', '19:00', 'Test', 'IRU_07320', '[Wed 16th Dec] RESEARCH METHODOLOGY', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], 212[24], 215[23]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BCsec 2', 'ALL', 3, '17:00', '19:00', 'Test', 'CYU_07316', '[Wed 16th Dec] DATA STRUCTURE AND ALGORITHMS', 'LAB 1[10], 116[51], 115[30], 341[30], 119[42], 220[43]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BCNS 2', 'ALL', 3, '17:00', '19:00', 'Test', 'CNU_07316', '[Wed 16th Dec] DATA STRUCTURE AND ALGORITHMS', 'LAB 3[24]', 'IFM Test • Wed 16th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BEF 2A', 'ALL', 4, '09:00', '11:00', 'Test', 'ECU_07306', '[Thu 17th Dec] MANAGERIAL ECONOMICS', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 112[22]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BEF 2B', 'ALL', 4, '09:00', '11:00', 'Test', 'ECU_07306', '[Thu 17th Dec] MANAGERIAL ECONOMICS', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 112[22]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BEF 2C', 'ALL', 4, '09:00', '11:00', 'Test', 'ECU_07306', '[Thu 17th Dec] MANAGERIAL ECONOMICS', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 112[22]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BEF 2D', 'ALL', 4, '09:00', '11:00', 'Test', 'ECU_07306', '[Thu 17th Dec] MANAGERIAL ECONOMICS', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 112[22]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc IRM 1A', 'ALL', 4, '09:00', '11:00', 'Test', 'IRU_07104', '[Thu 17th Dec] PRINCIPLES OF ECONOMICS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc IRM 1B', 'ALL', 4, '09:00', '11:00', 'Test', 'IRU_07104', '[Thu 17th Dec] PRINCIPLES OF ECONOMICS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc SP 2A', 'ALL', 4, '09:00', '11:00', 'Test', 'SPU_07119', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'IFM_MK7[80]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc SP 2B', 'ALL', 4, '09:00', '11:00', 'Test', 'SPU_07119', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'IFM_MK7[80]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BBF 2A', 'ALL', 4, '09:00', '11:00', 'Test', 'ECU_07306', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'TH-G[100], TH-H[100], 119[42], 220[43]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BBF 2B', 'ALL', 4, '09:00', '11:00', 'Test', 'ECU_07306', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'TH-G[100], TH-H[100], 119[42], 220[43]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BBF 2C', 'ALL', 4, '09:00', '11:00', 'Test', 'ECU_07306', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'TH-G[100], TH-H[100], 119[42], 220[43]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc TX 2A', 'ALL', 4, '09:00', '11:00', 'Test', 'TMU_07316', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'TH-L[102], 120[51], 117[49], TH-J[36], TH-K[36]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc TX 2B', 'ALL', 4, '09:00', '11:00', 'Test', 'TMU_07316', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'TH-L[102], 120[51], 117[49], TH-J[36], TH-K[36]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc TX 2C', 'ALL', 4, '09:00', '11:00', 'Test', 'TMU_07316', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'TH-L[102], 120[51], 117[49], TH-J[36], TH-K[36]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 2A', 'ALL', 4, '09:00', '11:00', 'Test', 'ACU_07320', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', '342[43], 343[38], 345[43], 346[43], 219[43], LAB 1[15]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 2B', 'ALL', 4, '09:00', '11:00', 'Test', 'ACU_07320', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', '342[43], 343[38], 345[43], 346[43], 219[43], LAB 1[15]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 2C', 'ALL', 4, '09:00', '11:00', 'Test', 'ACU_07320', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', '342[43], 343[38], 345[43], 346[43], 219[43], LAB 1[15]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 2D', 'ALL', 4, '09:00', '11:00', 'Test', 'ACU_07320', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', '342[43], 343[38], 345[43], 346[43], 219[43], LAB 1[15]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc TX 2A', 'ALL', 4, '09:00', '11:00', 'Test', 'TMU_07316', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'TH-L[102], 120[51], 117[49], TH-J[36], TH-K[36], 341[30], 211[23]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc TX 2B', 'ALL', 4, '09:00', '11:00', 'Test', 'TMU_07316', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'TH-L[102], 120[51], 117[49], TH-J[36], TH-K[36], 341[30], 211[23]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc TX 2C', 'ALL', 4, '09:00', '11:00', 'Test', 'TMU_07316', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'TH-L[102], 120[51], 117[49], TH-J[36], TH-K[36], 341[30], 211[23]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 2A', 'ALL', 4, '09:00', '11:00', 'Test', 'ACU_07320', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'IFM_MK7[80], 342[43], 343[38], 345[43], 346[43], 219[43]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 2B', 'ALL', 4, '09:00', '11:00', 'Test', 'ACU_07320', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'IFM_MK7[80], 342[43], 343[38], 345[43], 346[43], 219[43]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 2C', 'ALL', 4, '09:00', '11:00', 'Test', 'ACU_07320', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'IFM_MK7[80], 342[43], 343[38], 345[43], 346[43], 219[43]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 2D', 'ALL', 4, '09:00', '11:00', 'Test', 'ACU_07320', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'IFM_MK7[80], 342[43], 343[38], 345[43], 346[43], 219[43]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc SP 2A', 'ALL', 4, '09:00', '11:00', 'Test', 'SPU_07119', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', '217[21], 212[24], 215[23], 210[23], 216[23]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc SP 2B', 'ALL', 4, '09:00', '11:00', 'Test', 'SPU_07119', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', '217[21], 212[24], 215[23], 210[23], 216[23]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BBF 2A', 'ALL', 4, '09:00', '11:00', 'Test', 'ECU_07306', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'TH-G[100], TH-H[100], 119[42], 220[43], LAB 2[24]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BBF 2B', 'ALL', 4, '09:00', '11:00', 'Test', 'ECU_07306', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'TH-G[100], TH-H[100], 119[42], 220[43], LAB 2[24]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BBF 2C', 'ALL', 4, '09:00', '11:00', 'Test', 'ECU_07306', '[Thu 17th Dec] MANAGERIAL ECONOMICS (Elective / Option)', 'TH-G[100], TH-H[100], 119[42], 220[43], LAB 2[24]', 'IFM Test • Thu 17th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BIT 2A', 'ALL', 4, '11:30', '13:30', 'Test', 'ITU_07316', '[Thu 17th Dec] OPERATING SYSTEMS II', 'F/H[150], TH-A[93], TH-C[80], TH-E[80], TH-F[80], 216[23]', 'IFM Test • Thu 17th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BIT 2B', 'ALL', 4, '11:30', '13:30', 'Test', 'ITU_07316', '[Thu 17th Dec] OPERATING SYSTEMS II', 'F/H[150], TH-A[93], TH-C[80], TH-E[80], TH-F[80], 216[23]', 'IFM Test • Thu 17th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BIT 2C', 'ALL', 4, '11:30', '13:30', 'Test', 'ITU_07316', '[Thu 17th Dec] OPERATING SYSTEMS II', 'F/H[150], TH-A[93], TH-C[80], TH-E[80], TH-F[80], 216[23]', 'IFM Test • Thu 17th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
@@ -378,7 +395,6 @@ VALUES
     ('BAIT 2B', 'ALL', 4, '11:30', '13:30', 'Test', 'ITU_07308', '[Thu 17th Dec] COMMUNICATION NETWORKING (Elective / Option)', 'TH-B[55], TH-D[54], 113[57], 213[57], 116[51], 115[30], 341[30]', 'IFM Test • Thu 17th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BAIT 2C', 'ALL', 4, '11:30', '13:30', 'Test', 'ITU_07308', '[Thu 17th Dec] COMMUNICATION NETWORKING (Elective / Option)', 'TH-B[55], TH-D[54], 113[57], 213[57], 116[51], 115[30], 341[30]', 'IFM Test • Thu 17th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BAIT 2D', 'ALL', 4, '11:30', '13:30', 'Test', 'ITU_07308', '[Thu 17th Dec] COMMUNICATION NETWORKING (Elective / Option)', 'TH-B[55], TH-D[54], 113[57], 213[57], 116[51], 115[30], 341[30]', 'IFM Test • Thu 17th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BSc SP 3', 'ALL', 4, '11:30', '13:30', 'Test', 'SPU_08101', '[Thu 17th Dec] SOCIAL PROTECTION ADMINISTRATION', '120[51], 117[49], 338[57], LAB 1[15], LAB 2[24]', 'IFM Test • Thu 17th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BSc IRM 2A', 'ALL', 4, '14:00', '16:00', 'Test', 'IRU_07313', '[Thu 17th Dec] PRINCIPLES OF MANAGEMENT', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], 212[24], 215[23]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BSc IRM 2B', 'ALL', 4, '14:00', '16:00', 'Test', 'IRU_07313', '[Thu 17th Dec] PRINCIPLES OF MANAGEMENT', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], 212[24], 215[23]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BSc IRM 2C', 'ALL', 4, '14:00', '16:00', 'Test', 'IRU_07313', '[Thu 17th Dec] PRINCIPLES OF MANAGEMENT', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], 212[24], 215[23]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
@@ -390,14 +406,11 @@ VALUES
     ('BSc TX 2A', 'ALL', 4, '14:00', '16:00', 'Test', 'TMU_07325', '[Thu 17th Dec] PRINCIPLES OF MANAGEMENT (Elective / Option)', 'TH-G[100], TH-H[100], 211[23]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BSc TX 2B', 'ALL', 4, '14:00', '16:00', 'Test', 'TMU_07325', '[Thu 17th Dec] PRINCIPLES OF MANAGEMENT (Elective / Option)', 'TH-G[100], TH-H[100], 211[23]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BSc TX 2C', 'ALL', 4, '14:00', '16:00', 'Test', 'TMU_07325', '[Thu 17th Dec] PRINCIPLES OF MANAGEMENT (Elective / Option)', 'TH-G[100], TH-H[100], 211[23]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BAcc 2A', 'ALL', 4, '14:00', '16:00', 'Test', 'ACU_07319', '[Thu 17th Dec] GOVERNMENT ACCOUNTING (Elective / Option)', '342[43], 345[43], 346[43], 219[43]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BAcc 2B', 'ALL', 4, '14:00', '16:00', 'Test', 'ACU_07319', '[Thu 17th Dec] GOVERNMENT ACCOUNTING (Elective / Option)', '342[43], 345[43], 346[43], 219[43]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BAcc 2C', 'ALL', 4, '14:00', '16:00', 'Test', 'ACU_07319', '[Thu 17th Dec] GOVERNMENT ACCOUNTING (Elective / Option)', '342[43], 345[43], 346[43], 219[43]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BAcc 2D', 'ALL', 4, '14:00', '16:00', 'Test', 'ACU_07319', '[Thu 17th Dec] GOVERNMENT ACCOUNTING (Elective / Option)', '342[43], 345[43], 346[43], 219[43]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BSc SP 3', 'ALL', 4, '14:00', '16:00', 'Test', 'SPU_08101', '[Thu 17th Dec] SOCIAL PROTECTION ADMINISTRATION', 'IFM_MK1[96], IFM_MK9[84]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BCS 3 (CompNet)', 'ALL', 4, '14:00', '16:00', 'Test', 'CSU_08102', '[Thu 17th Dec] WIRELESS TECHNOLOGIES', 'IFM_MK2[52]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BCS 3 (SoftEng)', 'ALL', 4, '14:00', '16:00', 'Test', 'CSU_08105', '[Thu 17th Dec] ADVANCED DATABASE TECHNOLOGIES', 'IFM_MK5[48]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BSc AS 3', 'ALL', 4, '14:00', '16:00', 'Test', 'ASU_08503', '[Thu 17th Dec] CONTINGENCY II', 'IFM_MK7[70]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BSc AS 2', 'ALL', 4, '14:00', '16:00', 'Test', 'ASU_07315', '[Thu 17th Dec] CONTINGENCY 1', 'IFM_MK7[10], IFM_MK8[88]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BSc AS 2', 'ALL', 4, '14:00', '16:00', 'Test', 'ASU_07315', '[Thu 17th Dec] CONTINGENCY I', 'IFM_MK7[10], IFM_MK8[88]', 'IFM Test • Thu 17th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BAIT 2A', 'ALL', 4, '17:00', '19:00', 'Test', 'ITU_07305', '[Thu 17th Dec] DATABASE PRINCIPLES', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-G[100], TH-H[100], 345[43], 346[43], 219[43], 216[23]', 'IFM Test • Thu 17th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BAIT 2B', 'ALL', 4, '17:00', '19:00', 'Test', 'ITU_07305', '[Thu 17th Dec] DATABASE PRINCIPLES', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-G[100], TH-H[100], 345[43], 346[43], 219[43], 216[23]', 'IFM Test • Thu 17th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BAIT 2C', 'ALL', 4, '17:00', '19:00', 'Test', 'ITU_07305', '[Thu 17th Dec] DATABASE PRINCIPLES', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-G[100], TH-H[100], 345[43], 346[43], 219[43], 216[23]', 'IFM Test • Thu 17th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
@@ -406,8 +419,8 @@ VALUES
     ('BIT 2A', 'ALL', 4, '17:00', '19:00', 'Test', 'ITU_07314', '[Thu 17th Dec] DATABASE DEVELOPMENT', 'IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Thu 17th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BIT 2B', 'ALL', 4, '17:00', '19:00', 'Test', 'ITU_07314', '[Thu 17th Dec] DATABASE DEVELOPMENT', 'IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Thu 17th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BIT 2C', 'ALL', 4, '17:00', '19:00', 'Test', 'ITU_07314', '[Thu 17th Dec] DATABASE DEVELOPMENT', 'IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Thu 17th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BSc IRM 3A', 'ALL', 4, '17:00', '19:00', 'Test', 'IRU_08506', '[Thu 17th Dec] HUMAN RESOURCE MANAGEMENT (Elective / Option)', 'LAB 1[10], LAB 3[24]', 'IFM Test • Thu 17th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BSc IRM 3B', 'ALL', 4, '17:00', '19:00', 'Test', 'IRU_08506', '[Thu 17th Dec] HUMAN RESOURCE MANAGEMENT (Elective / Option)', 'LAB 1[10], LAB 3[24]', 'IFM Test • Thu 17th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BSc IRM 3A', 'ALL', 4, '17:00', '19:00', 'Test', 'IRU_08506', '[Thu 17th Dec] HUMAN RESOURCE MANAGEMENT (Elective / Option)', '212[24]', 'IFM Test • Thu 17th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
+    ('BSc IRM 3B', 'ALL', 4, '17:00', '19:00', 'Test', 'IRU_08506', '[Thu 17th Dec] HUMAN RESOURCE MANAGEMENT (Elective / Option)', '212[24]', 'IFM Test • Thu 17th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BCsec 3', 'ALL', 4, '17:00', '19:00', 'Test', 'CYU_08107', '[Thu 17th Dec] PROJECT RESEARCH METHODS', '119[42], 211[20], 336[20], 337[20]', 'IFM Test • Thu 17th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BAcc 2A', 'ALL', 5, '09:00', '11:00', 'Test', 'AFU_07317', '[Fri 18th Dec] INCOME TAXATION AND COMPLIANCE', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 113[57], 213[57], 338[57], 120[51], 336[23]', 'IFM Test • Fri 18th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BAcc 2B', 'ALL', 5, '09:00', '11:00', 'Test', 'AFU_07317', '[Fri 18th Dec] INCOME TAXATION AND COMPLIANCE', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 113[57], 213[57], 338[57], 120[51], 336[23]', 'IFM Test • Fri 18th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
@@ -422,6 +435,7 @@ VALUES
     ('BIT 2A', 'ALL', 5, '09:00', '11:00', 'Test', 'ITU_07315', '[Fri 18th Dec] INTERNET AND WEB DEVELOPMENT', 'TH-H[100], TH-L[102], 117[49], 342[43], 111[34], 110[25], 337[23], 212[24], 215[23], 112[22], 217[21], 210[23], LAB 2[24], LAB 3[24]', 'IFM Test • Fri 18th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BIT 2B', 'ALL', 5, '09:00', '11:00', 'Test', 'ITU_07315', '[Fri 18th Dec] INTERNET AND WEB DEVELOPMENT', 'TH-H[100], TH-L[102], 117[49], 342[43], 111[34], 110[25], 337[23], 212[24], 215[23], 112[22], 217[21], 210[23], LAB 2[24], LAB 3[24]', 'IFM Test • Fri 18th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BIT 2C', 'ALL', 5, '09:00', '11:00', 'Test', 'ITU_07315', '[Fri 18th Dec] INTERNET AND WEB DEVELOPMENT', 'TH-H[100], TH-L[102], 117[49], 342[43], 111[34], 110[25], 337[23], 212[24], 215[23], 112[22], 217[21], 210[23], LAB 2[24], LAB 3[24]', 'IFM Test • Fri 18th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc AS 2', 'ALL', 5, '09:00', '11:00', 'Test', 'ASU_07312', '[Fri 18th Dec] TIME SERIES AND FORECASTING', 'LAB 5[24], LAB 7[25]', 'IFM Test • Fri 18th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BAIT 2A', 'ALL', 5, '14:00', '16:00', 'Test', 'AFU_07316', '[Fri 18th Dec] ACCOUNTING INFORMATION SYSTEM', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-G[100], TH-H[100], 345[43], 346[43], 219[43], 216[23]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BAIT 2B', 'ALL', 5, '14:00', '16:00', 'Test', 'AFU_07316', '[Fri 18th Dec] ACCOUNTING INFORMATION SYSTEM', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-G[100], TH-H[100], 345[43], 346[43], 219[43], 216[23]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BAIT 2C', 'ALL', 5, '14:00', '16:00', 'Test', 'AFU_07316', '[Fri 18th Dec] ACCOUNTING INFORMATION SYSTEM', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-G[100], TH-H[100], 345[43], 346[43], 219[43], 216[23]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
@@ -429,9 +443,8 @@ VALUES
     ('BCS 3 (CompNet)', 'ALL', 5, '14:00', '16:00', 'Test', 'CSU_08109', '[Fri 18th Dec] E-GOVERNMENT', 'IFM_MK4[33]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BIT 3 (SysDev)', 'ALL', 5, '14:00', '16:00', 'Test', 'ITU_08109', '[Fri 18th Dec] E-GOVERNMENT', 'IFM_MK1[96], IFM_MK9[84], IFM_MK3[24]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BIT 3 (SysAdmin)', 'ALL', 5, '14:00', '16:00', 'Test', 'ITU_08109', '[Fri 18th Dec] E-GOVERNMENT', 'IFM_MK6[78], IFM_MK7[80]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BSc AS 2', 'ALL', 5, '14:00', '16:00', 'Test', 'ASU_07312', '[Fri 18th Dec] TIME SERIES AND FORECASTING (Elective / Option)', '111[34]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BSc IRM 3A', 'ALL', 5, '14:00', '16:00', 'Test', 'IRU_08507', '[Fri 18th Dec] Bancassurance Principles And Practice (Elective / Option)', '120[51], 117[49], 116[51], 220[43], 115[30], 110[25]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BSc IRM 3B', 'ALL', 5, '14:00', '16:00', 'Test', 'IRU_08507', '[Fri 18th Dec] Bancassurance Principles And Practice (Elective / Option)', '120[51], 117[49], 116[51], 220[43], 115[30], 110[25]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BSc IRM 3A', 'ALL', 5, '14:00', '16:00', 'Test', 'IRU_08507', '[Fri 18th Dec] BANCASSURANCE PRINCIPLES AND PRACTICE (Elective / Option)', '111[34], 120[51], 117[49], 116[51], 220[43], 115[30], 110[25], 210[23]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BSc IRM 3B', 'ALL', 5, '14:00', '16:00', 'Test', 'IRU_08507', '[Fri 18th Dec] BANCASSURANCE PRINCIPLES AND PRACTICE (Elective / Option)', '111[34], 120[51], 117[49], 116[51], 220[43], 115[30], 110[25], 210[23]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BSc IRM 2A', 'ALL', 5, '14:00', '16:00', 'Test', 'IRU_07319', '[Fri 18th Dec] ENGINEERING INSURANCE (Elective / Option)', 'LAB 2[24], 341[30], 212[24], 215[23], 211[23], 336[23], 112[22], 217[21]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BSc IRM 2B', 'ALL', 5, '14:00', '16:00', 'Test', 'IRU_07319', '[Fri 18th Dec] ENGINEERING INSURANCE (Elective / Option)', 'LAB 2[24], 341[30], 212[24], 215[23], 211[23], 336[23], 112[22], 217[21]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BSc IRM 2C', 'ALL', 5, '14:00', '16:00', 'Test', 'IRU_07319', '[Fri 18th Dec] ENGINEERING INSURANCE (Elective / Option)', 'LAB 2[24], 341[30], 212[24], 215[23], 211[23], 336[23], 112[22], 217[21]', 'IFM Test • Fri 18th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
@@ -441,10 +454,7 @@ VALUES
     ('BAcc 1D', 'ALL', 5, '17:00', '19:00', 'Test', 'ACU_07104', '[Fri 18th Dec] COMMERCE', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-G[100], TH-H[100], TH-L[102], 113[57], 338[57], 115[30]', 'IFM Test • Fri 18th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BBF 2A', 'ALL', 5, '17:00', '19:00', 'Test', 'BFU_07305', '[Fri 18th Dec] MARKETING FOR FINANCIAL SERVICES', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-J[36], 111[34]', 'IFM Test • Fri 18th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BBF 2B', 'ALL', 5, '17:00', '19:00', 'Test', 'BFU_07305', '[Fri 18th Dec] MARKETING FOR FINANCIAL SERVICES', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-J[36], 111[34]', 'IFM Test • Fri 18th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
-    ('BBF 2C', 'ALL', 5, '17:00', '19:00', 'Test', 'BFU_07305', '[Fri 18th Dec] MARKETING FOR FINANCIAL SERVICES', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-J[36], 111[34]', 'IFM Test • Fri 18th Dec (05:00 PM–07:00 PM)', '#6C5CE7');
-
-INSERT INTO public.timetables (stream, group_name, day_of_week, start_time, end_time, type, course_code, course_name, room, lecturer, color_hex)
-VALUES
+    ('BBF 2C', 'ALL', 5, '17:00', '19:00', 'Test', 'BFU_07305', '[Fri 18th Dec] MARKETING FOR FINANCIAL SERVICES', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-J[36], 111[34]', 'IFM Test • Fri 18th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BSc IRM 3A', 'ALL', 5, '17:00', '19:00', 'Test', 'IRU_08502', '[Fri 18th Dec] OPERATIONAL RISK MANAGEMENT', '345[43], 346[43], 219[43], 119[42], 220[43], 342[43], 343[38]', 'IFM Test • Fri 18th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BSc IRM 3B', 'ALL', 5, '17:00', '19:00', 'Test', 'IRU_08502', '[Fri 18th Dec] OPERATIONAL RISK MANAGEMENT', '345[43], 346[43], 219[43], 119[42], 220[43], 342[43], 343[38]', 'IFM Test • Fri 18th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
     ('BCsec 2', 'ALL', 5, '17:00', '19:00', 'Test', 'CNU_07315', '[Fri 18th Dec] OBJECT ORIENTED PROGRAMMING', '116[51], 341[30], 212[24], 211[20], 336[20], 337[20], 215[23], 112[23]', 'IFM Test • Fri 18th Dec (05:00 PM–07:00 PM)', '#6C5CE7'),
@@ -455,23 +465,24 @@ VALUES
     ('BCS 1A', 'ALL', 6, '09:00', '11:00', 'Test', 'CSU_07105', '[Sat 19th Dec] COMMUNICATION SKILLS', '220[43], 219[43], 119[42], 342[43], 336[23], TH-D[54], 211[23], 110[25], 337[23]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BCS 1B', 'ALL', 6, '09:00', '11:00', 'Test', 'CSU_07105', '[Sat 19th Dec] COMMUNICATION SKILLS', '220[43], 219[43], 119[42], 342[43], 336[23], TH-D[54], 211[23], 110[25], 337[23]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BCsec 1', 'ALL', 6, '09:00', '11:00', 'Test', 'CYU_07105', '[Sat 19th Dec] COMMUNICATION SKILLS', 'TH-J[36], TH-K[36], 343[38], 111[34], 115[30], 341[30], 212[24]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BCNS 1', 'ALL', 6, '09:00', '11:00', 'Test', 'CNU_07105', '[Sat 19th Dec] COMMUNICATION SKILLS', 'BsM2[116], EnP[05]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BBF 3A', 'ALL', 6, '09:00', '11:00', 'Test', 'BFU_08101', '[Sat 19th Dec] CORPORATE GOVERNANCE', 'EcLb[180], BsM1[120], Lh4[100], Lh3[80], KW[90], EnP[30]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BBF 3B', 'ALL', 6, '09:00', '11:00', 'Test', 'BFU_08101', '[Sat 19th Dec] CORPORATE GOVERNANCE', 'EcLb[180], BsM1[120], Lh4[100], Lh3[80], KW[90], EnP[30]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BBF 3C', 'ALL', 6, '09:00', '11:00', 'Test', 'BFU_08101', '[Sat 19th Dec] CORPORATE GOVERNANCE', 'EcLb[180], BsM1[120], Lh4[100], Lh3[80], KW[90], EnP[30]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BCNS 1', 'ALL', 6, '09:00', '11:00', 'Test', 'CNU_07105', '[Sat 19th Dec] COMMUNICATION SKILLS', 'BsM2[116], EnP[05]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 3A', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_08109', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'EnP[60]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 3B', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_08109', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'EnP[60]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 3C', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_08109', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'EnP[60]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 3D', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_08109', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'EnP[60]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc IRM 2A', 'ALL', 6, '09:00', '11:00', 'Test', 'IRU_07318', '[Sat 19th Dec] INSURANCE BROKING (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc IRM 2B', 'ALL', 6, '09:00', '11:00', 'Test', 'IRU_07318', '[Sat 19th Dec] INSURANCE BROKING (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc IRM 2C', 'ALL', 6, '09:00', '11:00', 'Test', 'IRU_07318', '[Sat 19th Dec] INSURANCE BROKING (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BEF 3A', 'ALL', 6, '09:00', '11:00', 'Test', 'BFU_08501', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'TH-C[80], TH-E[80], TH-F[80], 113[57], 213[57]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BEF 3B', 'ALL', 6, '09:00', '11:00', 'Test', 'BFU_08501', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'TH-C[80], TH-E[80], TH-F[80], 113[57], 213[57]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BEF 3C', 'ALL', 6, '09:00', '11:00', 'Test', 'BFU_08501', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'TH-C[80], TH-E[80], TH-F[80], 113[57], 213[57]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BEF 3A', 'ALL', 6, '09:00', '11:00', 'Test', 'BFU_08501', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'TH-C[80], TH-E[80], TH-F[80], TH-A[93]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BEF 3B', 'ALL', 6, '09:00', '11:00', 'Test', 'BFU_08501', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'TH-C[80], TH-E[80], TH-F[80], TH-A[93]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BEF 3C', 'ALL', 6, '09:00', '11:00', 'Test', 'BFU_08501', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'TH-C[80], TH-E[80], TH-F[80], TH-A[93]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 2A', 'ALL', 6, '09:00', '11:00', 'Test', 'TMU_07304', '[Sat 19th Dec] TAXATION OF SPECIALIZED INDUSTRIES', 'TH-G[100], TH-H[100], TH-L[102], 345[43], 346[43], 120[51], 117[49], LAB 1[15], 116[48]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 2B', 'ALL', 6, '09:00', '11:00', 'Test', 'TMU_07304', '[Sat 19th Dec] TAXATION OF SPECIALIZED INDUSTRIES', 'TH-G[100], TH-H[100], TH-L[102], 345[43], 346[43], 120[51], 117[49], LAB 1[15], 116[48]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 2C', 'ALL', 6, '09:00', '11:00', 'Test', 'TMU_07304', '[Sat 19th Dec] TAXATION OF SPECIALIZED INDUSTRIES', 'TH-G[100], TH-H[100], TH-L[102], 345[43], 346[43], 120[51], 117[49], LAB 1[15], 116[48]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 2A', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_07319', '[Sat 19th Dec] GOVERNMENT ACCOUNTING (Elective / Option)', 'F/H[150], TH-B[55], 113[57], 213[57], 338[57]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 2B', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_07319', '[Sat 19th Dec] GOVERNMENT ACCOUNTING (Elective / Option)', 'F/H[150], TH-B[55], 113[57], 213[57], 338[57]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 2C', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_07319', '[Sat 19th Dec] GOVERNMENT ACCOUNTING (Elective / Option)', 'F/H[150], TH-B[55], 113[57], 213[57], 338[57]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 2D', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_07319', '[Sat 19th Dec] GOVERNMENT ACCOUNTING (Elective / Option)', 'F/H[150], TH-B[55], 113[57], 213[57], 338[57]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 3A', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_08109', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'EnP[90]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 3B', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_08109', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'EnP[90]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 3C', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_08109', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'EnP[90]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 3D', 'ALL', 6, '09:00', '11:00', 'Test', 'ACU_08109', '[Sat 19th Dec] CORPORATE GOVERNANCE (Elective / Option)', 'EnP[90]', 'IFM Test • Sat 19th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BBF 1A', 'ALL', 6, '11:30', '13:30', 'Test', 'BFU_07101', '[Sat 19th Dec] COMMUNICATION SKILLS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-J[36], TH-K[36]', 'IFM Test • Sat 19th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BBF 1B', 'ALL', 6, '11:30', '13:30', 'Test', 'BFU_07101', '[Sat 19th Dec] COMMUNICATION SKILLS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-J[36], TH-K[36]', 'IFM Test • Sat 19th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BBF 1C', 'ALL', 6, '11:30', '13:30', 'Test', 'BFU_07101', '[Sat 19th Dec] COMMUNICATION SKILLS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-J[36], TH-K[36]', 'IFM Test • Sat 19th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
@@ -516,14 +527,14 @@ VALUES
     ('BSc TX 1C', 'ALL', 6, '16:30', '18:30', 'Test', 'TMU_07126', '[Sat 19th Dec] BUSINESS LAW I', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 336[23]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BSc IRM 1A', 'ALL', 6, '16:30', '18:30', 'Test', 'IRU_07103', '[Sat 19th Dec] BUSINESS LAW I', '113[57], 213[57], 338[57], 120[51], 111[34], 215[23], 112[22], 217[21], 210[23], 216[23], 337[23], LAB 2[24], LAB 3[24], LAB 4[24], LAB 5[24]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BSc IRM 1B', 'ALL', 6, '16:30', '18:30', 'Test', 'IRU_07103', '[Sat 19th Dec] BUSINESS LAW I', '113[57], 213[57], 338[57], 120[51], 111[34], 215[23], 112[22], 217[21], 210[23], 216[23], 337[23], LAB 2[24], LAB 3[24], LAB 4[24], LAB 5[24]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
+    ('BCS 3 (SoftEng)', 'ALL', 6, '16:30', '18:30', 'Test', 'CSU_08110', '[Sat 19th Dec] CUSTOMER RELATIONSHIP MANAGEMENT', '343[38]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
+    ('BIT 3 (SysAdmin)', 'ALL', 6, '16:30', '18:30', 'Test', 'ITU_08110', '[Sat 19th Dec] CUSTOMER RELATIONSHIP MANAGEMENT', '345[43]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
+    ('BIT 3 (SysDev)', 'ALL', 6, '16:30', '18:30', 'Test', 'ITU_08110', '[Sat 19th Dec] CUSTOMER RELATIONSHIP MANAGEMENT', '219[43]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BSc SP 1A', 'ALL', 6, '16:30', '18:30', 'Test', 'SPU_07106', '[Sat 19th Dec] BUSINESS LAW I', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34], 115[30], 110[25], 341[30], 212[24], 211[23]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BSc SP 1B', 'ALL', 6, '16:30', '18:30', 'Test', 'SPU_07106', '[Sat 19th Dec] BUSINESS LAW I', 'UTL_H[140], UTL_LR1[28], UTL_LR2[34], UTL_LR5[34], 115[30], 110[25], 341[30], 212[24], 211[23]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BAIT 1A', 'ALL', 6, '16:30', '18:30', 'Test', 'GSU_07103', '[Sat 19th Dec] BUSINESS LAW I', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BAIT 1B', 'ALL', 6, '16:30', '18:30', 'Test', 'GSU_07103', '[Sat 19th Dec] BUSINESS LAW I', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BAIT 1C', 'ALL', 6, '16:30', '18:30', 'Test', 'GSU_07103', '[Sat 19th Dec] BUSINESS LAW I', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
-    ('BCS 3 (SoftEng)', 'ALL', 6, '16:30', '18:30', 'Test', 'CSU_08110', '[Sat 19th Dec] CUSTOMER RELATIONSHIP MANAGEMENT (Elective / Option)', '343[38]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
-    ('BIT 3 (SysAdmin)', 'ALL', 6, '16:30', '18:30', 'Test', 'ITU_08110', '[Sat 19th Dec] CUSTOMER RELATIONSHIP MANAGEMENT (Elective / Option)', '345[43]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
-    ('BIT 3 (SysDev)', 'ALL', 6, '16:30', '18:30', 'Test', 'ITU_08110', '[Sat 19th Dec] CUSTOMER RELATIONSHIP MANAGEMENT (Elective / Option)', '219[43]', 'IFM Test • Sat 19th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BAcc 3A', 'ALL', 7, '09:00', '11:00', 'Test', 'ACU_08104', '[Sun 20th Dec] ENTREPRENEURSHIP', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BAcc 3B', 'ALL', 7, '09:00', '11:00', 'Test', 'ACU_08104', '[Sun 20th Dec] ENTREPRENEURSHIP', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BAcc 3C', 'ALL', 7, '09:00', '11:00', 'Test', 'ACU_08104', '[Sun 20th Dec] ENTREPRENEURSHIP', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
@@ -534,21 +545,21 @@ VALUES
     ('BBF 3A', 'ALL', 7, '09:00', '11:00', 'Test', 'BFU_08105', '[Sun 20th Dec] ENTREPRENEURSHIP', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BBF 3B', 'ALL', 7, '09:00', '11:00', 'Test', 'BFU_08105', '[Sun 20th Dec] ENTREPRENEURSHIP', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BBF 3C', 'ALL', 7, '09:00', '11:00', 'Test', 'BFU_08105', '[Sun 20th Dec] ENTREPRENEURSHIP', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 210[23]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BCS 3 (CompNet)', 'ALL', 7, '09:00', '11:00', 'Test', 'CSU_08107', '[Sun 20th Dec] IS STRATEGY FORMULATION', '120[51]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BCS 3 (SoftEng)', 'ALL', 7, '09:00', '11:00', 'Test', 'CSU_08107', '[Sun 20th Dec] IS STRATEGY FORMULATION', '120[51]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 3A', 'ALL', 7, '09:00', '11:00', 'Test', 'TMU_08105', '[Sun 20th Dec] ENTREPRENEURSHIP', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 338[57], 341[30]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 3B', 'ALL', 7, '09:00', '11:00', 'Test', 'TMU_08105', '[Sun 20th Dec] ENTREPRENEURSHIP', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 338[57], 341[30]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc TX 3C', 'ALL', 7, '09:00', '11:00', 'Test', 'TMU_08105', '[Sun 20th Dec] ENTREPRENEURSHIP', 'TH-G[100], TH-H[100], TH-L[102], 113[57], 213[57], 338[57], 341[30]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BCS 3 (CompNet)', 'ALL', 7, '09:00', '11:00', 'Test', 'CSU_08107', '[Sun 20th Dec] IS STRATEGY FORMULATION (Elective / Option)', '120[51]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BCS 3 (SoftEng)', 'ALL', 7, '09:00', '11:00', 'Test', 'CSU_08107', '[Sun 20th Dec] IS STRATEGY FORMULATION (Elective / Option)', '120[51]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BIT 3 (SysDev)', 'ALL', 7, '09:00', '11:00', 'Test', 'ITU_08107', '[Sun 20th Dec] IS STRATEGY FORMULATION', '345[43], 346[43], 219[43], 119[42], 220[43]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc SP 3', 'ALL', 7, '09:00', '11:00', 'Test', 'SPU_08109', '[Sun 20th Dec] ENTREPRENEURSHIP (Elective / Option)', '211[23], 336[23]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BSc AS 3', 'ALL', 7, '09:00', '11:00', 'Test', 'MSU_08502', '[Sun 20th Dec] ENTREPRENEURSHIP', 'KW[90]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc SP 3', 'ALL', 7, '09:00', '11:00', 'Test', 'SPU_08109', '[Sun 20th Dec] ENTREPRENEURSHIP (Elective / Option)', '211[23], 336[23], LAB 3[24], LAB 4[24], LAB 5[24], 337[23]', 'IFM Test • Sun 20th Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BAcc 1A', 'ALL', 7, '11:30', '13:30', 'Test', 'ACU_07106', '[Sun 20th Dec] MATHEMATICS I', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 120[51]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BAcc 1B', 'ALL', 7, '11:30', '13:30', 'Test', 'ACU_07106', '[Sun 20th Dec] MATHEMATICS I', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 120[51]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BAcc 1C', 'ALL', 7, '11:30', '13:30', 'Test', 'ACU_07106', '[Sun 20th Dec] MATHEMATICS I', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 120[51]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BAcc 1D', 'ALL', 7, '11:30', '13:30', 'Test', 'ACU_07106', '[Sun 20th Dec] MATHEMATICS I', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 120[51]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BAIT 1A', 'ALL', 7, '11:30', '13:30', 'Test', 'MTU_07101', '[Sun 20th Dec] Business Mathematics', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BAIT 1B', 'ALL', 7, '11:30', '13:30', 'Test', 'MTU_07101', '[Sun 20th Dec] Business Mathematics', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BAIT 1C', 'ALL', 7, '11:30', '13:30', 'Test', 'MTU_07101', '[Sun 20th Dec] Business Mathematics', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BAIT 1A', 'ALL', 7, '11:30', '13:30', 'Test', 'MTU_07101', '[Sun 20th Dec] BUSINESS MATHEMATICS', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BAIT 1B', 'ALL', 7, '11:30', '13:30', 'Test', 'MTU_07101', '[Sun 20th Dec] BUSINESS MATHEMATICS', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BAIT 1C', 'ALL', 7, '11:30', '13:30', 'Test', 'MTU_07101', '[Sun 20th Dec] BUSINESS MATHEMATICS', 'EcLb[180], Lh3[80], Lh4[100], BsM1[120], BsM2[116], EnP[95], KW[90]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BBF 1A', 'ALL', 7, '11:30', '13:30', 'Test', 'BFU_07103', '[Sun 20th Dec] MATHEMATICS I', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-J[36], TH-K[36]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BBF 1B', 'ALL', 7, '11:30', '13:30', 'Test', 'BFU_07103', '[Sun 20th Dec] MATHEMATICS I', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-J[36], TH-K[36]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
     ('BBF 1C', 'ALL', 7, '11:30', '13:30', 'Test', 'BFU_07103', '[Sun 20th Dec] MATHEMATICS I', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-J[36], TH-K[36]', 'IFM Test • Sun 20th Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
@@ -565,10 +576,10 @@ VALUES
     ('BEF 3A', 'ALL', 7, '14:00', '16:00', 'Test', 'ECU_08501', '[Sun 20th Dec] MONETARY ECONOMICS', 'EcLb[180], Lh3[40], Lh4[100], BsM1[120], 345[43], 346[43], 219[43]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BEF 3B', 'ALL', 7, '14:00', '16:00', 'Test', 'ECU_08501', '[Sun 20th Dec] MONETARY ECONOMICS', 'EcLb[180], Lh3[40], Lh4[100], BsM1[120], 345[43], 346[43], 219[43]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BEF 3C', 'ALL', 7, '14:00', '16:00', 'Test', 'ECU_08501', '[Sun 20th Dec] MONETARY ECONOMICS', 'EcLb[180], Lh3[40], Lh4[100], BsM1[120], 345[43], 346[43], 219[43]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BEF 2A', 'ALL', 7, '14:00', '16:00', 'Test', 'ECU_07309', '[Sun 20th Dec] ECONOMETRICS', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 210[23]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BEF 2B', 'ALL', 7, '14:00', '16:00', 'Test', 'ECU_07309', '[Sun 20th Dec] ECONOMETRICS', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 210[23]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BEF 2C', 'ALL', 7, '14:00', '16:00', 'Test', 'ECU_07309', '[Sun 20th Dec] ECONOMETRICS', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 210[23]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
-    ('BEF 2D', 'ALL', 7, '14:00', '16:00', 'Test', 'ECU_07309', '[Sun 20th Dec] ECONOMETRICS', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80], TH-F[80], 113[57], 213[57], 338[57], 210[23]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BSc AS 2', 'ALL', 7, '14:00', '16:00', 'Test', 'ASU_07310', '[Sun 20th Dec] PROBABILITY THEORY', 'TH-F[80], 210[23]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BIT 2A', 'ALL', 7, '14:00', '16:00', 'Test', 'ITU_07317', '[Sun 20th Dec] MANAGEMENT INFORMATION SYSTEMS', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BIT 2B', 'ALL', 7, '14:00', '16:00', 'Test', 'ITU_07317', '[Sun 20th Dec] MANAGEMENT INFORMATION SYSTEMS', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
+    ('BIT 2C', 'ALL', 7, '14:00', '16:00', 'Test', 'ITU_07317', '[Sun 20th Dec] MANAGEMENT INFORMATION SYSTEMS', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-D[54], TH-E[80]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BEF 1A', 'ALL', 7, '14:00', '16:00', 'Test', 'EFU_07102', '[Sun 20th Dec] COMMERCIAL LAW', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 120[51], 117[49]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BEF 1B', 'ALL', 7, '14:00', '16:00', 'Test', 'EFU_07102', '[Sun 20th Dec] COMMERCIAL LAW', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 120[51], 117[49]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
     ('BEF 1C', 'ALL', 7, '14:00', '16:00', 'Test', 'EFU_07102', '[Sun 20th Dec] COMMERCIAL LAW', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], 120[51], 117[49]', 'IFM Test • Sun 20th Dec (02:00 PM–04:00 PM)', '#6C5CE7'),
@@ -594,67 +605,84 @@ VALUES
     ('BEF 2C', 'ALL', 7, '16:30', '18:30', 'Test', 'AFU_07303', '[Sun 20th Dec] CORPORATE FINANCE', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-G[100], 120[51], 117[49]', 'IFM Test • Sun 20th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BEF 2D', 'ALL', 7, '16:30', '18:30', 'Test', 'AFU_07303', '[Sun 20th Dec] CORPORATE FINANCE', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-G[100], 120[51], 117[49]', 'IFM Test • Sun 20th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
     ('BCsec 3', 'ALL', 7, '16:30', '18:30', 'Test', 'CYU_08102', '[Sun 20th Dec] ETHICAL HACKING CONCEPTS', '116[51], TH-J[36], LAB 1[15]', 'IFM Test • Sun 20th Dec (04:30 PM–06:30 PM)', '#6C5CE7'),
-    ('BIT 2A', 'ALL', 1, '09:00', '11:00', 'Test', 'ITU_07317', '[Mon 21st Dec] MANAGEMENT INFORMATION SYSTEMS', 'IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BIT 2B', 'ALL', 1, '09:00', '11:00', 'Test', 'ITU_07317', '[Mon 21st Dec] MANAGEMENT INFORMATION SYSTEMS', 'IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BIT 2C', 'ALL', 1, '09:00', '11:00', 'Test', 'ITU_07317', '[Mon 21st Dec] MANAGEMENT INFORMATION SYSTEMS', 'IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BBF 3A', 'ALL', 1, '09:00', '11:00', 'Test', 'BFU_08107', '[Mon 21st Dec] Electronic Business Operations (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], 216[23]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BBF 3B', 'ALL', 1, '09:00', '11:00', 'Test', 'BFU_08107', '[Mon 21st Dec] Electronic Business Operations (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], 216[23]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BBF 3C', 'ALL', 1, '09:00', '11:00', 'Test', 'BFU_08107', '[Mon 21st Dec] Electronic Business Operations (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], 216[23]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc IRM 3A', 'ALL', 1, '09:00', '11:00', 'Test', 'IRU_08501', '[Mon 21st Dec] LIABILITY INSURANCE', 'TH-J[36], TH-K[36], 345[43], 219[43], 119[42], 220[43], LAB 4[24], LAB 5[24]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc IRM 3B', 'ALL', 1, '09:00', '11:00', 'Test', 'IRU_08501', '[Mon 21st Dec] LIABILITY INSURANCE', 'TH-J[36], TH-K[36], 345[43], 219[43], 119[42], 220[43], LAB 4[24], LAB 5[24]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 3A', 'ALL', 1, '09:00', '11:00', 'Test', 'ACU_08107', '[Mon 21st Dec] Electronic Business (Elective / Option)', 'TH-G[100], TH-E[80], TH-F[80]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 3B', 'ALL', 1, '09:00', '11:00', 'Test', 'ACU_08107', '[Mon 21st Dec] Electronic Business (Elective / Option)', 'TH-G[100], TH-E[80], TH-F[80]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 3C', 'ALL', 1, '09:00', '11:00', 'Test', 'ACU_08107', '[Mon 21st Dec] Electronic Business (Elective / Option)', 'TH-G[100], TH-E[80], TH-F[80]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BAcc 3D', 'ALL', 1, '09:00', '11:00', 'Test', 'ACU_08107', '[Mon 21st Dec] Electronic Business (Elective / Option)', 'TH-G[100], TH-E[80], TH-F[80]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BBF 3A', 'ALL', 1, '09:00', '11:00', 'Test', 'BFU_08107', '[Mon 21st Dec] ELECTRONIC BUSINESS OPERATIONS (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-J[36], TH-K[36], 342[45], 216[23], 337[23]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BBF 3B', 'ALL', 1, '09:00', '11:00', 'Test', 'BFU_08107', '[Mon 21st Dec] ELECTRONIC BUSINESS OPERATIONS (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-J[36], TH-K[36], 342[45], 216[23], 337[23]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BBF 3C', 'ALL', 1, '09:00', '11:00', 'Test', 'BFU_08107', '[Mon 21st Dec] ELECTRONIC BUSINESS OPERATIONS (Elective / Option)', 'F/H[150], TH-A[93], TH-B[55], TH-C[80], TH-J[36], TH-K[36], 342[45], 216[23], 337[23]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 3A', 'ALL', 1, '09:00', '11:00', 'Test', 'ACU_08107', '[Mon 21st Dec] ELECTRONIC BUSINESS (Elective / Option)', 'TH-G[100], TH-E[80], TH-F[80], 345[43], 219[43], 212[24]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 3B', 'ALL', 1, '09:00', '11:00', 'Test', 'ACU_08107', '[Mon 21st Dec] ELECTRONIC BUSINESS (Elective / Option)', 'TH-G[100], TH-E[80], TH-F[80], 345[43], 219[43], 212[24]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 3C', 'ALL', 1, '09:00', '11:00', 'Test', 'ACU_08107', '[Mon 21st Dec] ELECTRONIC BUSINESS (Elective / Option)', 'TH-G[100], TH-E[80], TH-F[80], 345[43], 219[43], 212[24]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BAcc 3D', 'ALL', 1, '09:00', '11:00', 'Test', 'ACU_08107', '[Mon 21st Dec] ELECTRONIC BUSINESS (Elective / Option)', 'TH-G[100], TH-E[80], TH-F[80], 345[43], 219[43], 212[24]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BIT 3 (SysDev)', 'ALL', 1, '09:00', '11:00', 'Test', 'ITU_08105', '[Mon 21st Dec] COMPUTER SYSTEMS MANAGEMENT', 'TH-D[54], 120[51], 338[57], 116[51]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
     ('BIT 3 (SysAdmin)', 'ALL', 1, '09:00', '11:00', 'Test', 'ITU_08105', '[Mon 21st Dec] COMPUTER SYSTEMS MANAGEMENT', 'TH-H[100], TH-L[102], LAB 1[15]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc TX 3A', 'ALL', 1, '09:00', '11:00', 'Test', 'TMU_08108', '[Mon 21st Dec] Electronic Business (Elective / Option)', '113[57], 213[57], 117[49]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc TX 3B', 'ALL', 1, '09:00', '11:00', 'Test', 'TMU_08108', '[Mon 21st Dec] Electronic Business (Elective / Option)', '113[57], 213[57], 117[49]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc TX 3C', 'ALL', 1, '09:00', '11:00', 'Test', 'TMU_08108', '[Mon 21st Dec] Electronic Business (Elective / Option)', '113[57], 213[57], 117[49]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc AS 2', 'ALL', 1, '09:00', '11:00', 'Test', 'ASU_07310', '[Mon 21st Dec] PROBABILITY THEORY', 'IFM_MK1[96]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BSc SP 3', 'ALL', 1, '09:00', '11:00', 'Test', 'SPU_08107', '[Mon 21st Dec] ALTERNATIVE RISK TRANSFER (Elective / Option)', '343[40]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BCNS 2', 'ALL', 1, '09:00', '11:00', 'Test', 'CNU_07318', '[Mon 21st Dec] NETWORK IMPLEMENTATION', '343[40]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
-    ('BBF 2A', 'ALL', 1, '11:30', '13:30', 'Test', 'BFU_07320', '[Mon 21st Dec] ISLAMIC BANKING (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102], TH-B[55], 110[25]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BBF 2B', 'ALL', 1, '11:30', '13:30', 'Test', 'BFU_07320', '[Mon 21st Dec] ISLAMIC BANKING (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102], TH-B[55], 110[25]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
-    ('BBF 2C', 'ALL', 1, '11:30', '13:30', 'Test', 'BFU_07320', '[Mon 21st Dec] ISLAMIC BANKING (Elective / Option)', 'TH-G[100], TH-H[100], TH-L[102], TH-B[55], 110[25]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7');
+    ('BSc TX 3A', 'ALL', 1, '09:00', '11:00', 'Test', 'TMU_08108', '[Mon 21st Dec] ELECTRONIC BUSINESS (Elective / Option)', '113[57], 213[57], 117[49], 119[42]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc TX 3B', 'ALL', 1, '09:00', '11:00', 'Test', 'TMU_08108', '[Mon 21st Dec] ELECTRONIC BUSINESS (Elective / Option)', '113[57], 213[57], 117[49], 119[42]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc TX 3C', 'ALL', 1, '09:00', '11:00', 'Test', 'TMU_08108', '[Mon 21st Dec] ELECTRONIC BUSINESS (Elective / Option)', '113[57], 213[57], 117[49], 119[42]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc AS 3', 'ALL', 1, '09:00', '11:00', 'Test', 'ASU_08501', '[Mon 21st Dec] RISK THEORY', '343[40], 215[23]', 'IFM Test • Mon 21st Dec (09:00 AM–11:00 AM)', '#6C5CE7'),
+    ('BSc IRM 3A', 'ALL', 1, '11:30', '13:30', 'Test', 'IRU_08501', '[Mon 21st Dec] LIABILITY INSURANCE', '213[57], 113[57], 338[57], 119[42], 211[23], 219[43], 110[25]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BSc IRM 3B', 'ALL', 1, '11:30', '13:30', 'Test', 'IRU_08501', '[Mon 21st Dec] LIABILITY INSURANCE', '213[57], 113[57], 338[57], 119[42], 211[23], 219[43], 110[25]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BEF 2A', 'ALL', 1, '11:30', '13:30', 'Test', 'ECU_07309', '[Mon 21st Dec] ECONOMETRICS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-G[100], 120[51], 117[49]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BEF 2B', 'ALL', 1, '11:30', '13:30', 'Test', 'ECU_07309', '[Mon 21st Dec] ECONOMETRICS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-G[100], 120[51], 117[49]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BEF 2C', 'ALL', 1, '11:30', '13:30', 'Test', 'ECU_07309', '[Mon 21st Dec] ECONOMETRICS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-G[100], 120[51], 117[49]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BEF 2D', 'ALL', 1, '11:30', '13:30', 'Test', 'ECU_07309', '[Mon 21st Dec] ECONOMETRICS', 'IFM_MK1[96], IFM_MK2[52], IFM_MK3[24], IFM_MK4[33], IFM_MK5[48], IFM_MK6[78], IFM_MK7[80], IFM_MK8[88], IFM_MK9[84], TH-G[100], 120[51], 117[49]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BBF 2A', 'ALL', 1, '11:30', '13:30', 'Test', 'BFU_07320', '[Mon 21st Dec] ISLAMIC BANKING (Elective / Option)', 'TH-H[100], TH-L[102], TH-D[54], TH-B[55], 220[43], 342[43]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BBF 2B', 'ALL', 1, '11:30', '13:30', 'Test', 'BFU_07320', '[Mon 21st Dec] ISLAMIC BANKING (Elective / Option)', 'TH-H[100], TH-L[102], TH-D[54], TH-B[55], 220[43], 342[43]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BBF 2C', 'ALL', 1, '11:30', '13:30', 'Test', 'BFU_07320', '[Mon 21st Dec] ISLAMIC BANKING (Elective / Option)', 'TH-H[100], TH-L[102], TH-D[54], TH-B[55], 220[43], 342[43]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BSc SP 3', 'ALL', 1, '11:30', '13:30', 'Test', 'SPU_08107', '[Mon 21st Dec] ALTERNATIVE RISK TRANSFER (Elective / Option)', '337[23]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7'),
+    ('BCNS 2', 'ALL', 1, '11:30', '13:30', 'Test', 'CNU_07318', '[Mon 21st Dec] NETWORK IMPLEMENTATION', '336[23]', 'IFM Test • Mon 21st Dec (11:30 AM–01:30 PM)', '#6C5CE7');
 
--- 4. Bump timetable_versions for IFM streams only (triggers automatic background sync)
-INSERT INTO public.timetable_versions (stream, version, change_summary, min_app_version, latest_app_version, update_url)
+-- 4. Un-suspend IFM, enable official tests & bump version (pushes live update to all IFM devices)
+INSERT INTO public.timetable_versions (
+    stream, version, change_summary, min_app_version, latest_app_version, update_url,
+    is_suspended, suspension_message, official_tests_enabled
+)
 SELECT
     p.stream,
-    2,
-    'IFM Semester I Test Timetable (Dec 12–21, 2026)',
+    18,
+    'Exam Timetable Now Live (10/12/2026 Final)',
     COALESCE((SELECT MAX(min_app_version) FROM public.timetable_versions), 20),
     COALESCE((SELECT MAX(latest_app_version) FROM public.timetable_versions), 23),
-    COALESCE((SELECT NULLIF(MAX(update_url), '') FROM public.timetable_versions), '')
+    COALESCE((SELECT NULLIF(MAX(update_url), '') FROM public.timetable_versions), ''),
+    FALSE,
+    '',
+    TRUE
 FROM public.programs p
 WHERE p.university = 'IFM'
 ON CONFLICT (stream) DO UPDATE SET
     version = public.timetable_versions.version + 1,
-    change_summary = 'IFM Semester I Test Timetable (Dec 12–21, 2026)',
+    change_summary = 'Exam Timetable Now Live (10/12/2026 Final)',
+    is_suspended = FALSE,
+    suspension_message = '',
+    official_tests_enabled = TRUE,
     updated_at = NOW();
 
--- 5. Publish IFM-only Test Timetable Announcement (Exam Rules + Off-Campus Venue Legend)
+-- 5. Retire any temporary technical-issue / older test notices
+UPDATE public.announcements
+SET is_active = FALSE
+WHERE id IN ('ifm_technical_issue_notice_dec_2026', 'ifm_sem1_test_timetable_dec_2026');
+
+-- 6. Broadcast IFM-only announcement: Exam Timetable Is Now Live + Thank You for Patience
 INSERT INTO public.announcements (
     id, title, message, priority, target_university, target_stream,
     created_at_millis, expires_at_millis, is_active
 )
 VALUES (
-    'ifm_sem1_test_timetable_dec_2026',
-    'IFM Semester I Test Timetable (Dec 12–21, 2026) 📝',
-    'Your regular IFM lecture timetable has been temporarily paused and replaced with the official 2026/2027 Semester I Test Timetable (Sat Dec 12 – Mon Dec 21, 2026).
+    'ifm_exam_timetable_live_dec_2026',
+    'Exam Timetable Is Now Live 📝',
+    'Thank you for your patience! The technical issue has been resolved and the updated official IFM 2026/2027 Semester I Test Timetable (Final — 10/12/2026, Sat Dec 12 – Mon Dec 21) is now live.
 
-• Each test shows its exact date (e.g. [Sat 12th Dec], [Sat 19th Dec]) and exam venues with room capacities.
-• Modules marked (Elective / Option) are optional/elective papers or track choices.
+• Your regular IFM lecture timetable remains paused until Dec 21 so only your verified test sessions appear.
+• Papers tagged (Elective / Option) are elective or cross-programme option modules—follow only the ones you are registered for.
 
-IMPORTANT RULES:
-1. Clear all outstanding tuition fees before the commencement of tests.
-2. Carry your valid Examination ID Card / Letter of Recognition.
+IMPORTANT EXAM RULES:
+1. Clear all outstanding tuition fees before sitting for your examinations.
+2. Carry your valid Examination ID Card and/or Letter of Recognition.
 3. Cell phones and programmable calculators are strictly prohibited in exam venues.
 
 OFF-CAMPUS VENUES KEY:
 • IAE (Institute of Adult Education): EcLb = Elimu Club | Lh3 = Lecture Hall Three | Lh4 = Lecture Hall Four | BsM1 = Basement One | BsM2 = Basement Two | EnP = Elimu na Posta | KW = Kawawa
-• Utalii College: UTL_H = Utalii Hall | UTL_LR1/2/5 = Utalii Lecture Room One/Two/Five',
+• Utalii College: UTL_H = Utalii Hall | UTL_LR1/2/5 = Utalii Lecture Room One/Two/Five
+
+Best of luck in your tests!',
     'HIGH',
     'IFM',
     'ALL',

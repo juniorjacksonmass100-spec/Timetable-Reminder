@@ -796,13 +796,17 @@ object AlarmScheduler {
                     pendingIntent
                 )
             }
-        } catch (e: SecurityException) {
-            Log.e(TAG, "Exact alarm permission missing, fallback to setAndAllowWhileIdle", e)
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerMillis,
-                pendingIntent
-            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Exact alarm fallback to setAndAllowWhileIdle (${e.javaClass.simpleName})", e)
+            try {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerMillis,
+                    pendingIntent
+                )
+            } catch (fallbackErr: Exception) {
+                Log.e(TAG, "AlarmManager limit reached while scheduling fallback alarm", fallbackErr)
+            }
         }
     }
 

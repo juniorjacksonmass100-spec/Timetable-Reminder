@@ -18,9 +18,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,20 +36,35 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.cloud.TimetableSyncWorker
 import com.example.data.AppReleaseCatalog
+import com.example.data.FreeVenuesFinder
+import com.example.data.ScheduleStateHelper
 import com.example.i18n.LocalAppStrings
 import com.example.i18n.stringsFor
 import com.example.notification.AlarmScheduler
 import com.example.notification.NotificationHelper
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.AdaptiveNavigationShell
+import com.example.ui.components.AppUpdatesDialog
+import com.example.ui.components.CampusNewsBottomSheet
 import com.example.ui.components.DailyStreakCelebrationDialog
+import com.example.ui.components.FreeVenuesDialog
 import com.example.ui.components.LectureCheckInDialog
+import com.example.ui.components.ReportErrorDialog
+import com.example.ui.components.StatusUpdatesCategoryDialog
 import com.example.ui.components.StudySyncBackground
+import com.example.ui.components.rememberStatusUpdatesState
 import com.example.ui.screens.*
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.StudySyncTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -68,7 +85,10 @@ class MainActivity : ComponentActivity() {
 
         TimetableSyncWorker.schedulePeriodicSync(applicationContext)
         CoroutineScope(Dispatchers.IO).launch {
-            AlarmScheduler.rescheduleAll(applicationContext)
+            try {
+                AlarmScheduler.rescheduleAll(applicationContext)
+            } catch (_: Throwable) {
+            }
         }
 
         setContent {
@@ -78,12 +98,29 @@ class MainActivity : ComponentActivity() {
             val currentScreen by viewModel.currentScreen.collectAsState()
             val showAdminPortal by viewModel.showAdminPortal.collectAsState()
             val availableUpdate by viewModel.availableUpdate.collectAsState()
+            val latestUpdateCandidate by viewModel.latestUpdateCandidate.collectAsState()
             val appReleases by viewModel.appReleases.collectAsState()
             val pendingCheckIn by viewModel.pendingLectureCheckIn.collectAsState()
             val pendingStreakCelebration by viewModel.pendingStreakCelebration.collectAsState()
+            val assignments by viewModel.allAssignments.collectAsState()
+            val announcements by viewModel.activeAnnouncements.collectAsState()
+            val focusState by viewModel.focusUiState.collectAsState()
+            val timetables by viewModel.allTimetables.collectAsState()
+            val programs by viewModel.allPrograms.collectAsState()
+            val ifmCampusTimetables by viewModel.ifmCampusTimetables.collectAsState()
+            val isSyncingIfmVenues by viewModel.isSyncingIfmVenues.collectAsState()
+            val isSyncing by viewModel.isSyncing.collectAsState()
+            val category by viewModel.currentCategory.collectAsState()
             val currentIntent = latestIntentState
 
             val appStrings = remember(profile.language) { stringsFor(profile.language) }
+            val isSw = appStrings.languageCode == "sw"
+
+            var showMoreStatusUpdates by remember { mutableStateOf(false) }
+            var showMoreNewsSheet by remember { mutableStateOf(false) }
+            var showMoreFreeVenues by remember { mutableStateOf(false) }
+            var showMoreReportError by remember { mutableStateOf(false) }
+            var showMoreAppUpdates by remember { mutableStateOf(false) }
 
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshDailyStates()
@@ -147,7 +184,46 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(LocalAppStrings provides appStrings) {
-                StudySyncTheme(palette = palette) {
+                StudySyncTheme(
+                    palette = palette,
+                    reducedMotion = profile.reducedMotion
+                ) {
+                    val perf = LocalDevicePerformance.current
+                    val pendingAssignmentsCount = remember(assignments) {
+                        assignments.count { !it.isCompleted }
+                    }
+                    val hasAppUpdateAvailable = remember(appReleases, latestUpdateCandidate, availableUpdate) {
+                        val newestRemoteCode = maxOf(
+                            latestUpdateCandidate?.latestAppVersion ?: 0,
+                            availableUpdate?.latestAppVersion ?: 0,
+                            appReleases.firstOrNull()?.versionCode ?: 0
+                        )
+                        newestRemoteCode > BuildConfig.VERSION_CODE
+                    }
+                    val isIfmUser = remember(profile.university) {
+                        FreeVenuesFinder.isSupportedForUniversity(profile.university)
+                    }
+                    val currentDayOfWeek = remember(category) {
+                        ScheduleStateHelper.calendarDayToIsoDay(Calendar.getInstance().get(Calendar.DAY_OF_WEEK))
+                    }
+                    val todayTimetables = remember(timetables, currentDayOfWeek) {
+                        timetables
+                            .filter { it.dayOfWeek == currentDayOfWeek && it.isEnabled }
+                            .sortedBy { it.startTime }
+                    }
+                    val currentTimeStr = remember(category) {
+                        SimpleDateFormat("HH:mm", Locale.US).format(Date())
+                    }
+                    val statusUpdatesState = rememberStatusUpdatesState(
+                        announcements = announcements,
+                        todayClasses = todayTimetables,
+                        currentTimeStr = currentTimeStr,
+                        universityLabel = profile.university,
+                        onMarkAnnouncementRead = { announcementId ->
+                            viewModel.markAnnouncementRead(announcementId)
+                        }
+                    )
+
                     StudySyncBackground(profile = profile) {
                         if (!profile.isLoggedIn) {
                             AuthScreen(
@@ -162,29 +238,110 @@ class MainActivity : ComponentActivity() {
                             Scaffold(
                                 containerColor = Color.Transparent
                             ) { _ ->
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    AnimatedContent(
-                                        targetState = currentScreen,
-                                        transitionSpec = {
-                                            fadeIn(animationSpec = tween(160)) togetherWith
-                                                fadeOut(animationSpec = tween(160))
-                                        },
-                                        label = "screen_transition"
-                                    ) { screen ->
-                                        when (screen) {
-                                            AppScreen.DASHBOARD -> DashboardScreen(viewModel = viewModel)
-                                            AppScreen.FOCUS -> FocusScreen(viewModel = viewModel)
-                                            AppScreen.TIMETABLE -> TimetableScreen(viewModel = viewModel)
-                                            AppScreen.ASSIGNMENTS -> AssignmentsScreen(viewModel = viewModel)
-                                            AppScreen.REMINDERS -> RemindersScreen(viewModel = viewModel)
-                                            AppScreen.ROUTINE -> RoutineScreen(viewModel = viewModel)
-                                            AppScreen.CALENDAR -> CalendarScreen(viewModel = viewModel)
-                                            AppScreen.PROGRESS -> ProgressScreen(viewModel = viewModel)
-                                            AppScreen.PERSONALISATION -> PersonalisationScreen(viewModel = viewModel)
-                                            AppScreen.SETTINGS -> SettingsScreen(viewModel = viewModel)
+                                AdaptiveNavigationShell(
+                                    currentScreen = currentScreen,
+                                    pendingAssignmentsCount = pendingAssignmentsCount,
+                                    unreadStatusCount = statusUpdatesState.unreadCount,
+                                    isFocusActive = focusState.isRunning || focusState.isPaused,
+                                    hasAppUpdateAvailable = hasAppUpdateAvailable,
+                                    isIfmUser = isIfmUser,
+                                    onNavigate = { viewModel.navigateTo(it) },
+                                    onOpenStatusUpdates = { showMoreStatusUpdates = true },
+                                    onOpenFreeVenues = { showMoreFreeVenues = true },
+                                    onInviteClassmates = {
+                                        val shareText = AppReleaseCatalog.buildInviteShareText(profile.stream, isSw)
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, appStrings.appName)
+                                            putExtra(Intent.EXTRA_TEXT, shareText)
+                                        }
+                                        startActivity(Intent.createChooser(shareIntent, appStrings.inviteClassmatesTitle))
+                                    },
+                                    onOpenReportError = { showMoreReportError = true },
+                                    onOpenAppUpdates = { showMoreAppUpdates = true }
+                                ) {
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        AnimatedContent(
+                                            targetState = currentScreen,
+                                            transitionSpec = {
+                                                fadeIn(animationSpec = tween(perf.transitionDurationMs)) togetherWith
+                                                    fadeOut(animationSpec = tween(perf.transitionDurationMs))
+                                            },
+                                            label = "screen_transition"
+                                        ) { screen ->
+                                            when (screen) {
+                                                AppScreen.DASHBOARD -> DashboardScreen(viewModel = viewModel)
+                                                AppScreen.FOCUS -> FocusScreen(viewModel = viewModel)
+                                                AppScreen.TIMETABLE -> TimetableScreen(viewModel = viewModel)
+                                                AppScreen.ASSIGNMENTS -> AssignmentsScreen(viewModel = viewModel)
+                                                AppScreen.REMINDERS -> RemindersScreen(viewModel = viewModel)
+                                                AppScreen.ROUTINE -> RoutineScreen(viewModel = viewModel)
+                                                AppScreen.CALENDAR -> CalendarScreen(viewModel = viewModel)
+                                                AppScreen.PROGRESS -> ProgressScreen(viewModel = viewModel)
+                                                AppScreen.PERSONALISATION -> PersonalisationScreen(viewModel = viewModel)
+                                                AppScreen.SETTINGS -> SettingsScreen(viewModel = viewModel)
+                                            }
                                         }
                                     }
                                 }
+                            }
+
+                            if (showMoreStatusUpdates) {
+                                StatusUpdatesCategoryDialog(
+                                    state = statusUpdatesState,
+                                    hasAppUpdateAvailable = hasAppUpdateAvailable,
+                                    reducedMotion = profile.reducedMotion,
+                                    onMarkAllAnnouncementsRead = { viewModel.markAllAnnouncementsRead() },
+                                    onOpenNewsSheet = {
+                                        showMoreNewsSheet = true
+                                        viewModel.markAllAnnouncementsRead()
+                                    },
+                                    onOpenAppUpdates = { showMoreAppUpdates = true },
+                                    onOpenTimetable = { viewModel.navigateTo(AppScreen.TIMETABLE) },
+                                    onDismiss = { showMoreStatusUpdates = false }
+                                )
+                            }
+
+                            if (showMoreNewsSheet) {
+                                CampusNewsBottomSheet(
+                                    announcements = announcements,
+                                    todayClasses = todayTimetables,
+                                    currentTimeStr = currentTimeStr,
+                                    streamName = profile.stream,
+                                    onDismiss = { showMoreNewsSheet = false }
+                                )
+                            }
+
+                            if (showMoreFreeVenues && isIfmUser) {
+                                FreeVenuesDialog(
+                                    university = profile.university,
+                                    programs = programs,
+                                    localTimetables = timetables,
+                                    cloudIfmTimetables = ifmCampusTimetables,
+                                    isSyncing = isSyncingIfmVenues,
+                                    isTimetableSuspended = profile.isTimetableSuspended,
+                                    suspensionMessage = profile.timetableSuspensionMessage,
+                                    onRefreshLive = { force -> viewModel.refreshIfmCampusVenues(force) },
+                                    initialDayOfWeek = currentDayOfWeek,
+                                    onDismiss = { showMoreFreeVenues = false }
+                                )
+                            }
+
+                            if (showMoreReportError) {
+                                ReportErrorDialog(
+                                    profile = profile,
+                                    onDismiss = { showMoreReportError = false }
+                                )
+                            }
+
+                            if (showMoreAppUpdates) {
+                                AppUpdatesDialog(
+                                    releases = appReleases,
+                                    availableUpdate = latestUpdateCandidate ?: availableUpdate,
+                                    isChecking = isSyncing,
+                                    onCheckNow = { viewModel.checkForUpdates(manual = true) },
+                                    onDismiss = { showMoreAppUpdates = false }
+                                )
                             }
                         }
 
@@ -236,6 +393,8 @@ class MainActivity : ComponentActivity() {
                                 onDismissRequest = {
                                     if (!isMandatoryMigration) viewModel.dismissUpdateDialog()
                                 },
+                                shape = RoundedCornerShape(AppRadii.xl),
+                                containerColor = palette.surface,
                                 properties = DialogProperties(
                                     dismissOnBackPress = !isMandatoryMigration,
                                     dismissOnClickOutside = !isMandatoryMigration
@@ -247,6 +406,7 @@ class MainActivity : ComponentActivity() {
                                         } else {
                                             "${appStrings.updatesRecommendedTitle(versionLabel)} ✨"
                                         },
+                                        style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = palette.textPrimary
                                     )
@@ -264,6 +424,7 @@ class MainActivity : ComponentActivity() {
                                                     "A new update for Timetable Reminder is available on Google Play. Tap Update Now to continue or Later to dismiss."
                                                 }
                                         },
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = palette.textSecondary
                                     )
                                 },
@@ -287,6 +448,7 @@ class MainActivity : ComponentActivity() {
                                                 viewModel.dismissUpdateDialog()
                                             }
                                         },
+                                        shape = RoundedCornerShape(AppRadii.md),
                                         colors = ButtonDefaults.buttonColors(containerColor = palette.primary)
                                     ) {
                                         Text(
@@ -295,7 +457,8 @@ class MainActivity : ComponentActivity() {
                                             } else {
                                                 appStrings.updatesUpdateNow
                                             },
-                                            color = Color.White
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
                                 },

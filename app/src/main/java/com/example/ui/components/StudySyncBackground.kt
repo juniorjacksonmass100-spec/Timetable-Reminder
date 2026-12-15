@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,6 +24,7 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.UserProfile
+import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
 import com.example.ui.theme.TimeCategory
 import java.io.File
@@ -35,11 +37,13 @@ fun StudySyncBackground(
     content: @Composable () -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
+    val perf = LocalDevicePerformance.current
     val context = LocalContext.current
 
     Box(modifier = modifier.fillMaxSize()) {
         val customBg = profile.customBackgroundUri
-        if (!customBg.isNullOrEmpty()) {
+        val usingWallpaper = !customBg.isNullOrEmpty()
+        if (usingWallpaper) {
             val bgFile = remember(customBg) { File(customBg) }
             val colorFilter = remember(profile.backgroundBrightness) {
                 ColorFilter.colorMatrix(
@@ -53,8 +57,13 @@ fun StudySyncBackground(
                     }
                 )
             }
-            val blurModifier = if (profile.backgroundBlur > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Modifier.blur(profile.backgroundBlur.dp)
+            // Strictly zero software blur on Android < 12 or low-RAM/reduced-motion devices.
+            val blurModifier = if (
+                perf.allowHardwareBlur &&
+                profile.backgroundBlur > 0.5f &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            ) {
+                Modifier.blur(profile.backgroundBlur.coerceAtMost(18f).dp)
             } else {
                 Modifier
             }
@@ -79,11 +88,17 @@ fun StudySyncBackground(
                     )
                 }
                 bgFile.exists() -> {
-                    val request = remember(bgFile.absolutePath) {
+                    val request = remember(
+                        bgFile.absolutePath,
+                        perf.maxBackgroundDecodeWidth,
+                        perf.maxBackgroundDecodeHeight,
+                        perf.isLowEndDevice
+                    ) {
                         ImageRequest.Builder(context)
                             .data(bgFile)
                             .crossfade(false)
-                            .size(1080, 1920)
+                            .bitmapConfig(if (perf.isLowEndDevice) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888)
+                            .size(perf.maxBackgroundDecodeWidth, perf.maxBackgroundDecodeHeight)
                             .build()
                     }
                     AsyncImage(
@@ -97,28 +112,39 @@ fun StudySyncBackground(
                 else -> {
                     AtmosphericGradientBackground(
                         gradientBrush = palette.gradientBrush,
+                        primaryGlow = palette.primary,
+                        secondaryGlow = palette.secondary,
                         category = palette.category,
-                        reducedMotion = profile.reducedMotion
+                        isDark = palette.isDark,
+                        showAmbientDetail = perf.allowDecorativeInfiniteAnim
                     )
                 }
             }
         } else {
             AtmosphericGradientBackground(
                 gradientBrush = palette.gradientBrush,
+                primaryGlow = palette.primary,
+                secondaryGlow = palette.secondary,
                 category = palette.category,
-                reducedMotion = profile.reducedMotion
+                isDark = palette.isDark,
+                showAmbientDetail = perf.allowDecorativeInfiniteAnim
             )
         }
 
-        // Single-pass legibility scrim
-        val scrimColor = remember(customBg, palette.isDark) {
-            val alpha = if (customBg.isNullOrEmpty()) {
-                if (palette.isDark) 0.30f else 0.12f
+        // Single-pass legibility scrim: compensates cleanly when live blur is disabled on older/low-RAM devices
+        val scrimColor = remember(usingWallpaper, palette.isDark, perf.allowHardwareBlur, profile.backgroundBlur) {
+            val blurBoost = if (usingWallpaper && !perf.allowHardwareBlur && profile.backgroundBlur > 2f) {
+                0.10f
             } else {
-                if (palette.isDark) 0.60f else 0.42f
+                0f
             }
-            if (palette.isDark) Color.Black.copy(alpha = alpha)
-            else Color.White.copy(alpha = alpha)
+            val alpha = if (!usingWallpaper) {
+                if (palette.isDark) 0.16f else 0.04f
+            } else {
+                ((if (palette.isDark) 0.62f else 0.44f) + blurBoost).coerceIn(0f, 0.85f)
+            }
+            if (palette.isDark) Color(0xFF080A10).copy(alpha = alpha)
+            else Color(0xFFF6F8FC).copy(alpha = alpha)
         }
 
         Box(
@@ -134,13 +160,16 @@ fun StudySyncBackground(
 @Composable
 private fun AtmosphericGradientBackground(
     gradientBrush: Brush,
+    primaryGlow: Color,
+    secondaryGlow: Color,
     category: TimeCategory,
-    reducedMotion: Boolean
+    isDark: Boolean,
+    showAmbientDetail: Boolean
 ) {
     val stars = remember {
         val rng = Random(42)
-        List(32) {
-            Triple(rng.nextFloat(), rng.nextFloat(), rng.nextFloat() * 2f + 1.2f)
+        List(22) {
+            Triple(rng.nextFloat(), rng.nextFloat(), rng.nextFloat() * 1.8f + 1.0f)
         }
     }
 
@@ -149,33 +178,38 @@ private fun AtmosphericGradientBackground(
             .fillMaxSize()
             .background(gradientBrush)
             .drawWithCache {
+                val topOrb = Brush.radialGradient(
+                    colors = listOf(
+                        primaryGlow.copy(alpha = if (isDark) 0.18f else 0.12f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.86f, size.height * 0.09f),
+                    radius = size.width * 0.72f
+                )
+                val bottomOrb = Brush.radialGradient(
+                    colors = listOf(
+                        secondaryGlow.copy(alpha = if (isDark) 0.10f else 0.08f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.12f, size.height * 0.82f),
+                    radius = size.width * 0.65f
+                )
                 val isNightOrDawn = category == TimeCategory.NIGHT || category == TimeCategory.DAWN
-                val sunBrush = if (!isNightOrDawn) {
-                    Brush.radialGradient(
-                        colors = listOf(Color(0x33FFEAA7), Color(0x0EFFD3B6), Color.Transparent),
-                        center = Offset(size.width * 0.85f, size.height * 0.12f),
-                        radius = size.width * 0.65f
-                    )
-                } else null
 
                 onDrawBehind {
-                    if (!reducedMotion) {
-                        if (isNightOrDawn) {
+                    drawRect(brush = topOrb)
+                    if (showAmbientDetail) {
+                        drawRect(brush = bottomOrb)
+                        if (isNightOrDawn && isDark) {
                             val w = size.width
-                            val h = size.height * 0.55f
+                            val h = size.height * 0.48f
                             stars.forEach { (rx, ry, r) ->
                                 drawCircle(
-                                    color = Color.White.copy(alpha = 0.65f),
+                                    color = Color.White.copy(alpha = 0.45f),
                                     radius = r,
                                     center = Offset(rx * w, ry * h)
                                 )
                             }
-                        } else if (sunBrush != null) {
-                            drawCircle(
-                                brush = sunBrush,
-                                radius = size.width * 0.65f,
-                                center = Offset(size.width * 0.85f, size.height * 0.12f)
-                            )
                         }
                     }
                 }

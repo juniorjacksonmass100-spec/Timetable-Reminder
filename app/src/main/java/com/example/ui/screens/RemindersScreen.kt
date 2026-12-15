@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -7,11 +8,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,13 +23,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.data.model.ReminderItem
 import com.example.i18n.AppStrings
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.LocalBottomNavPadding
+import com.example.ui.components.PremiumEmptyStateCard
+import com.example.ui.components.PremiumSurfaceCard
 import com.example.ui.components.ScreenBackHeader
+import com.example.ui.components.StatusPill
+import com.example.ui.components.premiumOutlinedFieldColors
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 import java.text.SimpleDateFormat
 import java.util.*
@@ -42,17 +49,20 @@ fun RemindersScreen(
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
+    val bottomNavPadding = LocalBottomNavPadding.current
     val isSw = strings.languageCode == "sw"
     val reminders by viewModel.allReminders.collectAsState()
 
-    var activeTab by remember { mutableStateOf("UPCOMING") } // "UPCOMING", "COMPLETED", "ALL"
+    var activeTab by remember { mutableStateOf("UPCOMING") }
     var showAddEditDialog by remember { mutableStateOf(false) }
     var editingReminder by remember { mutableStateOf<ReminderItem?>(null) }
 
-    val filteredReminders = when (activeTab) {
-        "UPCOMING" -> reminders.filter { !it.isCompleted }.sortedBy { it.dueDateTimeMillis }
-        "COMPLETED" -> reminders.filter { it.isCompleted }.sortedByDescending { it.dueDateTimeMillis }
-        else -> reminders.sortedBy { it.dueDateTimeMillis }
+    val filteredReminders = remember(reminders, activeTab) {
+        when (activeTab) {
+            "UPCOMING" -> reminders.filter { !it.isCompleted }.sortedBy { it.dueDateTimeMillis }
+            "COMPLETED" -> reminders.filter { it.isCompleted }.sortedByDescending { it.dueDateTimeMillis }
+            else -> reminders.sortedBy { it.dueDateTimeMillis }
+        }
     }
 
     Scaffold(
@@ -65,146 +75,141 @@ fun RemindersScreen(
                 },
                 containerColor = palette.primary,
                 contentColor = Color.White,
-                shape = CircleShape,
-                modifier = Modifier.testTag("fab_add_reminder")
+                shape = RoundedCornerShape(AppRadii.md),
+                modifier = Modifier
+                    .padding(bottom = bottomNavPadding)
+                    .testTag("fab_add_reminder")
             ) {
-                Icon(Icons.Default.Add, contentDescription = strings.remindersAddButton)
+                Icon(Icons.Rounded.Add, contentDescription = strings.remindersAddButton)
             }
         }
     ) { innerPadding ->
-        Column(
+        BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .statusBarsPadding()
-                .padding(horizontal = 20.dp)
         ) {
-            ScreenBackHeader(
-                title = "${strings.remindersTitle} 🔔",
-                subtitle = strings.remindersSubtitle,
-                onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
-            )
+            val isWide = maxWidth >= 680.dp
 
-            // Filter Tabs
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .fillMaxSize()
+                    .padding(horizontal = if (isWide) 24.dp else 18.dp)
             ) {
-                listOf(
-                    "UPCOMING" to strings.remindersPendingSection,
-                    "COMPLETED" to strings.remindersCompletedSection,
-                    "ALL" to strings.all
-                ).forEach { (tabKey, tabLabel) ->
-                    val isSelected = activeTab == tabKey
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { activeTab = tabKey },
-                        label = {
-                            Text(
-                                text = tabLabel,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = palette.primary,
-                            selectedLabelColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                    )
-                }
-            }
+                ScreenBackHeader(
+                    title = "${strings.remindersTitle} 🔔",
+                    subtitle = strings.remindersSubtitle,
+                    onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
+                )
 
-            if (filteredReminders.isEmpty()) {
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
-                        .padding(bottom = 16.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("reminders_empty_state")
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.padding(28.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.primary.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.NotificationsActive,
-                                    contentDescription = null,
-                                    tint = palette.primary,
-                                    modifier = Modifier.size(28.dp)
+                    listOf(
+                        "UPCOMING" to strings.remindersPendingSection,
+                        "COMPLETED" to strings.remindersCompletedSection,
+                        "ALL" to strings.all
+                    ).forEach { (tabKey, tabLabel) ->
+                        val isSelected = activeTab == tabKey
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { activeTab = tabKey },
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = {
+                                Text(
+                                    text = tabLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Text(
-                                text = if (activeTab == "UPCOMING") strings.remindersEmptyTitle else {
-                                    if (isSw) "Hakuna vikumbusho katika sehemu hii" else "No reminders in this tab"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                text = strings.remindersEmptyBody,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textSecondary,
-                                modifier = Modifier.padding(top = 6.dp)
-                            )
-                            Spacer(modifier = Modifier.height(18.dp))
-                            Button(
-                                onClick = {
-                                    editingReminder = null
-                                    showAddEditDialog = true
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("btn_empty_add_reminder")
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(strings.remindersAddButton, color = Color.White, fontWeight = FontWeight.Bold)
-                            }
-                        }
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = palette.primary,
+                                selectedLabelColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        )
                     }
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(top = 8.dp, bottom = 84.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(filteredReminders, key = { it.id }) { reminder ->
-                        ReminderCard(
-                            item = reminder,
-                            onToggle = { viewModel.toggleReminder(reminder) },
-                            onEdit = {
-                                editingReminder = reminder
+
+                if (filteredReminders.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(bottom = 16.dp + bottomNavPadding),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PremiumEmptyStateCard(
+                            icon = Icons.Rounded.NotificationsActive,
+                            title = if (activeTab == "UPCOMING") strings.remindersEmptyTitle else {
+                                if (isSw) "Hakuna vikumbusho katika sehemu hii" else "No reminders in this tab"
+                            },
+                            body = strings.remindersEmptyBody,
+                            ctaLabel = strings.remindersAddButton,
+                            ctaTestTag = "btn_empty_add_reminder",
+                            onCtaClick = {
+                                editingReminder = null
                                 showAddEditDialog = true
                             },
-                            onDelete = { viewModel.deleteReminder(reminder) },
-                            onPlaySound = { viewModel.playSoundPreview(reminder.soundKey) }
+                            modifier = Modifier
+                                .widthIn(max = 460.dp)
+                                .testTag("reminders_empty_state")
                         )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(top = 8.dp, bottom = 92.dp + bottomNavPadding),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (isWide) {
+                            val pairs = filteredReminders.chunked(2)
+                            items(pairs) { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    pair.forEach { reminder ->
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            ReminderCard(
+                                                item = reminder,
+                                                onToggle = { viewModel.toggleReminder(reminder) },
+                                                onEdit = {
+                                                    editingReminder = reminder
+                                                    showAddEditDialog = true
+                                                },
+                                                onDelete = { viewModel.deleteReminder(reminder) },
+                                                onPlaySound = { viewModel.playSoundPreview(reminder.soundKey) }
+                                            )
+                                        }
+                                    }
+                                    if (pair.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        } else {
+                            items(filteredReminders, key = { it.id }) { reminder ->
+                                ReminderCard(
+                                    item = reminder,
+                                    onToggle = { viewModel.toggleReminder(reminder) },
+                                    onEdit = {
+                                        editingReminder = reminder
+                                        showAddEditDialog = true
+                                    },
+                                    onDelete = { viewModel.deleteReminder(reminder) },
+                                    onPlaySound = { viewModel.playSoundPreview(reminder.soundKey) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -250,26 +255,17 @@ private fun ReminderCard(
     }
 
     val priorityColor = when (item.priority) {
-        "HIGH" -> Color(0xFFE17055)
-        "MEDIUM" -> Color(0xFFF39C12)
-        else -> Color(0xFF27AE60)
+        "HIGH" -> AppStatusColors.WarningCoral
+        "MEDIUM" -> AppStatusColors.Warning
+        else -> AppStatusColors.Success
     }
 
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (item.isCompleted) palette.cardBackground.copy(alpha = 0.6f)
-            else palette.cardBackground
-        ),
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onToggle)
+    PremiumSurfaceCard(
+        containerColor = if (item.isCompleted) palette.cardBackground.copy(alpha = 0.62f) else palette.cardBackground,
+        contentPadding = 16.dp,
+        onClick = onToggle
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(16.dp)
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
                 checked = item.isCompleted,
                 onCheckedChange = { onToggle() },
@@ -279,132 +275,98 @@ private fun ReminderCard(
                 )
             )
 
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = item.title,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = if (item.isCompleted) FontWeight.Normal else FontWeight.Bold,
-                        fontSize = 15.sp,
                         color = if (item.isCompleted) palette.textSecondary else palette.textPrimary,
                         textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    Surface(
-                        color = priorityColor.copy(alpha = 0.15f),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = localizedPriority(item.priority, strings),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = priorityColor,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
+                    StatusPill(
+                        text = localizedPriority(item.priority, strings),
+                        accentColor = priorityColor
+                    )
                 }
 
                 if (item.description.isNotEmpty()) {
                     Text(
                         text = item.description,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary,
-                        modifier = Modifier.padding(vertical = 2.dp)
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-
-                Spacer(modifier = Modifier.height(4.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Schedule,
+                        imageVector = Icons.Rounded.Schedule,
                         contentDescription = null,
                         tint = palette.textSecondary,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = dateStr,
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         color = palette.textSecondary
                     )
-                    Surface(
-                        color = palette.primaryContainer.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(4.dp)
-                    ) {
-                        Text(
-                            text = localizedReminderCategory(item.category, strings),
-                            fontSize = 10.sp,
-                            color = palette.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                        )
-                    }
+                    StatusPill(
+                        text = localizedReminderCategory(item.category, strings),
+                        accentColor = palette.primary
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(6.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Surface(
-                        color = Color(0xFF00B894).copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = "⏰ ${strings.remindersFullAlarmBadge}",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF00B894),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
+                    StatusPill(
+                        text = "⏰ ${strings.remindersFullAlarmBadge}",
+                        accentColor = AppStatusColors.Success
+                    )
                     if (!item.repeatRule.equals("NONE", ignoreCase = true)) {
-                        Surface(
-                            color = palette.primary.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = "🔁 ${localizedRepeatRule(item.repeatRule, strings)}",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.primary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        StatusPill(
+                            text = "🔁 ${localizedRepeatRule(item.repeatRule, strings)}",
+                            accentColor = palette.primary
+                        )
                     }
                 }
             }
 
-            IconButton(onClick = onPlaySound, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onPlaySound, modifier = Modifier.size(36.dp)) {
                 Icon(
-                    imageVector = Icons.Default.VolumeUp,
+                    imageVector = Icons.Rounded.VolumeUp,
                     contentDescription = strings.remindersSoundLabel,
                     tint = palette.primary,
                     modifier = Modifier.size(18.dp)
                 )
             }
-
-            IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
                 Icon(
-                    imageVector = Icons.Default.Edit,
+                    imageVector = Icons.Rounded.Edit,
                     contentDescription = strings.edit,
                     tint = palette.textSecondary,
                     modifier = Modifier.size(17.dp)
                 )
             }
-
-            IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
+            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
                 Icon(
-                    imageVector = Icons.Default.Delete,
+                    imageVector = Icons.Rounded.Delete,
                     contentDescription = strings.delete,
-                    tint = palette.textSecondary.copy(alpha = 0.65f),
+                    tint = palette.textSecondary.copy(alpha = 0.7f),
                     modifier = Modifier.size(17.dp)
                 )
             }
@@ -454,9 +416,12 @@ private fun AddEditReminderDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(AppRadii.xl),
+        containerColor = palette.surface,
         title = {
             Text(
                 text = if (existing == null) strings.remindersDialogAddTitle else strings.remindersDialogEditTitle,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = palette.textPrimary
             )
@@ -476,6 +441,8 @@ private fun AddEditReminderDialog(
                         Text(if (isSw) "mf. Wasilisha kazi ya darasa" else "e.g. Submit Land Survey Lab Report")
                     },
                     singleLine = true,
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_reminder_title")
@@ -485,21 +452,24 @@ private fun AddEditReminderDialog(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(strings.remindersNotesField) },
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("${strings.remindersCategoryLabel}:", fontSize = 11.sp, color = palette.textSecondary)
+                Text("${strings.remindersCategoryLabel}:", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(listOf("Assignment", "Exam", "Meeting", "Personal")) { cat ->
                         FilterChip(
                             selected = category.equals(cat, ignoreCase = true),
                             onClick = { category = cat },
-                            label = { Text(localizedReminderCategory(cat, strings), fontSize = 11.sp) }
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = { Text(localizedReminderCategory(cat, strings), style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
 
-                Text("${strings.remindersPriorityLabel}:", fontSize = 11.sp, color = palette.textSecondary)
+                Text("${strings.remindersPriorityLabel}:", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -508,26 +478,28 @@ private fun AddEditReminderDialog(
                         FilterChip(
                             selected = priority == p,
                             onClick = { priority = p },
-                            label = { Text(localizedPriority(p, strings), fontSize = 11.sp) },
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = { Text(localizedPriority(p, strings), style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
-                // Exact Date & Time Picker Section
-                Text("${strings.remindersDateTimeLabel}:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
+                Text("${strings.remindersDateTimeLabel}:", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = palette.textPrimary)
 
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     item {
                         AssistChip(
                             onClick = { dueDateMillis = System.currentTimeMillis() + 30 * 60_000L },
-                            label = { Text(strings.remindersQuick30m, fontSize = 11.sp) }
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = { Text(strings.remindersQuick30m, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                     item {
                         AssistChip(
                             onClick = { dueDateMillis = System.currentTimeMillis() + 60 * 60_000L },
-                            label = { Text(strings.remindersQuick1h, fontSize = 11.sp) }
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = { Text(strings.remindersQuick1h, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                     item {
@@ -542,7 +514,8 @@ private fun AddEditReminderDialog(
                                 }
                                 dueDateMillis = cal.timeInMillis
                             },
-                            label = { Text(strings.remindersQuickTomorrow8, fontSize = 11.sp) }
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = { Text(strings.remindersQuickTomorrow8, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                     item {
@@ -554,7 +527,8 @@ private fun AddEditReminderDialog(
                                 }
                                 dueDateMillis = cal.timeInMillis
                             },
-                            label = { Text(strings.remindersQuickNextWeek, fontSize = 11.sp) }
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = { Text(strings.remindersQuickNextWeek, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
@@ -565,32 +539,31 @@ private fun AddEditReminderDialog(
                 ) {
                     OutlinedButton(
                         onClick = { showDatePicker = true },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppRadii.sm),
                         modifier = Modifier
                             .weight(1.3f)
                             .heightIn(min = 48.dp)
                             .testTag("btn_reminder_pick_date")
                     ) {
-                        Icon(Icons.Default.CalendarToday, contentDescription = strings.remindersPickDate, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.CalendarToday, contentDescription = strings.remindersPickDate, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(dateDisplay, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(dateDisplay, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = { showTimePicker = true },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppRadii.sm),
                         modifier = Modifier
                             .weight(0.9f)
                             .heightIn(min = 48.dp)
                             .testTag("btn_reminder_pick_time")
                     ) {
-                        Icon(Icons.Default.Schedule, contentDescription = strings.remindersPickTime, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Schedule, contentDescription = strings.remindersPickTime, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(timeDisplay, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(timeDisplay, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
                 }
 
-                // Repeat Rule
-                Text("${strings.remindersRepeatLabel}:", fontSize = 11.sp, color = palette.textSecondary)
+                Text("${strings.remindersRepeatLabel}:", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -599,33 +572,34 @@ private fun AddEditReminderDialog(
                         FilterChip(
                             selected = repeatRule == rule,
                             onClick = { repeatRule = rule },
-                            label = { Text(localizedRepeatRule(rule, strings), fontSize = 11.sp) },
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = { Text(localizedRepeatRule(rule, strings), style = MaterialTheme.typography.labelSmall) },
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
-                // Interactive Sound Picker
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Surface(
                         color = palette.surfaceVariant.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppRadii.sm),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(AppRadii.sm))
                             .clickable { showSoundMenu = true }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
-                            Icon(Icons.Default.MusicNote, contentDescription = null, tint = palette.primary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.primary, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(strings.remindersSoundLabel, fontSize = 10.sp, color = palette.textSecondary)
+                                Text(strings.remindersSoundLabel, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                                 Text(
                                     text = availableSounds.find { it.key == selectedSound }?.displayName ?: strings.remindersSoundLabel,
-                                    fontSize = 13.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.textPrimary
                                 )
@@ -634,9 +608,9 @@ private fun AddEditReminderDialog(
                                 onClick = { viewModel.playSoundPreview(selectedSound) },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = strings.remindersSoundLabel, tint = palette.primary)
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = strings.remindersSoundLabel, tint = palette.primary)
                             }
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = strings.remindersSoundLabel, tint = palette.textSecondary)
+                            Icon(Icons.Rounded.ArrowDropDown, contentDescription = strings.remindersSoundLabel, tint = palette.textSecondary)
                         }
                     }
 
@@ -666,7 +640,7 @@ private fun AddEditReminderDialog(
             }
         },
         confirmButton = {
-            Button(
+            GradientPrimaryButton(
                 onClick = {
                     if (title.isNotBlank()) {
                         onSave(
@@ -679,10 +653,9 @@ private fun AddEditReminderDialog(
                             repeatRule
                         )
                     }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = palette.primary)
+                }
             ) {
-                Text(strings.save, color = Color.White)
+                Text(strings.save, color = Color.White, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -752,8 +725,10 @@ private fun AddEditReminderDialog(
 
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
+            shape = RoundedCornerShape(AppRadii.xl),
+            containerColor = palette.surface,
             title = {
-                Text(strings.remindersPickTime, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                Text(strings.remindersPickTime, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
             },
             text = {
                 Box(
@@ -776,9 +751,10 @@ private fun AddEditReminderDialog(
                         dueDateMillis = updated.timeInMillis
                         showTimePicker = false
                     },
+                    shape = RoundedCornerShape(AppRadii.sm),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.primary)
                 ) {
-                    Text(strings.ok, color = Color.White)
+                    Text(strings.ok, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

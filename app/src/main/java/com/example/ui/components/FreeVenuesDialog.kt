@@ -29,7 +29,10 @@ import com.example.data.ScheduleStateHelper
 import com.example.data.VenueCategory
 import com.example.data.model.ProgramEntity
 import com.example.data.model.TimetableItem
+import androidx.compose.foundation.BorderStroke
 import com.example.i18n.LocalAppStrings
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 import java.util.Calendar
 import java.util.Locale
@@ -168,9 +171,11 @@ fun FreeVenuesDialog(
     ) {
         Surface(
             color = palette.surface,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(AppRadii.xl),
+            border = BorderStroke(1.dp, palette.cardStrokeBrush),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
+                .widthIn(max = 640.dp)
                 .fillMaxHeight(0.88f)
                 .testTag("free_venues_dialog")
         ) {
@@ -318,7 +323,8 @@ fun FreeVenuesDialog(
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     placeholder = { Text(strings.freeVenuesSearchHint, fontSize = 13.sp) },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_free_venues_search")
@@ -423,7 +429,8 @@ fun FreeVenuesDialog(
 
                             Surface(
                                 color = palette.cardBackground,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(AppRadii.md),
+                                border = BorderStroke(1.dp, palette.cardStrokeBrush),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(

@@ -84,6 +84,17 @@ interface AppStrings {
     val navSettings: String
     val navAppUpdates: String
     val navStatusUpdates: String
+    val navMore: String
+    val navTasksShort: String
+    val moreHubTitle: String
+    val moreHubSubtitle: String
+    val moreHubToolsSection: String
+    val moreHubCampusSection: String
+    val moreHubSystemSection: String
+    val perfModeTitle: String
+    val perfModeAutoLowEnd: String
+    val perfModeFullEffects: String
+    val perfModeReducedMotion: String
 
     // Time of Day Labels
     val timeDawn: String
@@ -746,6 +757,17 @@ object EnglishStrings : AppStrings {
     override val navSettings = "Settings"
     override val navAppUpdates = "App Updates"
     override val navStatusUpdates = "Status Updates"
+    override val navMore = "More"
+    override val navTasksShort = "Tasks"
+    override val moreHubTitle = "More Tools & Features"
+    override val moreHubSubtitle = "Jump to routines, analytics, campus venues & settings"
+    override val moreHubToolsSection = "Study & Planning"
+    override val moreHubCampusSection = "Campus & Support"
+    override val moreHubSystemSection = "Appearance & System"
+    override val perfModeTitle = "Visual Performance Profile"
+    override val perfModeAutoLowEnd = "Optimized Mode active (tuned for smooth 60 FPS on this device)"
+    override val perfModeFullEffects = "Full Hardware Visuals active (GPU gradients & effects)"
+    override val perfModeReducedMotion = "Reduced Motion active (minimal transitions)"
 
     override val timeDawn = "Dawn"
     override val timeMorning = "Morning"
@@ -1461,6 +1483,17 @@ object SwahiliStrings : AppStrings {
     override val navSettings = "Mipangilio"
     override val navAppUpdates = "Matoleo Mapya"
     override val navStatusUpdates = "Taarifa Fupi"
+    override val navMore = "Zaidi"
+    override val navTasksShort = "Kazi"
+    override val moreHubTitle = "Zana na Huduma Zaidi"
+    override val moreHubSubtitle = "Fungua mazoea, takwimu, kumbi za chuo na mipangilio"
+    override val moreHubToolsSection = "Masomo na Mipango"
+    override val moreHubCampusSection = "Chuo na Msaada"
+    override val moreHubSystemSection = "Muonekano na Mfumo"
+    override val perfModeTitle = "Ufanisi wa Picha"
+    override val perfModeAutoLowEnd = "Modi Nyepesi Imewashwa (laini kwa kifaa hiki)"
+    override val perfModeFullEffects = "Picha Kamili za GPU Zinatumika"
+    override val perfModeReducedMotion = "Mijongeo ya Skrini Imepunguzwa"
 
     override val timeDawn = "Alfajiri"
     override val timeMorning = "Asubuhi"

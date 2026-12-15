@@ -32,6 +32,7 @@ import com.example.data.UniversityTimetablesCatalog
 import com.example.data.model.ProgramEntity
 import com.example.data.model.UserProfile
 import com.example.i18n.LocalAppStrings
+import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalTimeThemePalette
 
 data class ProgramSelection(
@@ -433,12 +434,12 @@ fun CascadingProgramSelector(
 
             Surface(
                 color = palette.surfaceVariant.copy(alpha = if (enabled) 0.55f else 0.35f),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(AppRadii.md),
                 border = BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 54.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(AppRadii.md))
                     .clickable(enabled = enabled && courseCatalog.isNotEmpty()) { showCourseDialog = true }
                     .testTag("selector_course")
             ) {
@@ -695,9 +696,11 @@ private fun UniversityCatalogDialog(
     ) {
         Surface(
             color = palette.surface,
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(AppRadii.xl),
+            border = BorderStroke(1.dp, palette.cardStrokeBrush),
             modifier = Modifier
                 .fillMaxWidth(0.94f)
+                .widthIn(max = 600.dp)
                 .heightIn(max = 620.dp)
                 .testTag("university_picker_dialog")
         ) {
@@ -743,7 +746,8 @@ private fun UniversityCatalogDialog(
                     placeholder = { Text(strings.selectorSearchUniHint, fontSize = 13.sp) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("university_search_input")
@@ -924,9 +928,11 @@ private fun CourseCatalogDialog(
     ) {
         Surface(
             color = palette.surface,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(AppRadii.xl),
+            border = BorderStroke(1.dp, palette.cardStrokeBrush),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
+                .widthIn(max = 600.dp)
                 .heightIn(max = 560.dp)
         ) {
             Column(
@@ -970,7 +976,8 @@ private fun CourseCatalogDialog(
                     placeholder = { Text(strings.selectorSearchCourseHint, fontSize = 13.sp) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier.fillMaxWidth()
                 )
 

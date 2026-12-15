@@ -23,8 +23,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cloud.CloudAnnouncementRow
 import com.example.cloud.CloudSyncClient
+import androidx.compose.foundation.BorderStroke
 import com.example.data.model.ProgramEntity
 import com.example.ui.MainViewModel
+import com.example.ui.components.premiumOutlinedFieldColors
+import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalTimeThemePalette
 import kotlinx.coroutines.launch
 
@@ -117,7 +120,8 @@ fun AdminNewsTabContent(
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(AppRadii.md),
+                border = BorderStroke(1.dp, palette.cardStrokeBrush),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -370,7 +374,8 @@ fun AdminNewsTabContent(
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(AppRadii.md),
+                border = BorderStroke(1.dp, palette.cardStrokeBrush),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -467,7 +472,8 @@ fun AdminNewsTabContent(
                             palette.cardBackground.copy(alpha = 0.65f)
                         }
                     ),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    border = BorderStroke(1.dp, palette.cardStrokeBrush),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("admin_news_card_${item.id}")
@@ -635,6 +641,8 @@ fun AdminNewsTabContent(
     if (deleteTarget != null) {
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
+            containerColor = palette.surface,
+            shape = RoundedCornerShape(AppRadii.xl),
             title = {
                 Text("Delete News Permanently?", fontWeight = FontWeight.Bold, color = palette.textPrimary)
             },

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -7,11 +8,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,7 +30,15 @@ import com.example.i18n.AppStrings
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.LocalBottomNavPadding
+import com.example.ui.components.PremiumEmptyStateCard
+import com.example.ui.components.PremiumSurfaceCard
 import com.example.ui.components.ScreenBackHeader
+import com.example.ui.components.StatusPill
+import com.example.ui.components.premiumOutlinedFieldColors
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 import java.util.Calendar
 import java.util.Locale
@@ -43,6 +51,7 @@ fun RoutineScreen(
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
+    val bottomNavPadding = LocalBottomNavPadding.current
     val routines by viewModel.allRoutines.collectAsState()
     val timetables by viewModel.allTimetables.collectAsState()
 
@@ -81,92 +90,104 @@ fun RoutineScreen(
                 },
                 containerColor = palette.primary,
                 contentColor = Color.White,
-                shape = CircleShape,
-                modifier = Modifier.testTag("fab_add_routine")
+                shape = RoundedCornerShape(AppRadii.md),
+                modifier = Modifier
+                    .padding(bottom = bottomNavPadding)
+                    .testTag("fab_add_routine")
             ) {
-                Icon(Icons.Default.Add, contentDescription = strings.routineAddButton)
+                Icon(Icons.Rounded.Add, contentDescription = strings.routineAddButton)
             }
         }
     ) { innerPadding ->
-        Column(
+        BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .statusBarsPadding()
-                .padding(horizontal = 20.dp)
         ) {
-            ScreenBackHeader(
-                title = "${strings.routineTitle} ⏰",
-                subtitle = strings.routineSubtitle,
-                onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) },
-                trailingContent = if (routines.isNotEmpty()) {
-                    {
-                        TextButton(onClick = { viewModel.resetDailyRoutines() }) {
-                            Text(strings.routineResetToday, color = palette.primary, fontSize = 12.sp)
+            val isWide = maxWidth >= 680.dp
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = if (isWide) 24.dp else 18.dp)
+            ) {
+                ScreenBackHeader(
+                    title = "${strings.routineTitle} ⏰",
+                    subtitle = strings.routineSubtitle,
+                    onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) },
+                    trailingContent = if (routines.isNotEmpty()) {
+                        {
+                            TextButton(onClick = { viewModel.resetDailyRoutines() }) {
+                                Text(
+                                    text = strings.routineResetToday,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.primary
+                                )
+                            }
                         }
-                    }
-                } else null
-            )
+                    } else null
+                )
 
-            // Filter Pills: Today vs All Routines
-            if (routines.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = filterTodayOnly,
-                        onClick = { filterTodayOnly = true },
-                        label = {
-                            Text(
-                                text = "${strings.routineFilterToday} (${todayRoutines.size})",
-                                fontSize = 12.sp,
-                                fontWeight = if (filterTodayOnly) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = palette.primary,
-                            selectedLabelColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                    )
-                    FilterChip(
-                        selected = !filterTodayOnly,
-                        onClick = { filterTodayOnly = false },
-                        label = {
-                            Text(
-                                text = "${strings.routineFilterAll} (${routines.size})",
-                                fontSize = 12.sp,
-                                fontWeight = if (!filterTodayOnly) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = palette.primary,
-                            selectedLabelColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                    )
-                }
-
-                // Today's habit completion progress banner
-                if (todayRoutines.isNotEmpty()) {
-                    val progress = todayCompletedCount.toFloat() / todayRoutines.size.toFloat()
-                    Surface(
-                        color = palette.primaryContainer.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(14.dp),
+                if (routines.isNotEmpty()) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 8.dp)
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        FilterChip(
+                            selected = filterTodayOnly,
+                            onClick = { filterTodayOnly = true },
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = {
+                                Text(
+                                    text = "${strings.routineFilterToday} (${todayRoutines.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (filterTodayOnly) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = palette.primary,
+                                selectedLabelColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        )
+                        FilterChip(
+                            selected = !filterTodayOnly,
+                            onClick = { filterTodayOnly = false },
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = {
+                                Text(
+                                    text = "${strings.routineFilterAll} (${routines.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (!filterTodayOnly) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = palette.primary,
+                                selectedLabelColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                        )
+                    }
+
+                    if (todayRoutines.isNotEmpty()) {
+                        val progress = todayCompletedCount.toFloat() / todayRoutines.size.toFloat()
+                        PremiumSurfaceCard(
+                            containerColor = palette.primaryContainer.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.25f)),
+                            contentPadding = 14.dp,
+                            modifier = Modifier.padding(bottom = 8.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -175,122 +196,102 @@ fun RoutineScreen(
                             ) {
                                 Text(
                                     text = strings.routineCompletedTodayBanner(todayCompletedCount, todayRoutines.size),
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = palette.onPrimaryContainer
+                                    color = palette.textPrimary
                                 )
                                 Text(
                                     text = "${(progress * 100).toInt()}%",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = palette.primary
                                 )
                             }
+                            Spacer(modifier = Modifier.height(6.dp))
                             LinearProgressIndicator(
                                 progress = { progress.coerceIn(0f, 1f) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(AppRadii.full)),
                                 color = palette.primary,
                                 trackColor = palette.primary.copy(alpha = 0.18f)
                             )
                         }
                     }
                 }
-            }
 
-            if (displayedRoutines.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(bottom = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                        shape = RoundedCornerShape(22.dp),
+                if (displayedRoutines.isEmpty()) {
+                    Box(
                         modifier = Modifier
+                            .weight(1f)
                             .fillMaxWidth()
-                            .testTag("routine_empty_state")
+                            .padding(bottom = 16.dp + bottomNavPadding),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 28.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.primary.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AlarmAdd,
-                                    contentDescription = null,
-                                    tint = palette.primary,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(14.dp))
-                            Text(
-                                text = strings.routineEmptyTitle,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp,
-                                color = palette.textPrimary
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = strings.routineEmptyBody,
-                                fontSize = 13.sp,
-                                color = palette.textSecondary,
-                                lineHeight = 19.sp
-                            )
-                            Spacer(modifier = Modifier.height(18.dp))
-                            Button(
-                                onClick = {
-                                    editingRoutine = null
-                                    showAddEditDialog = true
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("btn_empty_add_routine")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(strings.routineAddButton, color = Color.White, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(top = 6.dp, bottom = 84.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    items(displayedRoutines, key = { it.id }) { item ->
-                        RoutineCard(
-                            item = item,
-                            hasOverlap = checkHasOverlap(item),
-                            onToggle = { viewModel.toggleRoutine(item) },
-                            onEdit = {
-                                editingRoutine = item
+                        PremiumEmptyStateCard(
+                            icon = Icons.Rounded.AlarmAdd,
+                            title = strings.routineEmptyTitle,
+                            body = strings.routineEmptyBody,
+                            ctaLabel = strings.routineAddButton,
+                            ctaTestTag = "btn_empty_add_routine",
+                            onCtaClick = {
+                                editingRoutine = null
                                 showAddEditDialog = true
                             },
-                            onDelete = { viewModel.deleteRoutine(item) },
-                            onPlaySound = { viewModel.playSoundPreview(item.soundKey) }
+                            modifier = Modifier
+                                .widthIn(max = 460.dp)
+                                .testTag("routine_empty_state")
                         )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(top = 6.dp, bottom = 92.dp + bottomNavPadding),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (isWide) {
+                            val pairs = displayedRoutines.chunked(2)
+                            items(pairs) { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    pair.forEach { item ->
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            RoutineCard(
+                                                item = item,
+                                                hasOverlap = checkHasOverlap(item),
+                                                onToggle = { viewModel.toggleRoutine(item) },
+                                                onEdit = {
+                                                    editingRoutine = item
+                                                    showAddEditDialog = true
+                                                },
+                                                onDelete = { viewModel.deleteRoutine(item) },
+                                                onPlaySound = { viewModel.playSoundPreview(item.soundKey) }
+                                            )
+                                        }
+                                    }
+                                    if (pair.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        } else {
+                            items(displayedRoutines, key = { it.id }) { item ->
+                                RoutineCard(
+                                    item = item,
+                                    hasOverlap = checkHasOverlap(item),
+                                    onToggle = { viewModel.toggleRoutine(item) },
+                                    onEdit = {
+                                        editingRoutine = item
+                                        showAddEditDialog = true
+                                    },
+                                    onDelete = { viewModel.deleteRoutine(item) },
+                                    onPlaySound = { viewModel.playSoundPreview(item.soundKey) }
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -331,138 +332,110 @@ private fun RoutineCard(
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
     val priorityColor = when (item.priority) {
-        "HIGH" -> Color(0xFFE17055)
-        "LOW" -> Color(0xFF27AE60)
-        else -> Color(0xFFF39C12)
+        "HIGH" -> AppStatusColors.WarningCoral
+        "LOW" -> AppStatusColors.Success
+        else -> AppStatusColors.Warning
     }
     val daysSummary = remember(item.daysCsv, strings.languageCode) {
         formatRoutineDaysSummary(item.enabledDaysSet(), strings)
     }
 
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (item.isCompleted) palette.cardBackground.copy(alpha = 0.6f)
-            else palette.cardBackground
-        ),
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(onClick = onToggle)
+    PremiumSurfaceCard(
+        containerColor = if (item.isCompleted) palette.cardBackground.copy(alpha = 0.62f) else palette.cardBackground,
+        contentPadding = 16.dp,
+        onClick = onToggle
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = item.isCompleted,
-                    onCheckedChange = { onToggle() },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = palette.primary,
-                        uncheckedColor = palette.cardBorder
-                    )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = item.isCompleted,
+                onCheckedChange = { onToggle() },
+                colors = CheckboxDefaults.colors(
+                    checkedColor = palette.primary,
+                    uncheckedColor = palette.cardBorder
                 )
+            )
 
-                Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = item.title,
-                            fontWeight = if (item.isCompleted) FontWeight.Normal else FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = if (item.isCompleted) palette.textSecondary else palette.textPrimary,
-                            textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        Surface(
-                            color = priorityColor.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = when (item.priority) {
-                                    "HIGH" -> strings.priorityHigh
-                                    "LOW" -> strings.priorityLow
-                                    else -> strings.priorityMedium
-                                },
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = priorityColor,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(top = 2.dp)
-                    ) {
-                        Text(
-                            text = "${item.startTime} – ${item.endTime}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "• ${localizedRoutineCategory(item.category, strings)}",
-                            fontSize = 12.sp,
-                            color = palette.textSecondary
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Surface(
-                        color = palette.primary.copy(alpha = 0.11f),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = daysSummary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.primary,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = item.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = if (item.isCompleted) FontWeight.Normal else FontWeight.Bold,
+                        color = if (item.isCompleted) palette.textSecondary else palette.textPrimary,
+                        textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    StatusPill(
+                        text = when (item.priority) {
+                            "HIGH" -> strings.priorityHigh
+                            "LOW" -> strings.priorityLow
+                            else -> strings.priorityMedium
+                        },
+                        accentColor = priorityColor
+                    )
                 }
-
-                IconButton(onClick = onPlaySound, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.VolumeUp, contentDescription = strings.routineSoundLabel, tint = palette.primary, modifier = Modifier.size(18.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "${item.startTime} – ${item.endTime}",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primary
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "• ${localizedRoutineCategory(item.category, strings)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
-
-                IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.Edit, contentDescription = strings.edit, tint = palette.textSecondary, modifier = Modifier.size(17.dp))
-                }
-
-                IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Default.Delete, contentDescription = strings.delete, tint = palette.textSecondary.copy(alpha = 0.65f), modifier = Modifier.size(17.dp))
-                }
+                StatusPill(text = daysSummary, accentColor = palette.primary)
             }
 
-            if (hasOverlap) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Surface(
-                    color = Color(0xFFFF7675).copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+            IconButton(onClick = onPlaySound, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.VolumeUp, contentDescription = strings.routineSoundLabel, tint = palette.primary, modifier = Modifier.size(18.dp))
+            }
+            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Edit, contentDescription = strings.edit, tint = palette.textSecondary, modifier = Modifier.size(17.dp))
+            }
+            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                Icon(Icons.Rounded.Delete, contentDescription = strings.delete, tint = palette.textSecondary.copy(alpha = 0.7f), modifier = Modifier.size(17.dp))
+            }
+        }
+
+        if (hasOverlap) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                color = AppStatusColors.Danger.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(AppRadii.xs),
+                border = BorderStroke(1.dp, AppStatusColors.Danger.copy(alpha = 0.3f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = Color(0xFFD63031),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = strings.routineOverlapWarning,
-                            fontSize = 11.sp,
-                            color = Color(0xFFD63031),
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Warning,
+                        contentDescription = null,
+                        tint = AppStatusColors.Danger,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.routineOverlapWarning,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppStatusColors.Danger,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
         }
@@ -512,9 +485,12 @@ private fun AddEditRoutineDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(AppRadii.xl),
+        containerColor = palette.surface,
         title = {
             Text(
                 text = if (existing == null) strings.routineDialogAddTitle else strings.routineDialogEditTitle,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = palette.textPrimary
             )
@@ -534,55 +510,56 @@ private fun AddEditRoutineDialog(
                         Text(if (isSw) "mf. Muda wa kujisomea jioni" else "e.g. Evening Study Revision")
                     },
                     singleLine = true,
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_routine_title")
                 )
 
-                Text("${strings.remindersCategoryLabel}:", fontSize = 11.sp, color = palette.textSecondary)
+                Text("${strings.remindersCategoryLabel}:", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(listOf("Study Session", "Devotion", "Health", "Rest")) { cat ->
                         FilterChip(
                             selected = category.equals(cat, ignoreCase = true),
                             onClick = { category = cat },
-                            label = { Text(localizedRoutineCategory(cat, strings), fontSize = 11.sp) }
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = { Text(localizedRoutineCategory(cat, strings), style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
 
-                // M3 Time Pickers for Start & End
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
                         onClick = { pickingStartTime = true },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppRadii.sm),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(strings.routineStartTimeLabel, fontSize = 10.sp, color = palette.textSecondary)
-                            Text(startTime, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = palette.primary)
+                            Text(strings.routineStartTimeLabel, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                            Text(startTime, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.primary)
                         }
                     }
                     OutlinedButton(
                         onClick = { pickingEndTime = true },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppRadii.sm),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(strings.routineEndTimeLabel, fontSize = 10.sp, color = palette.textSecondary)
-                            Text(endTime, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = palette.primary)
+                            Text(strings.routineEndTimeLabel, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                            Text(endTime, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = palette.primary)
                         }
                     }
                 }
 
-                // Active Days Multi-select
-                Text("${strings.routineActiveDaysLabel}:", fontSize = 11.sp, color = palette.textSecondary)
+                Text("${strings.routineActiveDaysLabel}:", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -590,13 +567,15 @@ private fun AddEditRoutineDialog(
                     FilterChip(
                         selected = selectedDays == setOf(1, 2, 3, 4, 5, 6, 7),
                         onClick = { selectedDays = setOf(1, 2, 3, 4, 5, 6, 7) },
-                        label = { Text(strings.everyDay, fontSize = 11.sp) },
+                        shape = RoundedCornerShape(AppRadii.sm),
+                        label = { Text(strings.everyDay, style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
                         selected = selectedDays == setOf(1, 2, 3, 4, 5),
                         onClick = { selectedDays = setOf(1, 2, 3, 4, 5) },
-                        label = { Text(strings.weekdaysOnly, fontSize = 11.sp) },
+                        shape = RoundedCornerShape(AppRadii.sm),
+                        label = { Text(strings.weekdaysOnly, style = MaterialTheme.typography.labelSmall) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -615,12 +594,13 @@ private fun AddEditRoutineDialog(
                                 }
                                 selectedDays = next
                             },
-                            label = { Text(lbl, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = { Text(lbl, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold) }
                         )
                     }
                 }
 
-                Text("${strings.remindersPriorityLabel}:", fontSize = 11.sp, color = palette.textSecondary)
+                Text("${strings.remindersPriorityLabel}:", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -629,6 +609,7 @@ private fun AddEditRoutineDialog(
                         FilterChip(
                             selected = priority == p,
                             onClick = { priority = p },
+                            shape = RoundedCornerShape(AppRadii.sm),
                             label = {
                                 Text(
                                     when (p) {
@@ -636,7 +617,7 @@ private fun AddEditRoutineDialog(
                                         "LOW" -> strings.priorityLow
                                         else -> strings.priorityMedium
                                     },
-                                    fontSize = 11.sp
+                                    style = MaterialTheme.typography.labelSmall
                                 )
                             },
                             modifier = Modifier.weight(1f)
@@ -644,27 +625,27 @@ private fun AddEditRoutineDialog(
                     }
                 }
 
-                // Sound Picker + Preview
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Surface(
                         color = palette.surfaceVariant.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppRadii.sm),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(AppRadii.sm))
                             .clickable { showSoundMenu = true }
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
-                            Icon(Icons.Default.MusicNote, contentDescription = null, tint = palette.primary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.primary, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(strings.routineSoundLabel, fontSize = 10.sp, color = palette.textSecondary)
+                                Text(strings.routineSoundLabel, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                                 Text(
                                     text = availableSounds.find { it.key == soundKey }?.displayName ?: strings.routineSoundLabel,
-                                    fontSize = 13.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = palette.textPrimary
                                 )
@@ -673,9 +654,9 @@ private fun AddEditRoutineDialog(
                                 onClick = { viewModel.playSoundPreview(soundKey) },
                                 modifier = Modifier.size(32.dp)
                             ) {
-                                Icon(Icons.Default.PlayArrow, contentDescription = strings.routineSoundLabel, tint = palette.primary)
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = strings.routineSoundLabel, tint = palette.primary)
                             }
-                            Icon(Icons.Default.ArrowDropDown, contentDescription = strings.routineSoundLabel, tint = palette.textSecondary)
+                            Icon(Icons.Rounded.ArrowDropDown, contentDescription = strings.routineSoundLabel, tint = palette.textSecondary)
                         }
                     }
 
@@ -705,7 +686,7 @@ private fun AddEditRoutineDialog(
             }
         },
         confirmButton = {
-            Button(
+            GradientPrimaryButton(
                 onClick = {
                     if (title.isNotBlank()) {
                         onSave(
@@ -718,10 +699,9 @@ private fun AddEditRoutineDialog(
                             selectedDays.sorted().joinToString(",")
                         )
                     }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = palette.primary)
+                }
             ) {
-                Text(strings.save, color = Color.White)
+                Text(strings.save, color = Color.White, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -746,9 +726,12 @@ private fun AddEditRoutineDialog(
                 pickingStartTime = false
                 pickingEndTime = false
             },
+            shape = RoundedCornerShape(AppRadii.xl),
+            containerColor = palette.surface,
             title = {
                 Text(
                     text = if (pickingStartTime) strings.routineStartTimeLabel else strings.routineEndTimeLabel,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = palette.textPrimary
                 )
@@ -766,9 +749,10 @@ private fun AddEditRoutineDialog(
                         pickingStartTime = false
                         pickingEndTime = false
                     },
+                    shape = RoundedCornerShape(AppRadii.sm),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.primary)
                 ) {
-                    Text(strings.ok, color = Color.White)
+                    Text(strings.ok, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

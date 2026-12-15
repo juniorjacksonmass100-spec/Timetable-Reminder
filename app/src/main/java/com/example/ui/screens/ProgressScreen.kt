@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -17,13 +19,19 @@ import androidx.compose.ui.unit.sp
 import com.example.data.ScheduleStateHelper
 import com.example.data.model.RoutineItem
 import com.example.data.model.RoutineLogEntity
-import com.example.i18n.AppStrings
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.components.DailyStreakBannerCard
+import com.example.ui.components.LocalBottomNavPadding
+import com.example.ui.components.PremiumHeroPanel
+import com.example.ui.components.PremiumSurfaceCard
 import com.example.ui.components.ScreenBackHeader
+import com.example.ui.components.SectionHeaderRow
+import com.example.ui.components.StatusPill
 import com.example.ui.components.StreakDetailsDialog
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 import com.example.ui.theme.TimeThemePalette
 import java.text.SimpleDateFormat
@@ -37,7 +45,7 @@ fun ProgressScreen(
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
-    val isSw = strings.languageCode == "sw"
+    val bottomNavPadding = LocalBottomNavPadding.current
 
     val timetables by viewModel.allTimetables.collectAsState()
     val assignments by viewModel.allAssignments.collectAsState()
@@ -82,352 +90,289 @@ fun ProgressScreen(
     }
     val overallReadinessPct = if (activeMetrics.isEmpty()) 0 else activeMetrics.sum() / activeMetrics.size
 
-    LazyColumn(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
-            ScreenBackHeader(
-                title = "${strings.progressTitle} 📈",
-                subtitle = strings.progressSubtitle,
-                onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
-            )
-        }
+        val isWide = maxWidth >= 680.dp
 
-        // Overall Readiness Card
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.primaryContainer.copy(alpha = 0.85f)),
-                shape = RoundedCornerShape(22.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(20.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                            .background(palette.primary),
-                        contentAlignment = Alignment.Center
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = if (isWide) 24.dp else 18.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp + bottomNavPadding),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                ScreenBackHeader(
+                    title = "${strings.progressTitle} 📈",
+                    subtitle = strings.progressSubtitle,
+                    onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
+                )
+            }
+
+            // Overall Readiness Hero
+            item {
+                PremiumHeroPanel(contentPadding = 20.dp) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "$overallReadinessPct%",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            color = Color.White
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(18.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = strings.progressSemesterReadiness,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.onPrimaryContainer
-                        )
-                        Text(
-                            text = strings.progressReadinessDesc,
-                            fontSize = 12.sp,
-                            color = palette.onPrimaryContainer.copy(alpha = 0.8f),
-                            lineHeight = 16.sp,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                        if (timetables.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .size(82.dp)
+                                .clip(CircleShape)
+                                .background(palette.ctaBrush)
+                                .border(2.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                text = strings.progressCoursesSummary(distinctCoursesCount, timetables.size),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.primary,
-                                modifier = Modifier.padding(top = 6.dp)
+                                text = "$overallReadinessPct%",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
                             )
+                        }
+
+                        Spacer(modifier = Modifier.width(18.dp))
+
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = strings.progressSemesterReadiness,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = strings.progressReadinessDesc,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary,
+                                lineHeight = 18.sp
+                            )
+                            if (timetables.isNotEmpty()) {
+                                StatusPill(
+                                    text = strings.progressCoursesSummary(distinctCoursesCount, timetables.size),
+                                    accentColor = palette.primary
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Detailed Metrics
-        item {
-            Text(
-                text = strings.progressBreakdownTitle,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
-            )
-        }
+            item {
+                SectionHeaderRow(title = strings.progressBreakdownTitle)
+            }
 
-        item {
-            MetricProgressCard(
-                title = strings.progressAssignmentsCompleted,
-                current = completedAssignments,
-                total = totalAssignments,
-                percentage = assignmentPercentage,
-                emptyLabel = strings.progressNoItemsYet,
-                icon = "📝",
-                palette = palette
-            )
-        }
-
-        item {
-            MetricProgressCard(
-                title = strings.progressRemindersCompleted,
-                current = completedTasks,
-                total = totalTasks,
-                percentage = taskPercentage,
-                emptyLabel = strings.progressNoItemsYet,
-                icon = "📋",
-                palette = palette
-            )
-        }
-
-        // Daily App Visit Streak Card
-        item {
-            DailyStreakBannerCard(
-                streakState = appStreakState,
-                latestOutcome = latestStreakOutcome,
-                reducedMotion = profile.reducedMotion,
-                onClick = { showStreakDetailsDialog = true }
-            )
-        }
-
-        // Real Routine Streak & 7-Day Consistency Card
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = "⏰", fontSize = 20.sp)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = strings.progressRoutineConsistency,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = palette.textPrimary
-                            )
-                        }
-                        Text(
-                            text = if (totalRoutines == 0) strings.progressNoItemsYet else "$completedRoutines / $totalRoutines ($routinePercentage%)",
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            color = palette.primary
-                        )
-                    }
-
-                    LinearProgressIndicator(
-                        progress = { (routinePercentage / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = palette.primary,
-                        trackColor = palette.primary.copy(alpha = 0.2f)
-                    )
-
+            if (isWide) {
+                item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Surface(
-                            color = palette.surfaceVariant.copy(alpha = 0.55f),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = "🔥 ${strings.progressRoutineStreakLabel(routineStats.currentStreakDays)}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.textPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        Box(modifier = Modifier.weight(1f)) {
+                            MetricProgressCard(
+                                title = strings.progressAssignmentsCompleted,
+                                current = completedAssignments,
+                                total = totalAssignments,
+                                percentage = assignmentPercentage,
+                                emptyLabel = strings.progressNoItemsYet,
+                                icon = "📝",
+                                palette = palette
                             )
                         }
-                        Surface(
-                            color = palette.surfaceVariant.copy(alpha = 0.55f),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                text = "📊 ${strings.progressSevenDayRateLabel(routineStats.sevenDayConsistencyPct)}",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.textPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        Box(modifier = Modifier.weight(1f)) {
+                            MetricProgressCard(
+                                title = strings.progressRemindersCompleted,
+                                current = completedTasks,
+                                total = totalTasks,
+                                percentage = taskPercentage,
+                                emptyLabel = strings.progressNoItemsYet,
+                                icon = "📋",
+                                palette = palette
                             )
                         }
                     }
                 }
-            }
-        }
+            } else {
+                item {
+                    MetricProgressCard(
+                        title = strings.progressAssignmentsCompleted,
+                        current = completedAssignments,
+                        total = totalAssignments,
+                        percentage = assignmentPercentage,
+                        emptyLabel = strings.progressNoItemsYet,
+                        icon = "📝",
+                        palette = palette
+                    )
+                }
 
-        // Study Focus Time Card
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = "🎯", fontSize = 20.sp)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = strings.progressFocusStudyTime,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = palette.textPrimary
-                            )
-                        }
-                        Text(
-                            text = if (focusSessions.isEmpty()) {
-                                strings.progressNoItemsYet
-                            } else {
-                                strings.progressFocusTotalsLabel(focusSessions.size, totalFocusMinutes)
-                            },
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp,
-                            color = Color(0xFF00B894)
-                        )
-                    }
-
-                    LinearProgressIndicator(
-                        progress = { (focusProgressPct / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = Color(0xFF00B894),
-                        trackColor = Color(0xFF00B894).copy(alpha = 0.18f)
+                item {
+                    MetricProgressCard(
+                        title = strings.progressRemindersCompleted,
+                        current = completedTasks,
+                        total = totalTasks,
+                        percentage = taskPercentage,
+                        emptyLabel = strings.progressNoItemsYet,
+                        icon = "📋",
+                        palette = palette
                     )
                 }
             }
-        }
 
-        // Post-Lecture Check-Ins & Reflections
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Daily App Visit Streak Card
+            item {
+                DailyStreakBannerCard(
+                    streakState = appStreakState,
+                    latestOutcome = latestStreakOutcome,
+                    reducedMotion = profile.reducedMotion,
+                    onClick = { showStreakDetailsDialog = true }
+                )
+            }
+
+            if (isWide) {
+                item {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Text(
-                            text = "${strings.progressCheckInsTitle} 💬",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = "${checkIns.size}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.primary
-                        )
-                    }
-
-                    if (checkIns.isEmpty()) {
-                        Text(
-                            text = strings.progressNoCheckInsYet,
-                            fontSize = 12.sp,
-                            color = palette.textSecondary,
-                            lineHeight = 17.sp
-                        )
-                    } else {
-                        val greatCount = checkIns.count { it.rating == "Great" }
-                        val okayCount = checkIns.count { it.rating == "Okay" }
-                        val toughCount = checkIns.count { it.rating == "Tough" }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            RatingSummaryChip(
-                                text = "🔥 $greatCount ${strings.checkInRateGreat}",
-                                backgroundColor = palette.primary.copy(alpha = 0.12f),
-                                textColor = palette.textPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            RatingSummaryChip(
-                                text = "🙂 $okayCount ${strings.checkInRateOkay}",
-                                backgroundColor = palette.surfaceVariant.copy(alpha = 0.6f),
-                                textColor = palette.textPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            RatingSummaryChip(
-                                text = "😕 $toughCount ${strings.checkInRateTough}",
-                                backgroundColor = Color(0xFFFF7675).copy(alpha = 0.14f),
-                                textColor = palette.textPrimary,
-                                modifier = Modifier.weight(1f)
+                        Box(modifier = Modifier.weight(1f)) {
+                            RoutineConsistencyCard(
+                                totalRoutines = totalRoutines,
+                                completedRoutines = completedRoutines,
+                                routinePercentage = routinePercentage,
+                                routineStats = routineStats,
+                                palette = palette,
+                                strings = strings
                             )
                         }
+                        Box(modifier = Modifier.weight(1f)) {
+                            FocusStudyStatsCard(
+                                sessionsCount = focusSessions.size,
+                                totalFocusMinutes = totalFocusMinutes,
+                                focusProgressPct = focusProgressPct,
+                                palette = palette,
+                                strings = strings
+                            )
+                        }
+                    }
+                }
+            } else {
+                item {
+                    RoutineConsistencyCard(
+                        totalRoutines = totalRoutines,
+                        completedRoutines = completedRoutines,
+                        routinePercentage = routinePercentage,
+                        routineStats = routineStats,
+                        palette = palette,
+                        strings = strings
+                    )
+                }
+                item {
+                    FocusStudyStatsCard(
+                        sessionsCount = focusSessions.size,
+                        totalFocusMinutes = totalFocusMinutes,
+                        focusProgressPct = focusProgressPct,
+                        palette = palette,
+                        strings = strings
+                    )
+                }
+            }
 
-                        checkIns.take(4).forEach { entry ->
-                            val badge = when (entry.rating) {
-                                "Great" -> "🔥 ${strings.checkInRateGreat}"
-                                "Okay" -> "🙂 ${strings.checkInRateOkay}"
-                                else -> "😕 ${strings.checkInRateTough}"
-                            }
-                            Surface(
-                                color = palette.surfaceVariant.copy(alpha = 0.45f),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
+            // Post-Lecture Check-Ins & Reflections
+            item {
+                PremiumSurfaceCard(contentPadding = 18.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "${strings.progressCheckInsTitle} 💬",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textPrimary
+                            )
+                            StatusPill(text = "${checkIns.size}", accentColor = palette.primary)
+                        }
+
+                        if (checkIns.isEmpty()) {
+                            Text(
+                                text = strings.progressNoCheckInsYet,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary,
+                                lineHeight = 18.sp
+                            )
+                        } else {
+                            val greatCount = checkIns.count { it.rating == "Great" }
+                            val okayCount = checkIns.count { it.rating == "Okay" }
+                            val toughCount = checkIns.count { it.rating == "Tough" }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = entry.courseName,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.textPrimary,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(
-                                            text = badge,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.primary
-                                        )
-                                    }
-                                    if (entry.note.isNotBlank()) {
-                                        Text(
-                                            text = entry.note,
-                                            fontSize = 11.sp,
-                                            color = palette.textSecondary,
-                                            modifier = Modifier.padding(top = 3.dp)
-                                        )
+                                RatingSummaryChip(
+                                    text = "🔥 $greatCount ${strings.checkInRateGreat}",
+                                    backgroundColor = palette.primary.copy(alpha = 0.14f),
+                                    textColor = palette.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                RatingSummaryChip(
+                                    text = "🙂 $okayCount ${strings.checkInRateOkay}",
+                                    backgroundColor = palette.surfaceVariant.copy(alpha = 0.6f),
+                                    textColor = palette.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                RatingSummaryChip(
+                                    text = "😕 $toughCount ${strings.checkInRateTough}",
+                                    backgroundColor = AppStatusColors.Danger.copy(alpha = 0.14f),
+                                    textColor = palette.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            checkIns.take(4).forEach { entry ->
+                                val badge = when (entry.rating) {
+                                    "Great" -> "🔥 ${strings.checkInRateGreat}"
+                                    "Okay" -> "🙂 ${strings.checkInRateOkay}"
+                                    else -> "😕 ${strings.checkInRateTough}"
+                                }
+                                Surface(
+                                    color = palette.surfaceVariant.copy(alpha = 0.45f),
+                                    shape = RoundedCornerShape(AppRadii.sm),
+                                    border = BorderStroke(1.dp, palette.cardBorder),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text(
+                                                text = entry.courseName,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.textPrimary,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = badge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.primary
+                                            )
+                                        }
+                                        if (entry.note.isNotBlank()) {
+                                            Text(
+                                                text = entry.note,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.textSecondary,
+                                                modifier = Modifier.padding(top = 4.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -435,19 +380,13 @@ fun ProgressScreen(
                     }
                 }
             }
-        }
 
-        // Motivational Quote Card
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+            // Motivational Quote Card
+            item {
+                PremiumSurfaceCard(contentPadding = 20.dp) {
                     Text(
                         text = strings.progressWisdomTitle,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = palette.primary
                     )
@@ -473,6 +412,135 @@ fun ProgressScreen(
     }
 }
 
+@Composable
+private fun RoutineConsistencyCard(
+    totalRoutines: Int,
+    completedRoutines: Int,
+    routinePercentage: Int,
+    routineStats: RoutineConsistencyStats,
+    palette: TimeThemePalette,
+    strings: com.example.i18n.AppStrings
+) {
+    PremiumSurfaceCard(contentPadding = 18.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Text(text = "⏰", fontSize = 20.sp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = strings.progressRoutineConsistency,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary
+                    )
+                }
+                Text(
+                    text = if (totalRoutines == 0) strings.progressNoItemsYet else "$completedRoutines / $totalRoutines ($routinePercentage%)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.primary
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { (routinePercentage / 100f).coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(AppRadii.full)),
+                color = palette.primary,
+                trackColor = palette.primary.copy(alpha = 0.18f)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    color = palette.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(AppRadii.sm),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "🔥 ${strings.progressRoutineStreakLabel(routineStats.currentStreakDays)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+                Surface(
+                    color = palette.surfaceVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(AppRadii.sm),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "📊 ${strings.progressSevenDayRateLabel(routineStats.sevenDayConsistencyPct)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FocusStudyStatsCard(
+    sessionsCount: Int,
+    totalFocusMinutes: Int,
+    focusProgressPct: Int,
+    palette: TimeThemePalette,
+    strings: com.example.i18n.AppStrings
+) {
+    PremiumSurfaceCard(contentPadding = 18.dp) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Text(text = "🎯", fontSize = 20.sp)
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = strings.progressFocusStudyTime,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary
+                    )
+                }
+                Text(
+                    text = if (sessionsCount == 0) {
+                        strings.progressNoItemsYet
+                    } else {
+                        strings.progressFocusTotalsLabel(sessionsCount, totalFocusMinutes)
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AppStatusColors.Success
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { (focusProgressPct / 100f).coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(AppRadii.full)),
+                color = AppStatusColors.Success,
+                trackColor = AppStatusColors.Success.copy(alpha = 0.18f)
+            )
+        }
+    }
+}
+
 private data class RoutineConsistencyStats(
     val currentStreakDays: Int,
     val sevenDayConsistencyPct: Int
@@ -486,7 +554,6 @@ private fun computeRoutineConsistencyStats(
     val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     val logsByDate = logs.groupBy { it.dateKey }
 
-    // Streak: consecutive days ending today (or yesterday if today has no log yet)
     var streak = 0
     val cal = Calendar.getInstance()
     val todayKey = fmt.format(cal.time)
@@ -503,7 +570,6 @@ private fun computeRoutineConsistencyStats(
         }
     }
 
-    // 7-day consistency rate across scheduled active routines
     var scheduledTotal = 0
     var completedTotal = 0
     val scanCal = Calendar.getInstance()
@@ -529,12 +595,12 @@ private fun RatingSummaryChip(
 ) {
     Surface(
         color = backgroundColor,
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(AppRadii.sm),
         modifier = modifier
     ) {
         Text(
             text = text,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = textColor,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
@@ -552,49 +618,43 @@ private fun MetricProgressCard(
     icon: String,
     palette: TimeThemePalette
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(18.dp)) {
+    PremiumSurfaceCard(contentPadding = 18.dp) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.weight(1f)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(text = icon, fontSize = 20.sp)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = title,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = palette.textPrimary
-                    )
-                }
+                Text(text = icon, fontSize = 20.sp)
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = if (total == 0) emptyLabel else "$current / $total ($percentage%)",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    color = if (total == 0) palette.textSecondary else palette.primary
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary
                 )
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            LinearProgressIndicator(
-                progress = { (percentage / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = palette.primary,
-                trackColor = palette.primary.copy(alpha = 0.2f)
+            Text(
+                text = if (total == 0) emptyLabel else "$current / $total ($percentage%)",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (total == 0) palette.textSecondary else palette.primary
             )
         }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        LinearProgressIndicator(
+            progress = { (percentage / 100f).coerceIn(0f, 1f) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(AppRadii.full)),
+            color = palette.primary,
+            trackColor = palette.primary.copy(alpha = 0.18f)
+        )
     }
 }

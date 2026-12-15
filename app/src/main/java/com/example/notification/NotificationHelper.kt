@@ -191,7 +191,7 @@ object NotificationHelper {
         )
 
         val builder = NotificationCompat.Builder(context, effectiveChannelId)
-            .setSmallIcon(R.drawable.ic_launcher_studysync)
+            .setSmallIcon(R.drawable.ic_notif_studysync)
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
@@ -209,7 +209,7 @@ object NotificationHelper {
             .setContentIntent(pendingIntent)
 
         if (!checkInCourseName.isNullOrBlank()) {
-            builder.addAction(R.drawable.ic_launcher_studysync, strings.notifActionRateClass, pendingIntent)
+            builder.addAction(R.drawable.ic_notif_studysync, strings.notifActionRateClass, pendingIntent)
         }
         if (assignmentId > 0L) {
             val completeAssignmentIntent = Intent(context, NotificationActionReceiver::class.java).apply {
@@ -223,17 +223,21 @@ object NotificationHelper {
                 completeAssignmentIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            builder.addAction(R.drawable.ic_launcher_studysync, strings.notifActionMarkDone, completeAssignmentPendingIntent)
+            builder.addAction(R.drawable.ic_notif_studysync, strings.notifActionMarkDone, completeAssignmentPendingIntent)
         }
-        builder.addAction(R.drawable.ic_launcher_studysync, strings.notifActionDismiss, dismissPendingIntent)
+        builder.addAction(R.drawable.ic_notif_studysync, strings.notifActionDismiss, dismissPendingIntent)
 
         val resolvedSubText = subText ?: if (silent) strings.notifMutedSubText else null
         if (!resolvedSubText.isNullOrEmpty()) {
             builder.setSubText(resolvedSubText)
         }
 
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(notificationId, builder.build())
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(notificationId, builder.build())
+        } catch (e: Exception) {
+            android.util.Log.e("NotificationHelper", "Failed to show notification $notificationId", e)
+        }
     }
 
     /**
@@ -298,7 +302,7 @@ object NotificationHelper {
         )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
-            .setSmallIcon(R.drawable.ic_launcher_studysync)
+            .setSmallIcon(R.drawable.ic_notif_studysync)
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
@@ -310,11 +314,15 @@ object NotificationHelper {
             .setContentIntent(fullScreenPendingIntent)
             .setFullScreenIntent(fullScreenPendingIntent, true)
             .setDeleteIntent(stopPendingIntent)
-            .addAction(R.drawable.ic_launcher_studysync, strings.notifActionStopAlarm, stopPendingIntent)
-            .addAction(R.drawable.ic_launcher_studysync, strings.notifActionSnooze5m, snoozePendingIntent)
+            .addAction(R.drawable.ic_notif_studysync, strings.notifActionStopAlarm, stopPendingIntent)
+            .addAction(R.drawable.ic_notif_studysync, strings.notifActionSnooze5m, snoozePendingIntent)
 
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.notify(notificationId, builder.build())
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(notificationId, builder.build())
+        } catch (e: Exception) {
+            android.util.Log.e("NotificationHelper", "Failed to show reminder alarm $notificationId", e)
+        }
 
         return alarmActivityIntent
     }
@@ -389,7 +397,7 @@ object NotificationHelper {
         )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_FOCUS)
-            .setSmallIcon(R.drawable.ic_launcher_studysync)
+            .setSmallIcon(R.drawable.ic_notif_studysync)
             .setContentIntent(pendingMain)
             .setDeleteIntent(pendingStop)
             .setOngoing(!isPaused)
@@ -423,11 +431,17 @@ object NotificationHelper {
                 .addAction(0, "Stop ⏹️", pendingStop)
         }
 
-        manager.notify(NOTIFICATION_ID_FOCUS, builder.build())
+        try {
+            manager.notify(NOTIFICATION_ID_FOCUS, builder.build())
+        } catch (e: Exception) {
+            android.util.Log.e("NotificationHelper", "Failed to show focus countdown", e)
+        }
     }
 
     fun cancelFocusCountdownNotification(context: Context) {
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.cancel(NOTIFICATION_ID_FOCUS)
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(NOTIFICATION_ID_FOCUS)
+        } catch (_: Exception) {}
     }
 }

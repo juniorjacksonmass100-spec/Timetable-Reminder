@@ -4,7 +4,9 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -32,7 +34,14 @@ import com.example.R
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.LocalBottomNavPadding
+import com.example.ui.components.PremiumSurfaceCard
 import com.example.ui.components.ScreenBackHeader
+import com.example.ui.components.StatusPill
+import com.example.ui.components.premiumOutlinedFieldColors
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
 import java.io.File
 
@@ -43,6 +52,8 @@ fun PersonalisationScreen(
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
+    val perf = LocalDevicePerformance.current
+    val bottomNavPadding = LocalBottomNavPadding.current
     val isSw = strings.languageCode == "sw"
     val context = LocalContext.current
     val profile by viewModel.userProfile.collectAsState()
@@ -68,129 +79,66 @@ fun PersonalisationScreen(
         }
     }
 
-    LazyColumn(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        item {
-            ScreenBackHeader(
-                title = "${strings.personaliseTitle} 🎨",
-                subtitle = strings.personaliseSubtitle,
-                onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
-            )
-        }
+        val isWide = maxWidth >= 680.dp
 
-        // Segmented Tabs: Profile vs Background
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf(
-                    "Profile" to strings.personaliseTabProfile,
-                    "Background" to strings.personaliseTabBackground
-                ).forEach { (tabKey, tabLabel) ->
-                    val isSelected = activeTab == tabKey
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { activeTab = tabKey },
-                        label = { Text(tabLabel, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = palette.primary,
-                            selectedLabelColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                    )
-                }
-            }
-        }
-
-        if (activeTab == "Profile") {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 880.dp)
+                .padding(horizontal = 20.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp + bottomNavPadding),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
             item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                    shape = RoundedCornerShape(22.dp),
+                ScreenBackHeader(
+                    title = "${strings.personaliseTitle} 🎨",
+                    subtitle = strings.personaliseSubtitle,
+                    onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
+                )
+            }
+
+            // Segmented Tabs: Profile vs Background
+            item {
+                Surface(
+                    color = palette.cardBackground,
+                    shape = RoundedCornerShape(AppRadii.md),
+                    border = BorderStroke(1.dp, palette.cardStrokeBrush),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(24.dp)
+                            .padding(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(110.dp)
-                                .clip(CircleShape)
-                                .border(3.dp, palette.primary, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val avatarPath = profile.avatarUri
-                            val avatarFile = remember(avatarPath) { avatarPath?.let { File(it) } }
-                            if (avatarFile != null && avatarFile.exists()) {
-                                AsyncImage(
-                                    model = remember(avatarFile.absolutePath, context) {
-                                        ImageRequest.Builder(context)
-                                            .data(avatarFile)
-                                            .size(300, 300)
-                                            .build()
-                                    },
-                                    contentDescription = strings.personaliseTabProfile,
-                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                    contentScale = ContentScale.Crop
-                                )
-                            } else {
-                                Image(
-                                    painter = painterResource(id = R.drawable.avatar_student),
-                                    contentDescription = strings.personaliseTabProfile,
-                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
-                                    contentScale = ContentScale.Crop
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Button(
-                                onClick = {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
+                        listOf(
+                            "Profile" to strings.personaliseTabProfile,
+                            "Background" to strings.personaliseTabBackground
+                        ).forEach { (tabKey, tabLabel) ->
+                            val isSelected = activeTab == tabKey
+                            Surface(
+                                color = if (isSelected) palette.primary else Color.Transparent,
+                                shape = RoundedCornerShape(AppRadii.sm),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
-                                    .testTag("button_change_photo")
+                                    .clip(RoundedCornerShape(AppRadii.sm))
+                                    .clickable { activeTab = tabKey }
                             ) {
-                                Icon(Icons.Default.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(strings.personaliseChangePhoto, color = Color.White, maxLines = 1)
-                            }
-
-                            if (!profile.avatarUri.isNullOrEmpty()) {
-                                OutlinedButton(
-                                    onClick = { viewModel.removeAvatar() },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(min = 48.dp)
-                                ) {
-                                    Text(strings.reset, maxLines = 1)
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = tabLabel,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) Color.White else palette.textSecondary
+                                    )
                                 }
                             }
                         }
@@ -198,203 +146,458 @@ fun PersonalisationScreen(
                 }
             }
 
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        Text(
-                            text = strings.personaliseDisplayName,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = strings.personaliseDisplayNameSub,
-                            fontSize = 12.sp,
-                            color = palette.textSecondary,
-                            modifier = Modifier.padding(bottom = 12.dp)
-                        )
+            if (activeTab == "Profile") {
+                if (isWide) {
+                    item {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top
                         ) {
-                            OutlinedTextField(
-                                value = editableName,
-                                onValueChange = { editableName = it },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.weight(1f).testTag("input_edit_name")
+                            AvatarEditorCard(
+                                profile = profile,
+                                strings = strings,
+                                palette = palette,
+                                context = context,
+                                onPickPhoto = {
+                                    photoPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                onResetAvatar = { viewModel.removeAvatar() },
+                                modifier = Modifier.weight(1f)
                             )
-                            Button(
-                                onClick = { viewModel.updateName(editableName.trim()) },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            ) {
-                                Text(strings.save, color = Color.White)
-                            }
+                            DisplayNameEditorCard(
+                                editableName = editableName,
+                                onNameChange = { editableName = it },
+                                onSave = { viewModel.updateName(editableName.trim()) },
+                                strings = strings,
+                                palette = palette,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
-                }
-            }
-        } else {
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                    shape = RoundedCornerShape(22.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Text(
-                            text = strings.personaliseWallpaperTitle,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = if (isSw) {
-                                "Chagua picha yoyote kutoka kwenye simu yako au tumia mandhari zilizopo."
-                            } else {
-                                "Select any picture from your gallery or choose pre-bundled aesthetic wallpapers."
+                } else {
+                    item {
+                        AvatarEditorCard(
+                            profile = profile,
+                            strings = strings,
+                            palette = palette,
+                            context = context,
+                            onPickPhoto = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
                             },
-                            fontSize = 12.sp,
-                            color = palette.textSecondary,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 14.dp)
+                            onResetAvatar = { viewModel.removeAvatar() }
                         )
-
-                        Button(
-                            onClick = {
+                    }
+                    item {
+                        DisplayNameEditorCard(
+                            editableName = editableName,
+                            onNameChange = { editableName = it },
+                            onSave = { viewModel.updateName(editableName.trim()) },
+                            strings = strings,
+                            palette = palette
+                        )
+                    }
+                }
+            } else {
+                if (isWide) {
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            WallpaperPickerCard(
+                                strings = strings,
+                                isSw = isSw,
+                                palette = palette,
+                                onPickGallery = {
+                                    bgPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                onSelectBuiltin = { viewModel.setBuiltinBackground(it) },
+                                onReset = { viewModel.resetBackgroundToDefault() },
+                                modifier = Modifier.weight(1f)
+                            )
+                            BackgroundEffectsCard(
+                                isSw = isSw,
+                                strings = strings,
+                                palette = palette,
+                                blurValue = blurValue,
+                                brightnessValue = brightnessValue,
+                                allowHardwareBlur = perf.allowHardwareBlur,
+                                onBlurChange = {
+                                    blurValue = it
+                                    viewModel.updateBackgroundEffects(blur = it, brightness = brightnessValue)
+                                },
+                                onBrightnessChange = {
+                                    brightnessValue = it
+                                    viewModel.updateBackgroundEffects(blur = blurValue, brightness = it)
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                } else {
+                    item {
+                        WallpaperPickerCard(
+                            strings = strings,
+                            isSw = isSw,
+                            palette = palette,
+                            onPickGallery = {
                                 bgPickerLauncher.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("button_upload_background")
-                        ) {
-                            Icon(Icons.Default.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(strings.personaliseChooseGallery, color = Color.White)
-                        }
-
-                        Spacer(modifier = Modifier.height(14.dp))
-
-                        Text(
-                            text = strings.personaliseBuiltinWallpapers,
-                            fontSize = 12.sp,
-                            color = palette.textSecondary
+                            onSelectBuiltin = { viewModel.setBuiltinBackground(it) },
+                            onReset = { viewModel.resetBackgroundToDefault() }
                         )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Card(
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(90.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { viewModel.setBuiltinBackground("bg_twilight_campus") }
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.bg_twilight_campus),
-                                    contentDescription = if (isSw) "Mandhari ya Jioni" else "Twilight Campus",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-
-                            Card(
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(90.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { viewModel.setBuiltinBackground("bg_morning_sunrise") }
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.bg_morning_sunrise),
-                                    contentDescription = if (isSw) "Mandhari ya Alfajiri" else "Morning Sunrise",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        OutlinedButton(
-                            onClick = { viewModel.resetBackgroundToDefault() },
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                        ) {
-                            Text(strings.personaliseResetWallpaper)
-                        }
                     }
-                }
-            }
-
-            item {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Text(
-                            text = if (isSw) "Marekebisho ya Mwonekano" else "Background Effects & Legibility",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            color = palette.textPrimary
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Text(
-                            text = "${strings.personaliseBlurLabel}: ${blurValue.toInt()} dp",
-                            fontSize = 12.sp,
-                            color = palette.textSecondary
-                        )
-                        Slider(
-                            value = blurValue,
-                            onValueChange = {
+                    item {
+                        BackgroundEffectsCard(
+                            isSw = isSw,
+                            strings = strings,
+                            palette = palette,
+                            blurValue = blurValue,
+                            brightnessValue = brightnessValue,
+                            allowHardwareBlur = perf.allowHardwareBlur,
+                            onBlurChange = {
                                 blurValue = it
                                 viewModel.updateBackgroundEffects(blur = it, brightness = brightnessValue)
                             },
-                            valueRange = 0f..20f,
-                            steps = 20
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = "${strings.personaliseBrightnessLabel}: ${(brightnessValue * 100).toInt()}%",
-                            fontSize = 12.sp,
-                            color = palette.textSecondary
-                        )
-                        Slider(
-                            value = brightnessValue,
-                            onValueChange = {
+                            onBrightnessChange = {
                                 brightnessValue = it
                                 viewModel.updateBackgroundEffects(blur = blurValue, brightness = it)
-                            },
-                            valueRange = 0.4f..1.3f,
-                            steps = 18
+                            }
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AvatarEditorCard(
+    profile: com.example.data.model.UserProfile,
+    strings: com.example.i18n.AppStrings,
+    palette: com.example.ui.theme.TimeThemePalette,
+    context: android.content.Context,
+    onPickPhoto: () -> Unit,
+    onResetAvatar: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    PremiumSurfaceCard(modifier = modifier, contentPadding = 22.dp) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(116.dp)
+                    .clip(CircleShape)
+                    .border(3.dp, palette.primary, CircleShape)
+                    .background(palette.surfaceVariant.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center
+            ) {
+                val avatarPath = profile.avatarUri
+                val avatarFile = remember(avatarPath) { avatarPath?.let { File(it) } }
+                if (avatarFile != null && avatarFile.exists()) {
+                    AsyncImage(
+                        model = remember(avatarFile.absolutePath, context) {
+                            ImageRequest.Builder(context)
+                                .data(avatarFile)
+                                .size(300, 300)
+                                .build()
+                        },
+                        contentDescription = strings.personaliseTabProfile,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(id = R.drawable.avatar_student),
+                        contentDescription = strings.personaliseTabProfile,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                GradientPrimaryButton(
+                    onClick = onPickPhoto,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("button_change_photo")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PhotoCamera,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = strings.personaliseChangePhoto,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        maxLines = 1
+                    )
+                }
+
+                if (!profile.avatarUri.isNullOrEmpty()) {
+                    OutlinedButton(
+                        onClick = onResetAvatar,
+                        shape = RoundedCornerShape(AppRadii.md),
+                        border = BorderStroke(1.dp, palette.cardBorder),
+                        modifier = Modifier
+                            .weight(0.75f)
+                            .heightIn(min = 48.dp)
+                    ) {
+                        Text(strings.reset, color = palette.textPrimary, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DisplayNameEditorCard(
+    editableName: String,
+    onNameChange: (String) -> Unit,
+    onSave: () -> Unit,
+    strings: com.example.i18n.AppStrings,
+    palette: com.example.ui.theme.TimeThemePalette,
+    modifier: Modifier = Modifier
+) {
+    PremiumSurfaceCard(modifier = modifier, contentPadding = 20.dp) {
+        Text(
+            text = strings.personaliseDisplayName,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = palette.textPrimary
+        )
+        Text(
+            text = strings.personaliseDisplayNameSub,
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+            modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OutlinedTextField(
+                value = editableName,
+                onValueChange = onNameChange,
+                singleLine = true,
+                shape = RoundedCornerShape(AppRadii.md),
+                colors = premiumOutlinedFieldColors(),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("input_edit_name")
+            )
+            GradientPrimaryButton(
+                onClick = onSave,
+                modifier = Modifier.widthIn(min = 90.dp)
+            ) {
+                Text(
+                    text = strings.save,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WallpaperPickerCard(
+    strings: com.example.i18n.AppStrings,
+    isSw: Boolean,
+    palette: com.example.ui.theme.TimeThemePalette,
+    onPickGallery: () -> Unit,
+    onSelectBuiltin: (String) -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    PremiumSurfaceCard(modifier = modifier, contentPadding = 20.dp) {
+        Text(
+            text = strings.personaliseWallpaperTitle,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = palette.textPrimary
+        )
+        Text(
+            text = if (isSw) {
+                "Chagua picha yoyote kutoka kwenye simu yako au tumia mandhari zilizopo."
+            } else {
+                "Select any picture from your gallery or choose pre-bundled aesthetic wallpapers."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.textSecondary,
+            modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
+        )
+
+        GradientPrimaryButton(
+            onClick = onPickGallery,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("button_upload_background")
+        ) {
+            Icon(
+                imageVector = Icons.Default.AddPhotoAlternate,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = strings.personaliseChooseGallery,
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Text(
+            text = strings.personaliseBuiltinWallpapers,
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.textSecondary
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Card(
+                shape = RoundedCornerShape(AppRadii.md),
+                border = BorderStroke(1.dp, palette.cardStrokeBrush),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(94.dp)
+                    .clip(RoundedCornerShape(AppRadii.md))
+                    .clickable { onSelectBuiltin("bg_twilight_campus") }
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.bg_twilight_campus),
+                    contentDescription = if (isSw) "Mandhari ya Jioni" else "Twilight Campus",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            Card(
+                shape = RoundedCornerShape(AppRadii.md),
+                border = BorderStroke(1.dp, palette.cardStrokeBrush),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(94.dp)
+                    .clip(RoundedCornerShape(AppRadii.md))
+                    .clickable { onSelectBuiltin("bg_morning_sunrise") }
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.bg_morning_sunrise),
+                    contentDescription = if (isSw) "Mandhari ya Alfajiri" else "Morning Sunrise",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        OutlinedButton(
+            onClick = onReset,
+            shape = RoundedCornerShape(AppRadii.md),
+            border = BorderStroke(1.dp, palette.cardBorder),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+        ) {
+            Text(strings.personaliseResetWallpaper, color = palette.textPrimary)
+        }
+    }
+}
+
+@Composable
+private fun BackgroundEffectsCard(
+    isSw: Boolean,
+    strings: com.example.i18n.AppStrings,
+    palette: com.example.ui.theme.TimeThemePalette,
+    blurValue: Float,
+    brightnessValue: Float,
+    allowHardwareBlur: Boolean,
+    onBlurChange: (Float) -> Unit,
+    onBrightnessChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    PremiumSurfaceCard(modifier = modifier, contentPadding = 20.dp) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = if (isSw) "Marekebisho ya Mwonekano" else "Background Effects & Legibility",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = palette.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            StatusPill(
+                text = if (allowHardwareBlur) "GPU" else "ECO",
+                accentColor = palette.primary
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Text(
+            text = "${strings.personaliseBlurLabel}: ${blurValue.toInt()} dp",
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.textSecondary
+        )
+        Slider(
+            value = blurValue,
+            onValueChange = onBlurChange,
+            valueRange = 0f..20f,
+            steps = 20
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "${strings.personaliseBrightnessLabel}: ${(brightnessValue * 100).toInt()}%",
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.textSecondary
+        )
+        Slider(
+            value = brightnessValue,
+            onValueChange = onBrightnessChange,
+            valueRange = 0.4f..1.3f,
+            steps = 18
+        )
     }
 }

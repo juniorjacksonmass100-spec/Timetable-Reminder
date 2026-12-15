@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -41,10 +42,17 @@ import com.example.ui.MainViewModel
 import com.example.ui.components.AnonymousFeedbackDialog
 import com.example.ui.components.CascadingProgramSelector
 import com.example.ui.components.DeveloperContactCard
+import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.LocalBottomNavPadding
+import com.example.ui.components.PremiumSurfaceCard
 import com.example.ui.components.ReportErrorQuickActionCard
 import com.example.ui.components.ScreenBackHeader
+import com.example.ui.components.StatusPill
 import com.example.ui.components.TermsAndPrivacySheet
 import com.example.ui.components.resolveSelectionFromProfile
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
+import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
 import kotlinx.coroutines.launch
 
@@ -57,6 +65,8 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
+    val perf = LocalDevicePerformance.current
+    val bottomNavPadding = LocalBottomNavPadding.current
     val isSw = strings.languageCode == "sw"
 
     val academicSettings by viewModel.academicSettings.collectAsState()
@@ -100,33 +110,35 @@ fun SettingsScreen(
         }
     }
 
-    LazyColumn(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        item {
-            ScreenBackHeader(
-                title = "${strings.settingsTitle} ⚙️",
-                subtitle = strings.settingsSubtitle,
-                onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
-            )
-        }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 880.dp)
+                .padding(horizontal = 20.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp + bottomNavPadding),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                ScreenBackHeader(
+                    title = "${strings.settingsTitle} ⚙️",
+                    subtitle = strings.settingsSubtitle,
+                    onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
+                )
+            }
 
-        // 0. APP LANGUAGE SWITCHER (English <-> Pure Kiswahili Sanifu)
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(22.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("card_app_language")
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+            // 0. APP LANGUAGE SWITCHER (English <-> Pure Kiswahili Sanifu)
+            item {
+                PremiumSurfaceCard(
+                    modifier = Modifier.testTag("card_app_language"),
+                    contentPadding = 20.dp
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.Language,
@@ -137,16 +149,16 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = strings.settingsLanguageTitle,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
                             color = palette.textPrimary
                         )
                     }
                     Text(
                         text = strings.settingsLanguageSubtitle,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
+                        modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
                     )
 
                     Row(
@@ -160,16 +172,12 @@ fun SettingsScreen(
                             val selected = profile.language.equals(code, ignoreCase = true)
                             Surface(
                                 color = if (selected) palette.primary else palette.surfaceVariant.copy(alpha = 0.55f),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(AppRadii.md),
+                                border = if (selected) null else BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 50.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .border(
-                                        width = if (selected) 0.dp else 1.dp,
-                                        color = palette.cardBorder.copy(alpha = 0.4f),
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
+                                    .clip(RoundedCornerShape(AppRadii.md))
                                     .clickable { viewModel.setLanguage(code) }
                                     .testTag("lang_option_$code")
                             ) {
@@ -189,8 +197,8 @@ fun SettingsScreen(
                                     }
                                     Text(
                                         text = label,
+                                        style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
                                         color = if (selected) Color.White else palette.textPrimary
                                     )
                                 }
@@ -199,20 +207,19 @@ fun SettingsScreen(
                     }
                 }
             }
-        }
 
-        // 1. MASTER TOGGLE: AUTOMATIC ACADEMIC NOTIFICATIONS
-        item {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (academicSettings.autoAcademicNotificationsEnabled)
+            // 1. MASTER TOGGLE: AUTOMATIC ACADEMIC NOTIFICATIONS
+            item {
+                val active = academicSettings.autoAcademicNotificationsEnabled
+                PremiumSurfaceCard(
+                    containerColor = if (active) {
                         palette.primaryContainer.copy(alpha = 0.85f)
-                    else palette.cardBackground
-                ),
-                shape = RoundedCornerShape(22.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+                    } else {
+                        palette.cardBackground
+                    },
+                    border = if (active) BorderStroke(1.dp, palette.primary.copy(alpha = 0.35f)) else null,
+                    contentPadding = 20.dp
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -221,28 +228,30 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = strings.settingsAcademicNotifTitle.uppercase(),
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = if (academicSettings.autoAcademicNotificationsEnabled)
-                                    palette.onPrimaryContainer else palette.textPrimary
+                                color = if (active) palette.onPrimaryContainer else palette.textPrimary
                             )
                             Text(
-                                text = if (academicSettings.autoAcademicNotificationsEnabled) {
+                                text = if (active) {
                                     if (isSw) "Inapanga kengele sahihi za mihadhara na semina"
                                     else "Actively scheduling punctual alarms for lectures & tutorials"
                                 } else {
                                     if (isSw) "Arifa za otomotiki za masomo zimesimamishwa"
                                     else "Automatic academic notifications are stopped"
                                 },
-                                fontSize = 12.sp,
-                                color = if (academicSettings.autoAcademicNotificationsEnabled)
-                                    palette.onPrimaryContainer.copy(alpha = 0.8f) else palette.textSecondary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (active) {
+                                    palette.onPrimaryContainer.copy(alpha = 0.8f)
+                                } else {
+                                    palette.textSecondary
+                                },
                                 modifier = Modifier.padding(top = 4.dp)
                             )
                         }
 
                         Switch(
-                            checked = academicSettings.autoAcademicNotificationsEnabled,
+                            checked = active,
                             onCheckedChange = { viewModel.toggleAutoAcademicNotifications(it) },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = Color.White,
@@ -252,15 +261,15 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (academicSettings.autoAcademicNotificationsEnabled) {
+                    if (active) {
                         Spacer(modifier = Modifier.height(16.dp))
                         HorizontalDivider(color = palette.onPrimaryContainer.copy(alpha = 0.2f))
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Text(
                             text = if (isSw) "Nyakati za Kutuma Arifa" else "Notification Timing Options",
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
                             color = palette.onPrimaryContainer
                         )
 
@@ -332,20 +341,14 @@ fun SettingsScreen(
                     }
                 }
             }
-        }
 
-        // 2. Real Native Notification Testing
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+            // 2. Real Native Notification Testing
+            item {
+                PremiumSurfaceCard(contentPadding = 18.dp) {
                     Text(
                         text = if (isSw) "Jaribu Arifa ya Simu" else "Real Android Notification Verification",
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
                         color = palette.textPrimary
                     )
                     Text(
@@ -354,177 +357,163 @@ fun SettingsScreen(
                         } else {
                             "Trigger a real Android system notification right now to verify lock-screen and shade behavior."
                         },
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
+                        modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
                     )
 
-                    Button(
+                    GradientPrimaryButton(
                         onClick = {
                             viewModel.sendTestNotification()
                             val msg = if (isSw) "Arifa ya majaribio imetumwa!" else "Test Notification Sent to System Shade!"
                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 48.dp)
                             .testTag("button_test_notification")
                     ) {
-                        Icon(Icons.Default.NotificationsActive, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(
+                            imageVector = Icons.Default.NotificationsActive,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("${strings.settingsTestNotification} 🔔", color = Color.White)
+                        Text(
+                            text = "${strings.settingsTestNotification} 🔔",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
-        }
 
-        // 2b. Notification Reliability, Exact Alarms & Android 14+ Full-Screen Intent Diagnostics
-        item {
-            val allOptimal = reliability.allOptimal && fullScreenAlarmAllowed
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("card_notification_reliability")
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+            // 2b. Notification Reliability, Exact Alarms & Android 14+ Full-Screen Intent Diagnostics
+            item {
+                val allOptimal = reliability.allOptimal && fullScreenAlarmAllowed
+                PremiumSurfaceCard(
+                    modifier = Modifier.testTag("card_notification_reliability"),
+                    contentPadding = 18.dp
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = strings.settingsEngineTitle,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                text = if (allOptimal) {
-                                    strings.alertReliabilityAllSet
-                                } else {
-                                    strings.alertReliabilitySubtitle
-                                },
-                                fontSize = 12.sp,
-                                color = palette.textSecondary
-                            )
-                        }
-                        Surface(
-                            color = if (allOptimal) Color(0xFF00B894).copy(alpha = 0.16f)
-                            else Color(0xFFE17055).copy(alpha = 0.18f),
-                            shape = RoundedCornerShape(8.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.settingsEngineTitle,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = if (allOptimal) {
+                                        strings.alertReliabilityAllSet
+                                    } else {
+                                        strings.alertReliabilitySubtitle
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                            StatusPill(
                                 text = if (allOptimal) {
                                     if (isSw) "KAMILI" else "OPTIMAL"
                                 } else {
                                     if (isSw) "KAGUA" else "CHECK"
                                 },
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (allOptimal) Color(0xFF00B894) else Color(0xFFD63031),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                accentColor = if (allOptimal) AppStatusColors.Success else AppStatusColors.WarningCoral
                             )
                         }
-                    }
 
-                    ReliabilityStatusRow(
-                        title = strings.settingsSysNotifTitle,
-                        subtitle = strings.settingsSysNotifSub,
-                        isGranted = reliability.notificationsEnabled,
-                        activeLabel = strings.settingsActiveLabel,
-                        actionLabel = strings.settingsEnableLabel,
-                        onAction = {
-                            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        ReliabilityStatusRow(
+                            title = strings.settingsSysNotifTitle,
+                            subtitle = strings.settingsSysNotifSub,
+                            isGranted = reliability.notificationsEnabled,
+                            activeLabel = strings.settingsActiveLabel,
+                            actionLabel = strings.settingsEnableLabel,
+                            onAction = {
+                                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    }
+                                } else {
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
                                 }
-                            } else {
-                                Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.parse("package:${context.packageName}")
-                                )
-                            }
-                            try {
-                                context.startActivity(intent)
-                            } catch (_: Exception) {}
-                        }
-                    )
-
-                    ReliabilityStatusRow(
-                        title = strings.settingsExactAlarmTitle,
-                        subtitle = strings.settingsExactAlarmSub,
-                        isGranted = reliability.exactAlarmsAllowed,
-                        activeLabel = strings.settingsActiveLabel,
-                        actionLabel = strings.settingsAllowLabel,
-                        onAction = {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                val intent = Intent(
-                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                                    Uri.parse("package:${context.packageName}")
-                                )
                                 try {
                                     context.startActivity(intent)
                                 } catch (_: Exception) {}
                             }
-                        }
-                    )
+                        )
 
-                    ReliabilityStatusRow(
-                        title = strings.settingsFullScreenAlarmTitle,
-                        subtitle = if (fullScreenAlarmAllowed) {
-                            strings.settingsFullScreenAlarmGranted
-                        } else {
-                            strings.settingsFullScreenAlarmMissing
-                        },
-                        isGranted = fullScreenAlarmAllowed,
-                        activeLabel = strings.settingsActiveLabel,
-                        actionLabel = strings.settingsAllowLabel,
-                        onAction = {
-                            NotificationHelper.openFullScreenIntentSettings(context)
-                        }
-                    )
-
-                    ReliabilityStatusRow(
-                        title = strings.settingsBatteryTitle,
-                        subtitle = strings.settingsBatterySub,
-                        isGranted = reliability.batteryUnrestricted,
-                        activeLabel = strings.settingsActiveLabel,
-                        actionLabel = strings.settingsUnrestrictLabel,
-                        onAction = {
-                            val optIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                            val fallbackIntent = Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.parse("package:${context.packageName}")
-                            )
-                            try {
-                                context.startActivity(optIntent)
-                            } catch (_: Exception) {
-                                try {
-                                    context.startActivity(fallbackIntent)
-                                } catch (_: Exception) {}
+                        ReliabilityStatusRow(
+                            title = strings.settingsExactAlarmTitle,
+                            subtitle = strings.settingsExactAlarmSub,
+                            isGranted = reliability.exactAlarmsAllowed,
+                            activeLabel = strings.settingsActiveLabel,
+                            actionLabel = strings.settingsAllowLabel,
+                            onAction = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    val intent = Intent(
+                                        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                        Uri.parse("package:${context.packageName}")
+                                    )
+                                    try {
+                                        context.startActivity(intent)
+                                    } catch (_: Exception) {}
+                                }
                             }
-                        }
-                    )
+                        )
+
+                        ReliabilityStatusRow(
+                            title = strings.settingsFullScreenAlarmTitle,
+                            subtitle = if (fullScreenAlarmAllowed) {
+                                strings.settingsFullScreenAlarmGranted
+                            } else {
+                                strings.settingsFullScreenAlarmMissing
+                            },
+                            isGranted = fullScreenAlarmAllowed,
+                            activeLabel = strings.settingsActiveLabel,
+                            actionLabel = strings.settingsAllowLabel,
+                            onAction = {
+                                NotificationHelper.openFullScreenIntentSettings(context)
+                            }
+                        )
+
+                        ReliabilityStatusRow(
+                            title = strings.settingsBatteryTitle,
+                            subtitle = strings.settingsBatterySub,
+                            isGranted = reliability.batteryUnrestricted,
+                            activeLabel = strings.settingsActiveLabel,
+                            actionLabel = strings.settingsUnrestrictLabel,
+                            onAction = {
+                                val optIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                val fallbackIntent = Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                                try {
+                                    context.startActivity(optIntent)
+                                } catch (_: Exception) {
+                                    try {
+                                        context.startActivity(fallbackIntent)
+                                    } catch (_: Exception) {}
+                                }
+                            }
+                        )
+                    }
                 }
             }
-        }
 
-        // 3. Audio & Sound Management Section
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(22.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(20.dp)) {
+            // 3. Audio & Sound Management Section
+            item {
+                PremiumSurfaceCard(contentPadding = 20.dp) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -532,8 +521,8 @@ fun SettingsScreen(
                     ) {
                         Text(
                             text = strings.settingsAudioTitle,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
                             color = palette.textPrimary,
                             modifier = Modifier.weight(1f)
                         )
@@ -542,18 +531,18 @@ fun SettingsScreen(
 
                         FilledTonalButton(
                             onClick = { audioPickerLauncher.launch("audio/*") },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(AppRadii.sm),
                             modifier = Modifier.heightIn(min = 42.dp)
                         ) {
-                            Text(strings.settingsUploadMp3, fontSize = 11.sp)
+                            Text(strings.settingsUploadMp3, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
 
                     Text(
                         text = strings.settingsAudioSub,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 14.dp)
+                        modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
                     )
 
                     availableSounds.forEach { sound ->
@@ -563,10 +552,15 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(AppRadii.sm))
                                 .background(
                                     if (isPlaying) palette.primary.copy(alpha = 0.15f)
                                     else palette.surfaceVariant.copy(alpha = 0.5f)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (isPlaying) palette.primary.copy(alpha = 0.35f) else Color.Transparent,
+                                    RoundedCornerShape(AppRadii.sm)
                                 )
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
@@ -592,13 +586,13 @@ fun SettingsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = sound.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
                                     color = palette.textPrimary
                                 )
                                 Text(
                                     text = sound.description,
-                                    fontSize = 11.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = palette.textSecondary
                                 )
                             }
@@ -606,27 +600,21 @@ fun SettingsScreen(
                     }
                 }
             }
-        }
 
-        // 4. Sound Assignment Preferences
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+            // 4. Sound Assignment Preferences
+            item {
+                PremiumSurfaceCard(contentPadding = 18.dp) {
                     Text(
                         text = strings.settingsSoundAssignTitle,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
                         color = palette.textPrimary
                     )
                     Text(
                         text = strings.settingsSoundAssignSub,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary,
-                        modifier = Modifier.padding(bottom = 12.dp)
+                        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
                     )
 
                     SoundSelectorRow(
@@ -662,24 +650,18 @@ fun SettingsScreen(
                     )
                 }
             }
-        }
 
-        // 5. Theme Mode & Reduced Motion
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+            // 5. Theme Mode, Reduced Motion & Performance Profile
+            item {
+                PremiumSurfaceCard(contentPadding = 18.dp) {
                     Text(
                         text = strings.settingsAppearanceTitle,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
                         color = palette.textPrimary
                     )
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -691,14 +673,30 @@ fun SettingsScreen(
                             "PERMANENT_DARK" to "${strings.themeDark} 🌙"
                         ).forEach { (mode, label) ->
                             val isSelected = profile.themeMode == mode
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { viewModel.setThemeMode(mode) },
-                                label = { Text(label, fontSize = 11.sp, maxLines = 1) },
+                            Surface(
+                                color = if (isSelected) palette.primary else palette.surfaceVariant.copy(alpha = 0.55f),
+                                shape = RoundedCornerShape(AppRadii.sm),
+                                border = if (isSelected) null else BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.45f)),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
-                            )
+                                    .clip(RoundedCornerShape(AppRadii.sm))
+                                    .clickable { viewModel.setThemeMode(mode) }
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 6.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) Color.White else palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -712,14 +710,14 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = strings.personaliseReducedMotion,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
                                 color = palette.textPrimary
                             )
                             Text(
                                 text = if (isSw) "Hupunguza mijongeo na chembe za mandhari ya nyuma"
                                 else "Disables background atmospheric particles & transitions",
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = palette.textSecondary
                             )
                         }
@@ -728,32 +726,76 @@ fun SettingsScreen(
                             onCheckedChange = { viewModel.setReducedMotion(it) }
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Subtle read-only Visual Performance Profile badge
+                    val perfDesc = when {
+                        perf.reducedMotion -> strings.perfModeReducedMotion
+                        perf.isLowEndDevice -> strings.perfModeAutoLowEnd
+                        else -> strings.perfModeFullEffects
+                    }
+                    val perfBadgeLabel = when {
+                        perf.reducedMotion -> if (isSw) "TULIVU" else "REDUCED"
+                        perf.isLowEndDevice -> if (isSw) "NYEPESI" else "LITE 60FPS"
+                        else -> "GPU"
+                    }
+                    val perfBadgeColor = if (perf.isLowEndDevice || perf.reducedMotion) {
+                        AppStatusColors.Success
+                    } else {
+                        palette.primary
+                    }
+                    Surface(
+                        color = palette.surfaceVariant.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(AppRadii.sm),
+                        border = BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.perfModeTitle,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = perfDesc,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            StatusPill(
+                                text = perfBadgeLabel,
+                                accentColor = perfBadgeColor
+                            )
+                        }
+                    }
                 }
             }
-        }
 
-        // 6. Offline Backup & Data Export
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(18.dp)) {
+            // 6. Offline Backup & Data Export
+            item {
+                PremiumSurfaceCard(contentPadding = 18.dp) {
                     Text(
                         text = strings.settingsBackupTitle,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
                         color = palette.textPrimary
                     )
                     Text(
                         text = strings.settingsBackupSub,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary,
-                        modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
+                        modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
                     )
 
-                    Button(
+                    GradientPrimaryButton(
                         onClick = {
                             scope.launch {
                                 val json = viewModel.exportJsonBackup()
@@ -762,232 +804,251 @@ fun SettingsScreen(
                                 Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                    ) {
-                        Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(strings.settingsExportBackup, color = Color.White)
-                    }
-                }
-            }
-        }
-
-        // 7. Academic Group, Schedule Sync & Account
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = strings.settingsAccountProgrammeTitle,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        color = palette.textPrimary
-                    )
-                    val grpText = if (profile.groupName == "ALL") strings.all
-                    else strings.groupLabel(profile.groupName.removePrefix("G"))
-                    val accountLabel = profile.phoneNumber.ifBlank { profile.email }.ifBlank {
-                        if (isSw) "Akaunti Inayotumika" else "Active Session"
-                    }
-                    Text(
-                        text = "${profile.university} (${profile.campus}) • ${profile.stream} • $grpText ($accountLabel)",
-                        fontSize = 12.sp,
-                        color = palette.textSecondary
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { showSwitchGroupDialog = true },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                        ) {
-                            Text(strings.settingsChangeProgramme, fontSize = 12.sp, maxLines = 1)
-                        }
-                        Button(
-                            onClick = { viewModel.checkForUpdates(manual = true) },
-                            enabled = !isSyncing,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                        ) {
-                            Text(
-                                text = if (isSyncing) strings.updatesChecking else strings.updatesCheckNow,
-                                fontSize = 12.sp,
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = { showTermsSheet = true },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("button_settings_privacy_policy")
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(
-                            imageVector = Icons.Default.PrivacyTip,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings.termsTitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    OutlinedButton(
-                        onClick = { viewModel.signOut() },
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0xFFD63031).copy(alpha = 0.4f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFD63031)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("button_sign_out")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Logout,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(strings.settingsSignOut, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    }
-
-                    Button(
-                        onClick = {
-                            viewModel.clearDeleteAccountError()
-                            showDeleteAccountDialog = true
-                        },
-                        enabled = !isDeletingAccount,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD63031)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("button_delete_account")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DeleteForever,
+                            imageVector = Icons.Default.FileDownload,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isDeletingAccount) strings.settingsDeletingAccount else strings.settingsDeleteAccount,
+                            text = strings.settingsExportBackup,
+                            style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
-                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 }
             }
-        }
 
-        // Developer WhatsApp Card + Subtle Version Footer (5-tap version for Admin Portal)
-        item {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { showFeedbackDialog = true },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("button_anonymous_feedback")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
+            // 7. Academic Group, Schedule Sync & Account
+            item {
+                PremiumSurfaceCard(contentPadding = 18.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = strings.feedbackButtonLabel,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                            text = strings.settingsAccountProgrammeTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary
                         )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val shareText = AppReleaseCatalog.buildInviteShareText(profile.stream, isSw)
-                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_SUBJECT, strings.appName)
-                                putExtra(Intent.EXTRA_TEXT, shareText)
+                        val grpText = if (profile.groupName == "ALL") strings.all
+                        else strings.groupLabel(profile.groupName.removePrefix("G"))
+                        val accountLabel = profile.phoneNumber.ifBlank { profile.email }.ifBlank {
+                            if (isSw) "Akaunti Inayotumika" else "Active Session"
+                        }
+                        Text(
+                            text = "${profile.university} (${profile.campus}) • ${profile.stream} • $grpText ($accountLabel)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { showSwitchGroupDialog = true },
+                                shape = RoundedCornerShape(AppRadii.md),
+                                border = BorderStroke(1.dp, palette.cardBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Text(
+                                    text = strings.settingsChangeProgramme,
+                                    fontSize = 12.sp,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
-                            context.startActivity(Intent.createChooser(shareIntent, strings.inviteClassmatesTitle))
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("button_invite_classmates")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Share,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = strings.inviteClassmatesTitle,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                    }
-                }
-                ReportErrorQuickActionCard(
-                    profile = profile,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                DeveloperContactCard()
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            versionTapCount++
-                            if (versionTapCount >= 5) {
-                                versionTapCount = 0
-                                viewModel.openAdminPortal()
+                            GradientPrimaryButton(
+                                onClick = { viewModel.checkForUpdates(manual = true) },
+                                enabled = !isSyncing,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (isSyncing) strings.updatesChecking else strings.updatesCheckNow,
+                                    fontSize = 12.sp,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center
+
+                        OutlinedButton(
+                            onClick = { showTermsSheet = true },
+                            shape = RoundedCornerShape(AppRadii.md),
+                            border = BorderStroke(1.dp, palette.cardBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("button_settings_privacy_policy")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PrivacyTip,
+                                contentDescription = null,
+                                tint = palette.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = strings.termsTitle,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { viewModel.signOut() },
+                            shape = RoundedCornerShape(AppRadii.md),
+                            border = BorderStroke(1.dp, AppStatusColors.Danger.copy(alpha = 0.45f)),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AppStatusColors.Danger),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("button_sign_out")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Logout,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.settingsSignOut, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+
+                        Button(
+                            onClick = {
+                                viewModel.clearDeleteAccountError()
+                                showDeleteAccountDialog = true
+                            },
+                            enabled = !isDeletingAccount,
+                            shape = RoundedCornerShape(AppRadii.md),
+                            colors = ButtonDefaults.buttonColors(containerColor = AppStatusColors.Danger),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("button_delete_account")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteForever,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isDeletingAccount) strings.settingsDeletingAccount else strings.settingsDeleteAccount,
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Developer WhatsApp Card + Subtle Version Footer (5-tap version for Admin Portal)
+            item {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "${strings.appName} • v${BuildConfig.VERSION_NAME}",
-                        fontSize = 11.sp,
-                        color = palette.textSecondary.copy(alpha = 0.75f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showFeedbackDialog = true },
+                            shape = RoundedCornerShape(AppRadii.md),
+                            border = BorderStroke(1.dp, palette.cardBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("button_anonymous_feedback")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = palette.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = strings.feedbackButtonLabel,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val shareText = AppReleaseCatalog.buildInviteShareText(profile.stream, isSw)
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, strings.appName)
+                                    putExtra(Intent.EXTRA_TEXT, shareText)
+                                }
+                                context.startActivity(Intent.createChooser(shareIntent, strings.inviteClassmatesTitle))
+                            },
+                            shape = RoundedCornerShape(AppRadii.md),
+                            border = BorderStroke(1.dp, palette.cardBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("button_invite_classmates")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                tint = palette.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = strings.inviteClassmatesTitle,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    ReportErrorQuickActionCard(
+                        profile = profile,
+                        modifier = Modifier.fillMaxWidth()
                     )
+                    DeveloperContactCard()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(AppRadii.sm))
+                            .clickable {
+                                versionTapCount++
+                                if (versionTapCount >= 5) {
+                                    versionTapCount = 0
+                                    viewModel.openAdminPortal()
+                                }
+                            }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${strings.appName} • v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textSecondary.copy(alpha = 0.75f)
+                        )
+                    }
                 }
             }
         }
@@ -1016,9 +1077,12 @@ fun SettingsScreen(
                     showDeleteAccountDialog = false
                 }
             },
+            containerColor = palette.surface,
+            shape = RoundedCornerShape(AppRadii.xl),
             title = {
                 Text(
                     text = strings.settingsDeleteAccountConfirmTitle,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = palette.textPrimary
                 )
@@ -1028,18 +1092,19 @@ fun SettingsScreen(
                     Text(
                         text = strings.settingsDeleteAccountConfirmBody,
                         color = palette.textSecondary,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         lineHeight = 19.sp
                     )
                     if (!deleteAccountError.isNullOrBlank()) {
                         Surface(
-                            color = Color(0xFFD63031).copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(10.dp),
+                            color = AppStatusColors.Danger.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(AppRadii.xs),
+                            border = BorderStroke(1.dp, AppStatusColors.Danger.copy(alpha = 0.3f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = deleteAccountError.orEmpty(),
-                                color = Color(0xFFD63031),
+                                color = AppStatusColors.Danger,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
                                 modifier = Modifier.padding(10.dp)
@@ -1056,7 +1121,8 @@ fun SettingsScreen(
                         }
                     },
                     enabled = !isDeletingAccount,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD63031)),
+                    shape = RoundedCornerShape(AppRadii.sm),
+                    colors = ButtonDefaults.buttonColors(containerColor = AppStatusColors.Danger),
                     modifier = Modifier.testTag("button_confirm_delete_account")
                 ) {
                     if (isDeletingAccount) {
@@ -1095,8 +1161,15 @@ fun SettingsScreen(
 
         AlertDialog(
             onDismissRequest = { showSwitchGroupDialog = false },
+            containerColor = palette.surface,
+            shape = RoundedCornerShape(AppRadii.xl),
             title = {
-                Text(strings.switchProgrammeTitle, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                Text(
+                    text = strings.switchProgrammeTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary
+                )
             },
             text = {
                 Box(modifier = Modifier.heightIn(max = 420.dp)) {
@@ -1120,9 +1193,10 @@ fun SettingsScreen(
                         )
                         showSwitchGroupDialog = false
                     },
+                    shape = RoundedCornerShape(AppRadii.sm),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.primary)
                 ) {
-                    Text(strings.applyLabel, color = Color.White)
+                    Text(strings.applyLabel, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -1187,7 +1261,7 @@ private fun SoundSelectorRow(
         Box {
             FilledTonalButton(
                 onClick = { expanded = true },
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(AppRadii.sm),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(text = currentSoundName, fontSize = 12.sp)
@@ -1226,8 +1300,9 @@ private fun ReliabilityStatusRow(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(AppRadii.sm))
             .background(palette.surfaceVariant.copy(alpha = 0.45f))
+            .border(1.dp, palette.cardBorder.copy(alpha = 0.25f), RoundedCornerShape(AppRadii.sm))
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(
@@ -1237,7 +1312,7 @@ private fun ReliabilityStatusRow(
             Icon(
                 imageVector = if (isGranted) Icons.Default.CheckCircle else Icons.Default.WarningAmber,
                 contentDescription = null,
-                tint = if (isGranted) Color(0xFF00B894) else Color(0xFFE17055),
+                tint = if (isGranted) AppStatusColors.Success else AppStatusColors.WarningCoral,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
@@ -1261,12 +1336,12 @@ private fun ReliabilityStatusRow(
                 text = activeLabel,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF00B894)
+                color = AppStatusColors.Success
             )
         } else {
             FilledTonalButton(
                 onClick = onAction,
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(AppRadii.xs),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                 modifier = Modifier.heightIn(min = 38.dp)
             ) {

@@ -28,7 +28,11 @@ class RealtimeAnnouncementListener(
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.w(tag, "Realtime background coroutine caught exception", throwable)
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
     private var webSocket: WebSocket? = null
     private var heartbeatJob: Job? = null
     private var reconnectJob: Job? = null
@@ -123,7 +127,11 @@ class RealtimeAnnouncementListener(
             put("payload", payload)
             put("ref", (refCounter++).toString())
         }
-        ws.send(joinFrame.toString())
+        try {
+            ws.send(joinFrame.toString())
+        } catch (e: Exception) {
+            Log.w(tag, "Failed sending join frame for $tableName", e)
+        }
     }
 
     private fun startHeartbeat(ws: WebSocket) {
@@ -137,7 +145,12 @@ class RealtimeAnnouncementListener(
                     put("payload", JSONObject())
                     put("ref", (refCounter++).toString())
                 }
-                ws.send(beat.toString())
+                try {
+                    ws.send(beat.toString())
+                } catch (e: Exception) {
+                    Log.w(tag, "Heartbeat send failed", e)
+                    break
+                }
             }
         }
     }

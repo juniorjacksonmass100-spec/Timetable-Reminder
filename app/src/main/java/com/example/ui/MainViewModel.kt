@@ -303,15 +303,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            repository.rolloverRoutinesForNewDayIfNeeded()
-            repository.ensureAndRefreshProgramsCatalog()
-            checkForUpdatesInternal(manual = false)
-            refreshActiveUsersCountInternal()
-            val profile = repository.getUserProfileSync()
-            if (profile != null && (profile.isLoggedIn || profile.isOnboarded)) {
-                repository.syncOfficialTestsForUser(profile.university, profile.stream)
-                realtimeListener.start(profile.accessToken.takeIf { it.isNotBlank() })
-                recordDailyAppStreakInternal()
+            try {
+                repository.rolloverRoutinesForNewDayIfNeeded()
+                repository.ensureAndRefreshProgramsCatalog()
+                checkForUpdatesInternal(manual = false)
+                refreshActiveUsersCountInternal()
+                val profile = repository.getUserProfileSync()
+                if (profile != null && (profile.isLoggedIn || profile.isOnboarded)) {
+                    repository.syncOfficialTestsForUser(profile.university, profile.stream)
+                    realtimeListener.start(profile.accessToken.takeIf { it.isNotBlank() })
+                    recordDailyAppStreakInternal()
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("MainViewModel", "Startup background sync failed safely", t)
             }
         }
 
@@ -388,11 +392,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshDailyStates() {
         _todayDateKey.value = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         viewModelScope.launch(Dispatchers.IO) {
-            repository.rolloverRoutinesForNewDayIfNeeded()
-            repository.syncOfficialTestsForUser()
-            recordDailyAppStreakInternal()
-            checkForUpdatesInternal(manual = false)
-            refreshActiveUsersCountInternal()
+            try {
+                repository.rolloverRoutinesForNewDayIfNeeded()
+                repository.syncOfficialTestsForUser()
+                recordDailyAppStreakInternal()
+                checkForUpdatesInternal(manual = false)
+                refreshActiveUsersCountInternal()
+            } catch (t: Throwable) {
+                android.util.Log.w("MainViewModel", "Daily resume refresh failed safely", t)
+            }
         }
         refreshFocusStateFromPrefs()
     }

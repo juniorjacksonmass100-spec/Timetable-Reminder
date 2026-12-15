@@ -71,6 +71,8 @@ import com.example.data.model.AnnouncementEntity
 import com.example.data.model.TimetableItem
 import com.example.i18n.AppStrings
 import com.example.i18n.LocalAppStrings
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -196,7 +198,7 @@ fun StatusUpdatesQuickActionCard(
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
     val hasUnread = unreadCount > 0
-    val accentColor = if (hasUnread) Color(0xFF00B894) else palette.primary
+    val accentColor = if (hasUnread) AppStatusColors.Success else palette.primary
     val badgeText = if (hasUnread) {
         strings.statusUpdatesUnreadBadge(unreadCount)
     } else {
@@ -205,14 +207,14 @@ fun StatusUpdatesQuickActionCard(
 
     Surface(
         color = palette.cardBackground,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(AppRadii.md),
         border = BorderStroke(
             width = 1.dp,
-            color = if (hasUnread) accentColor.copy(alpha = 0.55f) else palette.cardBorder.copy(alpha = 0.35f)
+            color = if (hasUnread) accentColor.copy(alpha = 0.55f) else palette.cardBorder.copy(alpha = 0.45f)
         ),
         modifier = modifier
             .height(84.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(AppRadii.md))
             .clickable(onClick = onClick)
             .testTag("quick_action_status_updates")
     ) {
@@ -279,10 +281,11 @@ fun StatusUpdatesCategoryDialog(
     ) {
         Surface(
             color = palette.surface,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(AppRadii.xl),
+            border = BorderStroke(1.dp, palette.cardStrokeBrush),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .widthIn(max = 500.dp)
+                .widthIn(max = 520.dp)
                 .testTag("status_updates_category_dialog")
         ) {
             Column(

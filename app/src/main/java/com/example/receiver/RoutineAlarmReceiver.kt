@@ -154,6 +154,8 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
                 }
 
                 AlarmScheduler.rescheduleAll(appContext)
+            } catch (t: Throwable) {
+                android.util.Log.e("RoutineAlarmReceiver", "Error handling triggered alarm", t)
             } finally {
                 pendingResult.finish()
             }

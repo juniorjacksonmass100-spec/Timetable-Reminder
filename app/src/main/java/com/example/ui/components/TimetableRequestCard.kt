@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.i18n.LocalAppStrings
+import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalTimeThemePalette
 
 fun buildTimetableRequestWhatsAppMessage(
@@ -90,7 +91,7 @@ fun TimetableRequestWhatsAppCard(
 
     Surface(
         color = palette.surfaceVariant.copy(alpha = 0.5f),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(AppRadii.md),
         border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.35f)),
         modifier = modifier
             .fillMaxWidth()
@@ -101,7 +102,7 @@ fun TimetableRequestWhatsAppCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(AppRadii.md))
                     .clickable(enabled = enabled) { expanded = !expanded }
                     .padding(horizontal = 14.dp, vertical = 12.dp)
                     .testTag("auth_request_timetable_toggle")
@@ -158,7 +159,8 @@ fun TimetableRequestWhatsAppCard(
                         placeholder = { Text(if (isSw) "mf. UDSM, CBE, Mzumbe, Ardhi" else "e.g. UDSM, CBE, Mzumbe, Ardhi") },
                         singleLine = true,
                         enabled = enabled,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppRadii.sm),
+                        colors = premiumOutlinedFieldColors(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("request_uni_input")
@@ -174,7 +176,8 @@ fun TimetableRequestWhatsAppCard(
                         placeholder = { Text(if (isSw) "mf. Shahada ya Sayansi ya Kompyuta - Mwaka 1" else "e.g. BSc Computer Science - Year 1") },
                         singleLine = true,
                         enabled = enabled,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppRadii.sm),
+                        colors = premiumOutlinedFieldColors(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("request_course_input")
@@ -187,7 +190,8 @@ fun TimetableRequestWhatsAppCard(
                         placeholder = { Text(if (isSw) "Mkondo, kampasi au kundi la semina" else "Stream, campus, or tutorial group") },
                         minLines = 2,
                         enabled = enabled,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppRadii.sm),
+                        colors = premiumOutlinedFieldColors(),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("request_notes_input")

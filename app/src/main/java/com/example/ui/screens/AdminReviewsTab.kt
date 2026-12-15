@@ -42,6 +42,10 @@ import com.example.cloud.ReviewGroupFilter
 import com.example.cloud.ReviewOutreachHelper
 import com.example.cloud.ReviewSentiment
 import com.example.data.UniversityTimetablesCatalog
+import com.example.ui.components.premiumOutlinedFieldColors
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
+import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
 import kotlinx.coroutines.launch
 
@@ -331,7 +335,8 @@ fun AdminReviewsTab(
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("reviews_search_input")
@@ -539,16 +544,22 @@ private fun MonthlyCycleProgressCard(
     onRefresh: () -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
+    val perf = LocalDevicePerformance.current
     val targetFraction = if (totalEligible <= 0) 0f else (textedCount.toFloat() / totalEligible.toFloat()).coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = targetFraction,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        animationSpec = if (perf.reducedMotion) {
+            androidx.compose.animation.core.tween(150)
+        } else {
+            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+        },
         label = "monthly_review_progress"
     )
-    val liveGreen = Color(0xFF00B894)
+    val liveGreen = AppStatusColors.Success
 
     Card(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(AppRadii.lg),
+        border = BorderStroke(1.dp, palette.cardStrokeBrush),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         modifier = Modifier
             .fillMaxWidth()
@@ -685,8 +696,8 @@ private fun PhoneReviewStudentCard(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.25f)),
+        shape = RoundedCornerShape(AppRadii.md),
+        border = BorderStroke(1.dp, palette.cardStrokeBrush),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("review_student_card_${student.id}")

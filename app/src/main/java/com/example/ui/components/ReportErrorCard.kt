@@ -29,6 +29,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.BuildConfig
 import com.example.data.model.UserProfile
 import com.example.i18n.LocalAppStrings
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 
 fun buildReportErrorMessage(
@@ -72,11 +74,11 @@ fun ReportErrorQuickActionCard(
 
     Surface(
         color = palette.cardBackground,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(AppRadii.md),
         border = BorderStroke(1.dp, whatsAppGreen.copy(alpha = 0.35f)),
         modifier = modifier
             .height(84.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(AppRadii.md))
             .clickable { showDialog = true }
             .testTag("quick_action_report_error")
     ) {
@@ -166,9 +168,11 @@ internal fun ReportErrorDialog(
     ) {
         Surface(
             color = palette.surface,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(AppRadii.xl),
+            border = BorderStroke(1.dp, palette.cardStrokeBrush),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
+                .widthIn(max = 580.dp)
                 .heightIn(max = 640.dp)
                 .testTag("report_error_dialog")
         ) {
@@ -252,7 +256,8 @@ internal fun ReportErrorDialog(
                         )
                     },
                     minLines = 3,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("report_details_input")

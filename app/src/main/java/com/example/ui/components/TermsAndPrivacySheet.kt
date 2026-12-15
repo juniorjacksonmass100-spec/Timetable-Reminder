@@ -19,8 +19,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.BorderStroke
 import com.example.data.AppReleaseCatalog
 import com.example.i18n.LocalAppStrings
+import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalTimeThemePalette
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,11 +39,17 @@ fun TermsAndPrivacySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
-        contentColor = palette.textPrimary
+        contentColor = palette.textPrimary,
+        shape = RoundedCornerShape(topStart = AppRadii.xl, topEnd = AppRadii.xl)
     ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.TopCenter
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 640.dp)
                 .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 20.dp)
@@ -229,6 +237,7 @@ fun TermsAndPrivacySheet(
                 }
             }
         }
+        }
     }
 }
 
@@ -240,7 +249,8 @@ private fun PolicySection(
     val palette = LocalTimeThemePalette.current
     Surface(
         color = palette.cardBackground,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(AppRadii.md),
+        border = BorderStroke(1.dp, palette.cardStrokeBrush),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(

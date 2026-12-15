@@ -51,16 +51,19 @@ import com.example.data.StreakMilestoneStage
 import com.example.data.StreakVisitOutcome
 import com.example.i18n.AppStrings
 import com.example.i18n.LocalAppStrings
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
+import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val FlameOuter = Color(0xFFFF6B35)
+private val FlameOuter = AppStatusColors.Flame
 private val FlameMid = Color(0xFFFF9F1C)
-private val FlameCore = Color(0xFFFFD166)
+private val FlameCore = AppStatusColors.Gold
 private val FreezeIce = Color(0xFF4CC9F0)
-private val MintSuccess = Color(0xFF00B894)
+private val MintSuccess = AppStatusColors.Success
 private val CheekRose = Color(0xFFFF8FA3)
 
 /**
@@ -76,12 +79,14 @@ fun StreakMascotCanvas(
     celebrateBurst: Boolean = false,
     isFrozenShielded: Boolean = false
 ) {
+    val perf = LocalDevicePerformance.current
+    val allowInfinite = !reducedMotion && perf.allowDecorativeInfiniteAnim
     val bobPhase: Float
     val flickerScale: Float
     val sparklePulse: Float
     val swayDegrees: Float
 
-    if (!reducedMotion) {
+    if (allowInfinite) {
         val infinite = rememberInfiniteTransition(label = "streak_mascot")
         val animBob by infinite.animateFloat(
             initialValue = 0f,
@@ -130,11 +135,12 @@ fun StreakMascotCanvas(
         swayDegrees = 0f
     }
 
-    val burstProgress = remember { Animatable(if (celebrateBurst && !reducedMotion) 0f else 1f) }
-    val popScale = remember { Animatable(if (celebrateBurst && !reducedMotion) 0.68f else 1f) }
+    val animateBurst = celebrateBurst && !reducedMotion
+    val burstProgress = remember { Animatable(if (animateBurst) 0f else 1f) }
+    val popScale = remember { Animatable(if (animateBurst) 0.68f else 1f) }
 
     LaunchedEffect(celebrateBurst, reducedMotion) {
-        if (celebrateBurst && !reducedMotion) {
+        if (animateBurst) {
             popScale.snapTo(0.68f)
             popScale.animateTo(
                 targetValue = 1f,
@@ -146,7 +152,7 @@ fun StreakMascotCanvas(
             burstProgress.snapTo(0f)
             burstProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 1100, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = if (perf.isLowEndDevice) 650 else 1100, easing = FastOutSlowInEasing)
             )
         } else {
             popScale.snapTo(1f)
@@ -500,10 +506,12 @@ fun DailyStreakBannerCard(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.2.dp, borderBrush),
+        shape = RoundedCornerShape(AppRadii.lg),
+        border = BorderStroke(1.1.dp, borderBrush),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(AppRadii.lg))
             .clickable(onClick = onClick)
             .semantics { contentDescription = cardDescription }
             .testTag("dashboard_streak_banner_card")
@@ -638,12 +646,13 @@ fun CompactStreakBar(
 
     Card(
         colors = CardDefaults.cardColors(containerColor = containerColor),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(AppRadii.lg),
         border = BorderStroke(1.dp, borderBrush),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .heightIn(min = 58.dp)
+            .clip(RoundedCornerShape(AppRadii.lg))
             .clickable(onClick = onClick)
             .semantics {
                 contentDescription = "${strings.appStreakDayCount(streakDays)}. $compactHint"
@@ -766,7 +775,7 @@ fun DailyStreakCelebrationDialog(
         ) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = palette.surface),
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(AppRadii.xl),
                 border = BorderStroke(
                     1.5.dp,
                     Brush.linearGradient(
@@ -778,6 +787,7 @@ fun DailyStreakCelebrationDialog(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .widthIn(max = 460.dp)
                     .testTag("streak_celebration_dialog")
             ) {
                 Column(
@@ -797,7 +807,7 @@ fun DailyStreakCelebrationDialog(
 
                     Text(
                         text = headline,
-                        fontSize = 22.sp,
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
                         color = palette.textPrimary,
                         textAlign = TextAlign.Center
@@ -805,7 +815,7 @@ fun DailyStreakCelebrationDialog(
 
                     Text(
                         text = bodyMessage,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary,
                         textAlign = TextAlign.Center,
                         lineHeight = 19.sp
@@ -886,9 +896,11 @@ fun StreakDetailsDialog(
     Dialog(onDismissRequest = onDismiss) {
         Card(
             colors = CardDefaults.cardColors(containerColor = palette.surface),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(AppRadii.xl),
+            border = BorderStroke(1.dp, palette.cardStrokeBrush),
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 460.dp)
                 .testTag("streak_details_dialog")
         ) {
             Column(
@@ -906,18 +918,18 @@ fun StreakDetailsDialog(
 
                 Text(
                     text = strings.appStreakDetailsTitle,
-                    fontSize = 19.sp,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = palette.textPrimary
                 )
 
                 Surface(
                     color = FlameOuter.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(AppRadii.sm)
                 ) {
                     Text(
                         text = "${stageLabel(streakState.stage, strings)} • ${strings.appStreakDayCount(streakState.currentStreak.coerceAtLeast(1))}",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = FlameOuter,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -926,7 +938,8 @@ fun StreakDetailsDialog(
 
                 Surface(
                     color = palette.cardBackground,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    border = BorderStroke(1.dp, palette.cardStrokeBrush),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -941,7 +954,7 @@ fun StreakDetailsDialog(
 
                 Surface(
                     color = FreezeIce.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
                     border = BorderStroke(1.dp, FreezeIce.copy(alpha = 0.4f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -956,19 +969,20 @@ fun StreakDetailsDialog(
                         ) {
                             Text(
                                 text = "❄️ ${strings.appStreakFreezeRuleTitle}",
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = palette.textPrimary
                             )
                             Text(
                                 text = "${streakState.freezeCount}/${streakState.maxFreezes}",
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = FreezeIce
                             )
                         }
                         Text(
                             text = strings.appStreakFreezeRuleDesc,
+                            style = MaterialTheme.typography.bodySmall,
                             fontSize = 11.sp,
                             color = palette.textSecondary,
                             lineHeight = 16.sp
@@ -976,7 +990,7 @@ fun StreakDetailsDialog(
                         if (streakState.freezeCount < streakState.maxFreezes) {
                             Text(
                                 text = strings.appStreakNextFreezeHint(streakState.daysUntilNextFreeze()),
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.primary
                             )
@@ -984,19 +998,17 @@ fun StreakDetailsDialog(
                     }
                 }
 
-                Button(
+                GradientPrimaryButton(
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
                         .testTag("streak_details_close_button")
                 ) {
                     Text(
                         text = strings.close,
+                        style = MaterialTheme.typography.labelLarge,
                         color = Color.White,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }

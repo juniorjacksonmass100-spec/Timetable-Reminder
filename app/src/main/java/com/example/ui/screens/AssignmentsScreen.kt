@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -28,7 +29,14 @@ import com.example.data.model.TimetableItem
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.LocalBottomNavPadding
+import com.example.ui.components.PremiumEmptyStateCard
+import com.example.ui.components.PremiumSurfaceCard
 import com.example.ui.components.ScreenBackHeader
+import com.example.ui.components.StatusPill
+import com.example.ui.components.premiumOutlinedFieldColors
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 import java.text.SimpleDateFormat
 import java.util.*
@@ -67,6 +75,7 @@ fun AssignmentsScreen(
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
     val isSw = strings.languageCode == "sw"
+    val bottomNavPadding = LocalBottomNavPadding.current
 
     val assignments by viewModel.allAssignments.collectAsState()
     val timetables by viewModel.allTimetables.collectAsState()
@@ -99,154 +108,196 @@ fun AssignmentsScreen(
     val completed = remember(filteredAssignments) { filteredAssignments.filter { it.isCompleted } }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.TopCenter
         ) {
-            ScreenBackHeader(
-                title = "${strings.assignmentsScreenTitle} 📝",
-                subtitle = strings.assignmentsScreenSubtitle,
-                onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
-            )
+            val isWide = maxWidth >= 680.dp
 
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .fillMaxSize()
+                    .widthIn(max = 960.dp)
+                    .padding(horizontal = 20.dp)
             ) {
-                listOf(
-                    "ALL" to strings.assignmentsFilterAll,
-                    "ASSIGNMENT" to strings.assignmentsFilterTasks,
-                    "EXAM" to strings.assignmentsFilterExams
-                ).forEach { (key, label) ->
-                    FilterChip(
-                        selected = selectedCategoryFilter == key,
-                        onClick = { selectedCategoryFilter = key },
-                        label = { Text(label, fontSize = 12.sp, maxLines = 1) },
-                        modifier = Modifier.testTag("filter_assignments_${key.lowercase()}")
-                    )
-                }
-            }
+                ScreenBackHeader(
+                    title = "${strings.assignmentsScreenTitle} 📝",
+                    subtitle = strings.assignmentsScreenSubtitle,
+                    onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
+                )
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 92.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (officialTestsPaused && selectedCategoryFilter != "ASSIGNMENT") {
-                    item(key = "official_tests_suspended_notice") {
-                        val warnColor = Color(0xFFE17055)
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, warnColor.copy(alpha = 0.45f)),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("assignments_suspended_notice")
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        "ALL" to strings.assignmentsFilterAll,
+                        "ASSIGNMENT" to strings.assignmentsFilterTasks,
+                        "EXAM" to strings.assignmentsFilterExams
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = selectedCategoryFilter == key,
+                            onClick = { selectedCategoryFilter = key },
+                            shape = RoundedCornerShape(AppRadii.md),
+                            label = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                            modifier = Modifier.testTag("filter_assignments_${key.lowercase()}")
+                        )
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(top = 6.dp, bottom = 92.dp + bottomNavPadding),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (officialTestsPaused && selectedCategoryFilter != "ASSIGNMENT") {
+                        item(key = "official_tests_suspended_notice") {
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
+                                border = BorderStroke(1.dp, AppStatusColors.WarningCoral.copy(alpha = 0.45f)),
+                                shape = RoundedCornerShape(AppRadii.md),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .background(warnColor.copy(alpha = 0.08f))
-                                    .padding(14.dp)
+                                    .testTag("assignments_suspended_notice")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.WarningAmber,
-                                    contentDescription = strings.timetableSuspendedTitle,
-                                    tint = warnColor,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = profile.timetableSuspensionMessage.ifBlank { strings.timetableSuspendedTestsNotice },
-                                    fontSize = 12.sp,
-                                    color = palette.textPrimary,
-                                    lineHeight = 17.sp
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(AppStatusColors.WarningCoral.copy(alpha = 0.08f))
+                                        .padding(14.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.WarningAmber,
+                                        contentDescription = strings.timetableSuspendedTitle,
+                                        tint = AppStatusColors.WarningCoral,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = profile.timetableSuspensionMessage.ifBlank { strings.timetableSuspendedTestsNotice },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textPrimary
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                if (filteredAssignments.isEmpty()) {
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                            shape = RoundedCornerShape(20.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(28.dp)
-                            ) {
-                                Text("📝", fontSize = 36.sp)
-                                Spacer(modifier = Modifier.height(8.dp))
+
+                    if (filteredAssignments.isEmpty()) {
+                        item {
+                            PremiumEmptyStateCard(
+                                icon = Icons.Default.AssignmentTurnedIn,
+                                title = strings.assignmentsEmptyTitle,
+                                body = strings.assignmentsEmptyBody,
+                                ctaLabel = strings.assignmentsAddButton,
+                                onCtaClick = {
+                                    editingAssignment = null
+                                    showDialog = true
+                                }
+                            )
+                        }
+                    } else {
+                        if (pending.isNotEmpty()) {
+                            item {
                                 Text(
-                                    text = strings.assignmentsEmptyTitle,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    text = "${strings.assignmentsPendingSection} (${pending.size})",
+                                    style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = palette.textPrimary
+                                    color = palette.primary
                                 )
+                            }
+                            if (isWide) {
+                                val pairs = pending.chunked(2)
+                                items(pairs, key = { row -> "p_${row.joinToString("_") { it.id.toString() }}" }) { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        rowItems.forEach { item ->
+                                            AssignmentCard(
+                                                item = item,
+                                                isSw = isSw,
+                                                onToggle = { viewModel.toggleAssignment(item) },
+                                                onEdit = {
+                                                    editingAssignment = item
+                                                    showDialog = true
+                                                },
+                                                onDelete = { viewModel.deleteAssignment(item) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                items(pending, key = { "asg_p_${it.id}" }) { item ->
+                                    AssignmentCard(
+                                        item = item,
+                                        isSw = isSw,
+                                        onToggle = { viewModel.toggleAssignment(item) },
+                                        onEdit = {
+                                            editingAssignment = item
+                                            showDialog = true
+                                        },
+                                        onDelete = { viewModel.deleteAssignment(item) }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (completed.isNotEmpty()) {
+                            item {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = strings.assignmentsEmptyBody,
-                                    fontSize = 13.sp,
-                                    color = palette.textSecondary
+                                    text = "${strings.assignmentsCompletedSection} (${completed.size})",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AppStatusColors.Success
                                 )
                             }
-                        }
-                    }
-                } else {
-                    if (pending.isNotEmpty()) {
-                        item {
-                            Text(
-                                text = "${strings.assignmentsPendingSection} (${pending.size})",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.primary
-                            )
-                        }
-                        items(pending, key = { "asg_p_${it.id}" }) { item ->
-                            AssignmentCard(
-                                item = item,
-                                isSw = isSw,
-                                onToggle = { viewModel.toggleAssignment(item) },
-                                onEdit = {
-                                    editingAssignment = item
-                                    showDialog = true
-                                },
-                                onDelete = { viewModel.deleteAssignment(item) }
-                            )
-                        }
-                    }
-
-                    if (completed.isNotEmpty()) {
-                        item {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "${strings.assignmentsCompletedSection} (${completed.size})",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF00B894)
-                            )
-                        }
-                        items(completed, key = { "asg_c_${it.id}" }) { item ->
-                            AssignmentCard(
-                                item = item,
-                                isSw = isSw,
-                                onToggle = { viewModel.toggleAssignment(item) },
-                                onEdit = {
-                                    editingAssignment = item
-                                    showDialog = true
-                                },
-                                onDelete = { viewModel.deleteAssignment(item) }
-                            )
+                            if (isWide) {
+                                val pairs = completed.chunked(2)
+                                items(pairs, key = { row -> "c_${row.joinToString("_") { it.id.toString() }}" }) { rowItems ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        rowItems.forEach { item ->
+                                            AssignmentCard(
+                                                item = item,
+                                                isSw = isSw,
+                                                onToggle = { viewModel.toggleAssignment(item) },
+                                                onEdit = {
+                                                    editingAssignment = item
+                                                    showDialog = true
+                                                },
+                                                onDelete = { viewModel.deleteAssignment(item) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        if (rowItems.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            } else {
+                                items(completed, key = { "asg_c_${it.id}" }) { item ->
+                                    AssignmentCard(
+                                        item = item,
+                                        isSw = isSw,
+                                        onToggle = { viewModel.toggleAssignment(item) },
+                                        onEdit = {
+                                            editingAssignment = item
+                                            showDialog = true
+                                        },
+                                        onDelete = { viewModel.deleteAssignment(item) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -264,7 +315,7 @@ fun AssignmentsScreen(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .navigationBarsPadding()
-                .padding(20.dp)
+                .padding(end = 20.dp, bottom = 20.dp + bottomNavPadding)
                 .testTag("fab_add_assignment")
         ) {
             Icon(Icons.Default.Add, contentDescription = strings.assignmentsAddButton)
@@ -331,7 +382,8 @@ private fun AssignmentCard(
     isSw: Boolean,
     onToggle: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
@@ -359,8 +411,8 @@ private fun AssignmentCard(
         }
     }
     val categoryBadge = when (item.itemCategory.uppercase()) {
-        "CAT" -> "CAT" to Color(0xFFE17055)
-        "UE_EXAM" -> strings.assignmentTypeExam to Color(0xFFD63031)
+        "CAT" -> "CAT" to AppStatusColors.WarningCoral
+        "UE_EXAM" -> strings.assignmentTypeExam to AppStatusColors.Danger
         else -> null
     }
     val moduleLabel = listOf(item.courseCode, item.courseName)
@@ -378,20 +430,15 @@ private fun AssignmentCard(
         if (item.notifyAtDueTime) add("Due")
     }
 
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (item.isCompleted) palette.cardBackground.copy(alpha = 0.72f) else palette.cardBackground
-        ),
-        shape = RoundedCornerShape(18.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("assignment_card_${item.id}")
+    PremiumSurfaceCard(
+        modifier = modifier.testTag("assignment_card_${item.id}"),
+        shape = RoundedCornerShape(AppRadii.lg),
+        containerColor = if (item.isCompleted) palette.cardBackground.copy(alpha = 0.72f) else palette.cardBackground,
+        contentPadding = 14.dp
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp)
+            modifier = Modifier.fillMaxWidth()
         ) {
             IconButton(
                 onClick = onToggle,
@@ -402,7 +449,7 @@ private fun AssignmentCard(
                 Icon(
                     imageVector = if (item.isCompleted) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
                     contentDescription = if (item.isCompleted) strings.done else strings.notifActionMarkDone,
-                    tint = if (item.isCompleted) Color(0xFF00B894) else palette.primary,
+                    tint = if (item.isCompleted) AppStatusColors.Success else palette.primary,
                     modifier = Modifier.size(26.dp)
                 )
             }
@@ -416,56 +463,26 @@ private fun AssignmentCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (isOfficial) {
-                        Surface(
-                            color = palette.primary.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = strings.officialBadge,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.primary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        StatusPill(text = strings.officialBadge, accentColor = palette.primary)
                     }
                     if (categoryBadge != null) {
-                        Surface(
-                            color = categoryBadge.second.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = categoryBadge.first,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = categoryBadge.second,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        StatusPill(text = categoryBadge.first, accentColor = categoryBadge.second)
                     }
                     if (countdownLabel != null) {
-                        Surface(
-                            color = if (isOverdue) Color(0xFFD63031).copy(alpha = 0.14f) else palette.secondary.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = "⏱ $countdownLabel",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isOverdue) Color(0xFFD63031) else palette.textPrimary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        StatusPill(
+                            text = "⏱ $countdownLabel",
+                            accentColor = if (isOverdue) AppStatusColors.Danger else palette.secondary
+                        )
                     }
                 }
                 if (isOfficial || categoryBadge != null || countdownLabel != null) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(5.dp))
                 }
 
                 Text(
                     text = item.title,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
                     color = if (item.isCompleted) palette.textSecondary else palette.textPrimary,
                     textDecoration = if (item.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
                     maxLines = 2,
@@ -475,7 +492,7 @@ private fun AssignmentCard(
                 if (moduleLabel.isNotBlank()) {
                     Text(
                         text = moduleLabel,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.primary,
                         maxLines = 1,
@@ -490,6 +507,7 @@ private fun AssignmentCard(
                 if (metaParts.isNotEmpty()) {
                     Text(
                         text = metaParts.joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall,
                         fontSize = 11.sp,
                         color = palette.textSecondary,
                         maxLines = if (isOfficial) 3 else 1,
@@ -497,44 +515,29 @@ private fun AssignmentCard(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Surface(
-                        color = if (isOverdue) Color(0xFFE17055).copy(alpha = 0.16f) else palette.primary.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(6.dp)
-                    ) {
-                        Text(
-                            text = if (isOverdue) "${strings.assignmentsOverdueBadge} • $dateStr" else strings.assignmentsDueAt(dateStr),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isOverdue) Color(0xFFE17055) else palette.primary,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
+                    StatusPill(
+                        text = if (isOverdue) "${strings.assignmentsOverdueBadge} • $dateStr" else strings.assignmentsDueAt(dateStr),
+                        accentColor = if (isOverdue) AppStatusColors.WarningCoral else palette.primary
+                    )
                     if (!item.isCompleted && enabledStages.isNotEmpty()) {
-                        Surface(
-                            color = Color(0xFF00B894).copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(6.dp)
-                        ) {
-                            Text(
-                                text = "🔔 ${enabledStages.joinToString("/")}",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF00B894),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                        StatusPill(
+                            text = "🔔 ${enabledStages.joinToString("/")}",
+                            accentColor = AppStatusColors.Success
+                        )
                     }
                 }
 
                 if (item.notes.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = item.notes,
+                        style = MaterialTheme.typography.bodySmall,
                         fontSize = 11.sp,
                         color = palette.textSecondary,
                         maxLines = if (isOfficial) 4 else 2,
@@ -562,7 +565,7 @@ private fun AssignmentCard(
                     Icon(
                         Icons.Default.Delete,
                         contentDescription = strings.delete,
-                        tint = palette.textSecondary.copy(alpha = 0.7f),
+                        tint = AppStatusColors.WarningCoral,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -672,9 +675,12 @@ fun AddEditAssignmentDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(AppRadii.xl),
+        containerColor = palette.surface,
         title = {
             Text(
                 text = if (existing == null) strings.assignmentsDialogAddTitle else strings.assignmentsDialogEditTitle,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = palette.textPrimary
             )
@@ -688,7 +694,7 @@ fun AddEditAssignmentDialog(
             ) {
                 Text(
                     text = strings.assignmentTypeLabel,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary
                 )
@@ -732,6 +738,8 @@ fun AddEditAssignmentDialog(
                         )
                     },
                     singleLine = true,
+                    colors = premiumOutlinedFieldColors(),
+                    shape = RoundedCornerShape(AppRadii.md),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_assignment_title")
@@ -747,10 +755,11 @@ fun AddEditAssignmentDialog(
 
                     Surface(
                         color = palette.surfaceVariant.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppRadii.md),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(AppRadii.md))
                             .clickable(enabled = moduleOptions.isNotEmpty()) { showModuleMenu = true }
                             .testTag("picker_assignment_module")
                     ) {
@@ -815,6 +824,8 @@ fun AddEditAssignmentDialog(
                         onValueChange = { courseName = it },
                         label = { Text(strings.assignmentsModuleLabel) },
                         singleLine = true,
+                        colors = premiumOutlinedFieldColors(),
+                        shape = RoundedCornerShape(AppRadii.md),
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -824,6 +835,8 @@ fun AddEditAssignmentDialog(
                     onValueChange = { lecturer = it },
                     label = { Text(strings.assignmentsLecturerLabel) },
                     singleLine = true,
+                    colors = premiumOutlinedFieldColors(),
+                    shape = RoundedCornerShape(AppRadii.md),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_assignment_lecturer")
@@ -834,6 +847,8 @@ fun AddEditAssignmentDialog(
                     onValueChange = { venue = it },
                     label = { Text(strings.assignmentVenueLabel) },
                     singleLine = true,
+                    colors = premiumOutlinedFieldColors(),
+                    shape = RoundedCornerShape(AppRadii.md),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_assignment_venue")
@@ -841,7 +856,7 @@ fun AddEditAssignmentDialog(
 
                 Text(
                     text = "${strings.assignmentsDueDateLabel}:",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary
                 )
@@ -852,7 +867,7 @@ fun AddEditAssignmentDialog(
                 ) {
                     OutlinedButton(
                         onClick = { showDatePicker = true },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppRadii.md),
                         modifier = Modifier
                             .weight(1.3f)
                             .heightIn(min = 48.dp)
@@ -864,7 +879,7 @@ fun AddEditAssignmentDialog(
                     }
                     OutlinedButton(
                         onClick = { showTimePicker = true },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(AppRadii.md),
                         modifier = Modifier
                             .weight(0.9f)
                             .heightIn(min = 48.dp)
@@ -878,7 +893,7 @@ fun AddEditAssignmentDialog(
 
                 Text(
                     text = "${strings.assignmentsReminderStagesLabel}:",
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = palette.textPrimary
                 )
@@ -946,17 +961,20 @@ fun AddEditAssignmentDialog(
                     value = notes,
                     onValueChange = { notes = it },
                     label = { Text(strings.remindersNotesField) },
+                    colors = premiumOutlinedFieldColors(),
+                    shape = RoundedCornerShape(AppRadii.md),
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 // Alert sound picker
                 Box(modifier = Modifier.fillMaxWidth()) {
                     Surface(
-                        color = palette.surfaceVariant.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(12.dp),
+                        color = palette.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(AppRadii.md),
+                        border = BorderStroke(1.dp, palette.cardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(AppRadii.md))
                             .clickable { showSoundMenu = true }
                     ) {
                         Row(
@@ -1028,10 +1046,11 @@ fun AddEditAssignmentDialog(
                         )
                     }
                 },
+                shape = RoundedCornerShape(AppRadii.md),
                 colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
                 modifier = Modifier.testTag("btn_save_assignment")
             ) {
-                Text(strings.save, color = Color.White)
+                Text(strings.save, color = Color.White, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -1101,8 +1120,10 @@ fun AddEditAssignmentDialog(
 
         AlertDialog(
             onDismissRequest = { showTimePicker = false },
+            shape = RoundedCornerShape(AppRadii.xl),
+            containerColor = palette.surface,
             title = {
-                Text(strings.remindersPickTime, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+                Text(strings.remindersPickTime, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = palette.textPrimary)
             },
             text = {
                 Box(
@@ -1125,9 +1146,10 @@ fun AddEditAssignmentDialog(
                         dueDateMillis = updated.timeInMillis
                         showTimePicker = false
                     },
+                    shape = RoundedCornerShape(AppRadii.md),
                     colors = ButtonDefaults.buttonColors(containerColor = palette.primary)
                 ) {
-                    Text(strings.ok, color = Color.White)
+                    Text(strings.ok, color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {

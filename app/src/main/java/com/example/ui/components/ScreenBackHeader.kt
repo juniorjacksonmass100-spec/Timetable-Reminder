@@ -1,9 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -17,7 +18,7 @@ import com.example.ui.theme.LocalTimeThemePalette
 
 /**
  * Shared top navigation header for secondary screens with a 48dp Back-to-Home action,
- * screen title, subtitle, and optional trailing action slot.
+ * Space Grotesk display title, Inter subtitle, and optional trailing action slot.
  */
 @Composable
 fun ScreenBackHeader(
@@ -32,15 +33,16 @@ fun ScreenBackHeader(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 10.dp)
+            .padding(top = 12.dp, bottom = 12.dp)
     ) {
         Surface(
             color = palette.cardBackground,
             shape = CircleShape,
-            shadowElevation = 2.dp,
+            border = BorderStroke(1.dp, palette.cardStrokeBrush),
+            shadowElevation = 0.dp,
             modifier = Modifier.size(48.dp)
         ) {
             IconButton(
@@ -50,14 +52,14 @@ fun ScreenBackHeader(
                     .testTag("button_back_home")
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = strings.back,
                     tint = palette.textPrimary
                 )
             }
         }
 
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,

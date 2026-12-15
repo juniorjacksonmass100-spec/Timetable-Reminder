@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.sp
 import com.example.cloud.CloudSyncClient
 import com.example.data.model.UserProfile
 import com.example.i18n.LocalAppStrings
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 import kotlinx.coroutines.launch
 
@@ -49,6 +51,8 @@ fun AnonymousFeedbackDialog(
 
     AlertDialog(
         onDismissRequest = { if (!isSending) onDismiss() },
+        containerColor = palette.surface,
+        shape = RoundedCornerShape(AppRadii.xl),
         title = {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -109,7 +113,8 @@ fun AnonymousFeedbackDialog(
                     placeholder = { Text(strings.feedbackInputHint, fontSize = 12.sp) },
                     minLines = 4,
                     maxLines = 7,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = premiumOutlinedFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("input_anonymous_feedback")
@@ -119,7 +124,7 @@ fun AnonymousFeedbackDialog(
                     Text(
                         text = errorText.orEmpty(),
                         fontSize = 11.sp,
-                        color = Color(0xFFD63031)
+                        color = AppStatusColors.Danger
                     )
                 }
             }

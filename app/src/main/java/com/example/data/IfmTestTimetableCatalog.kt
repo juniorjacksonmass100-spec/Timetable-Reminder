@@ -49,10 +49,14 @@ object IfmTestTimetableCatalog {
         if (cachedTests != null) return
         synchronized(this) {
             if (cachedTests != null) return
-            val jsonText = context.assets.open("ifm_test_timetables.json")
-                .bufferedReader()
-                .use { it.readText() }
-            parseJson(jsonText)
+            runCatching {
+                val jsonText = context.assets.open("ifm_test_timetables.json")
+                    .bufferedReader()
+                    .use { it.readText() }
+                parseJson(jsonText)
+            }.onFailure {
+                cachedTests = emptyList()
+            }
         }
     }
 

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -47,9 +49,14 @@ import com.example.ui.AuthUiState
 import com.example.ui.MainViewModel
 import com.example.ui.components.CascadingProgramSelector
 import com.example.ui.components.DeveloperContactCard
+import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.PremiumSurfaceCard
 import com.example.ui.components.ProgramSelection
 import com.example.ui.components.TermsAndPrivacySheet
 import com.example.ui.components.TimetableRequestWhatsAppCard
+import com.example.ui.components.premiumOutlinedFieldColors
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -95,137 +102,138 @@ fun AuthScreen(
     val isLoading = authState is AuthUiState.Loading
     val scrollState = rememberScrollState()
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.TopCenter
     ) {
-        // Compact English / Kiswahili Switcher at top
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 520.dp)
+                .verticalScroll(scrollState)
+                .padding(horizontal = 22.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Surface(
-                color = palette.cardBackground.copy(alpha = 0.85f),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.border(
-                    width = 1.dp,
-                    color = palette.cardBorder.copy(alpha = 0.4f),
-                    shape = RoundedCornerShape(18.dp)
-                )
+            // Compact English / Kiswahili Switcher at top
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Surface(
+                    color = palette.cardBackground,
+                    shape = RoundedCornerShape(AppRadii.lg),
+                    border = BorderStroke(1.dp, palette.cardStrokeBrush)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Language,
-                        contentDescription = strings.settingsLanguageTitle,
-                        tint = palette.primary,
-                        modifier = Modifier
-                            .padding(start = 4.dp, end = 2.dp)
-                            .size(16.dp)
-                    )
-                    listOf("en" to "English", "sw" to "Kiswahili").forEach { (code, label) ->
-                        val selected = profile.language.equals(code, ignoreCase = true)
-                        Surface(
-                            color = if (selected) palette.primary else Color.Transparent,
-                            shape = RoundedCornerShape(12.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Language,
+                            contentDescription = strings.settingsLanguageTitle,
+                            tint = palette.primary,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { viewModel.setLanguage(code) }
-                                .testTag("auth_lang_$code")
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) Color.White else palette.textPrimary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
+                                .padding(start = 4.dp, end = 2.dp)
+                                .size(16.dp)
+                        )
+                        listOf("en" to "English", "sw" to "Kiswahili").forEach { (code, label) ->
+                            val selected = profile.language.equals(code, ignoreCase = true)
+                            Surface(
+                                color = if (selected) palette.primary else Color.Transparent,
+                                shape = RoundedCornerShape(AppRadii.sm),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(AppRadii.sm))
+                                    .clickable { viewModel.setLanguage(code) }
+                                    .testTag("auth_lang_$code")
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) Color.White else palette.textPrimary,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-        // App Emblem
-        Box(
-            modifier = Modifier
-                .size(84.dp)
-                .clip(CircleShape)
-                .background(palette.primary.copy(alpha = 0.2f))
-                .border(2.dp, palette.primary, CircleShape)
-                .clickable {
-                    logoTapCount++
-                    if (logoTapCount >= 5) {
-                        logoTapCount = 0
-                        onRequestAdminPortal()
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_launcher_studysync),
-                contentDescription = strings.appName,
-                modifier = Modifier.size(66.dp).clip(CircleShape),
-                contentScale = ContentScale.Crop
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Text(
-            text = "${strings.authWelcomeTitle} ✨",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = palette.textPrimary
-        )
-        Text(
-            text = strings.authTagline,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.primary,
-            modifier = Modifier.padding(top = 4.dp)
-        )
-        Text(
-            text = strings.authMotto,
-            fontSize = 13.sp,
-            color = palette.textSecondary,
-            modifier = Modifier.padding(top = 2.dp, bottom = 20.dp)
-        )
-
-        // Sign In / Create Account Toggle Card
-        Card(
-            colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
+            // App Emblem with specular gradient ring
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp)
+                    .size(88.dp)
+                    .clip(CircleShape)
+                    .background(palette.primary.copy(alpha = 0.16f))
+                    .border(2.5.dp, palette.ctaBrush, CircleShape)
+                    .clickable {
+                        logoTapCount++
+                        if (logoTapCount >= 5) {
+                            logoTapCount = 0
+                            onRequestAdminPortal()
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_launcher_studysync),
+                    contentDescription = strings.appName,
+                    modifier = Modifier
+                        .size(72.dp)
+                        .clip(CircleShape),
+                    contentScale = ContentScale.Crop
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = strings.authWelcomeTitle,
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold,
+                color = palette.textPrimary,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = strings.authTagline,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.primary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            Text(
+                text = strings.authMotto,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 2.dp, bottom = 20.dp)
+            )
+
+            // Sign In / Create Account Card
+            PremiumSurfaceCard(
+                shape = RoundedCornerShape(AppRadii.xl),
+                contentPadding = 20.dp
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(palette.surfaceVariant.copy(alpha = 0.6f))
+                        .clip(RoundedCornerShape(AppRadii.md))
+                        .background(palette.surfaceVariant.copy(alpha = 0.65f))
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val tabModifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(AppRadii.sm))
                     Box(
                         modifier = tabModifier
                             .background(if (!isCreateAccountMode) palette.primary else Color.Transparent)
@@ -238,8 +246,8 @@ fun AuthScreen(
                     ) {
                         Text(
                             text = strings.authSignInTab,
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
                             color = if (!isCreateAccountMode) Color.White else palette.textPrimary
                         )
                     }
@@ -255,8 +263,8 @@ fun AuthScreen(
                     ) {
                         Text(
                             text = strings.authSignUpTab,
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
                             color = if (isCreateAccountMode) Color.White else palette.textPrimary
                         )
                     }
@@ -273,7 +281,8 @@ fun AuthScreen(
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                         singleLine = true,
                         enabled = !isLoading,
-                        shape = RoundedCornerShape(14.dp),
+                        colors = premiumOutlinedFieldColors(),
+                        shape = RoundedCornerShape(AppRadii.md),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("auth_input_name")
@@ -295,7 +304,8 @@ fun AuthScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         singleLine = true,
                         enabled = !isLoading,
-                        shape = RoundedCornerShape(14.dp),
+                        colors = premiumOutlinedFieldColors(),
+                        shape = RoundedCornerShape(AppRadii.md),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("auth_input_phone")
@@ -316,7 +326,8 @@ fun AuthScreen(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                         singleLine = true,
                         enabled = !isLoading,
-                        shape = RoundedCornerShape(14.dp),
+                        colors = premiumOutlinedFieldColors(),
+                        shape = RoundedCornerShape(AppRadii.md),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("auth_input_identifier")
@@ -342,7 +353,8 @@ fun AuthScreen(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     singleLine = true,
                     enabled = !isLoading,
-                    shape = RoundedCornerShape(14.dp),
+                    colors = premiumOutlinedFieldColors(),
+                    shape = RoundedCornerShape(AppRadii.md),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("auth_input_password")
@@ -353,8 +365,8 @@ fun AuthScreen(
 
                     Text(
                         text = strings.authAcademicProgTitle,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
                         color = palette.textPrimary
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -371,8 +383,9 @@ fun AuthScreen(
                         Spacer(modifier = Modifier.height(10.dp))
 
                         Surface(
-                            color = palette.primaryContainer.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(12.dp),
+                            color = palette.primaryContainer.copy(alpha = 0.72f),
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.25f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             val grpDesc = if (selection.groupName == "ALL") {
@@ -413,20 +426,20 @@ fun AuthScreen(
 
                     Surface(
                         color = if (termsErrorHighlight && !termsAccepted) {
-                            Color(0xFFFF7675).copy(alpha = 0.14f)
+                            AppStatusColors.Danger.copy(alpha = 0.14f)
                         } else {
                             palette.surfaceVariant.copy(alpha = 0.45f)
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(AppRadii.md),
                         modifier = Modifier
                             .fillMaxWidth()
                             .border(
                                 width = 1.dp,
-                                color = if (termsErrorHighlight && !termsAccepted) Color(0xFFD63031)
-                                else palette.cardBorder.copy(alpha = 0.5f),
-                                shape = RoundedCornerShape(14.dp)
+                                color = if (termsErrorHighlight && !termsAccepted) AppStatusColors.Danger
+                                else palette.cardBorder,
+                                shape = RoundedCornerShape(AppRadii.md)
                             )
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(AppRadii.md))
                             .testTag("auth_terms_row")
                     ) {
                         Row(
@@ -444,7 +457,7 @@ fun AuthScreen(
                                 enabled = !isLoading,
                                 colors = CheckboxDefaults.colors(
                                     checkedColor = palette.primary,
-                                    uncheckedColor = if (termsErrorHighlight) Color(0xFFD63031) else palette.textSecondary
+                                    uncheckedColor = if (termsErrorHighlight) AppStatusColors.Danger else palette.textSecondary
                                 ),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
@@ -469,7 +482,7 @@ fun AuthScreen(
                                 lineHeight = 17.sp,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(AppRadii.xs))
                                     .clickable(enabled = !isLoading) { showTermsSheet = true }
                                     .padding(vertical = 8.dp, horizontal = 4.dp)
                                     .testTag("auth_terms_link")
@@ -482,14 +495,15 @@ fun AuthScreen(
                     is AuthUiState.Error -> {
                         Spacer(modifier = Modifier.height(12.dp))
                         Surface(
-                            color = Color(0xFFFF7675).copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(12.dp),
+                            color = AppStatusColors.Danger.copy(alpha = 0.14f),
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            border = BorderStroke(1.dp, AppStatusColors.Danger.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = state.message,
                                 fontSize = 12.sp,
-                                color = Color(0xFFD63031),
+                                color = AppStatusColors.Danger,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(12.dp)
                             )
@@ -499,7 +513,7 @@ fun AuthScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         Surface(
                             color = palette.primaryContainer,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(AppRadii.sm),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -516,7 +530,9 @@ fun AuthScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 4.dp)
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
@@ -536,7 +552,7 @@ fun AuthScreen(
 
                 Spacer(modifier = Modifier.height(18.dp))
 
-                Button(
+                GradientPrimaryButton(
                     onClick = {
                         if (isCreateAccountMode) {
                             if (!termsAccepted) {
@@ -559,17 +575,16 @@ fun AuthScreen(
                         }
                     },
                     enabled = !isLoading,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
+                    shape = RoundedCornerShape(AppRadii.md),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .heightIn(min = 52.dp)
                         .testTag("auth_submit_button")
                 ) {
                     Text(
                         text = if (isCreateAccountMode) strings.authCreateAccountButton else strings.authSignInButton,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
                         color = Color.White
                     )
                 }
@@ -597,11 +612,11 @@ fun AuthScreen(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(22.dp))
+
+            DeveloperContactCard(onLongClick = onRequestAdminPortal)
         }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        DeveloperContactCard(onLongClick = onRequestAdminPortal)
     }
 
     if (showTermsSheet) {

@@ -22,7 +22,10 @@ import androidx.compose.ui.unit.sp
 import com.example.cloud.CloudSyncClient
 import com.example.cloud.CloudTimetableRow
 import com.example.data.CatalogTimetableEntry
+import androidx.compose.foundation.BorderStroke
 import com.example.data.model.ProgramEntity
+import com.example.ui.components.premiumOutlinedFieldColors
+import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalTimeThemePalette
 import kotlinx.coroutines.launch
 
@@ -184,7 +187,8 @@ fun AdminBulkEditTab(
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(AppRadii.md),
+                border = BorderStroke(1.dp, palette.cardStrokeBrush),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -284,7 +288,8 @@ fun AdminBulkEditTab(
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(AppRadii.md),
+                border = BorderStroke(1.dp, palette.cardStrokeBrush),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -513,6 +518,8 @@ fun EditTimetableRowDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        shape = RoundedCornerShape(AppRadii.xl),
         title = {
             Text(
                 text = "Edit Session (${row.stream})",

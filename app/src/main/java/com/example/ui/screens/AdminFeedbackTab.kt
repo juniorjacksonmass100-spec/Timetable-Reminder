@@ -15,8 +15,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.BorderStroke
 import com.example.cloud.CloudFeedbackMessageRow
 import com.example.cloud.CloudSyncClient
+import com.example.ui.theme.AppRadii
+import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -116,7 +119,8 @@ fun AdminFeedbackTab(
                     val isNew = row.status == "NEW"
                     Card(
                         colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(AppRadii.md),
+                        border = BorderStroke(1.dp, palette.cardStrokeBrush),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
