@@ -37,6 +37,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.BuildConfig
 import com.example.audio.SoundInfo
 import com.example.data.AppReleaseCatalog
+import com.example.data.PlanEntitlementHelper
+import com.example.data.PlanTier
 import com.example.i18n.LocalAppStrings
 import com.example.notification.AlarmScheduler
 import com.example.notification.NotificationHelper
@@ -860,6 +862,99 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // 6b. Plan & Access (60-day grace period tracker, billing disabled until later)
+            item(key = "plan_access_card") {
+                val planStatus = PlanEntitlementHelper.evaluate(profile)
+                val endDateLabel = PlanEntitlementHelper.formatGraceEndDate(planStatus.graceEndsAtMillis, isSw)
+                val (badgeText, badgeColor) = when {
+                    planStatus.tier == PlanTier.PREMIUM -> "PREMIUM" to AppStatusColors.Success
+                    !planStatus.billingEnabled && planStatus.isGraceEnded -> (if (isSw) "WAZI KWA SASA" else "OPEN ACCESS") to AppStatusColors.Success
+                    planStatus.isInGracePeriod -> (if (isSw) "KAMILI" else "FULL ACCESS") to palette.primary
+                    else -> (if (isSw) "BURE" else "FREE TIER") to palette.textSecondary
+                }
+                val summaryLine = when {
+                    planStatus.tier == PlanTier.PREMIUM -> if (isSw) {
+                        "Vipengele vyote vya Premium vimewashwa kwenye akaunti yako."
+                    } else {
+                        "All Premium features are active on your account."
+                    }
+                    planStatus.isInGracePeriod -> if (isSw) {
+                        "Siku ${planStatus.daysRemaining} kati ya ${PlanEntitlementHelper.GRACE_PERIOD_DAYS} zimebaki katika kipindi cha bure cha majaribio (hadi $endDateLabel)."
+                    } else {
+                        "${planStatus.daysRemaining} of ${PlanEntitlementHelper.GRACE_PERIOD_DAYS} days remaining in your complimentary full-access grace period (until $endDateLabel)."
+                    }
+                    !planStatus.billingEnabled -> if (isSw) {
+                        "Kipindi cha siku ${PlanEntitlementHelper.GRACE_PERIOD_DAYS} kimekamilika ($endDateLabel). Vipengele vyote vinaendelea kuwa wazi hadi malipo ya Google Play yatakapowashwa."
+                    } else {
+                        "Your ${PlanEntitlementHelper.GRACE_PERIOD_DAYS}-day grace period ended on $endDateLabel. All features stay open until Google Play billing is enabled."
+                    }
+                    else -> if (isSw) {
+                        "Kipindi cha siku ${PlanEntitlementHelper.GRACE_PERIOD_DAYS} kimekamilika ($endDateLabel). Unatumia toleo la msingi la bure."
+                    } else {
+                        "Your ${PlanEntitlementHelper.GRACE_PERIOD_DAYS}-day grace period ended on $endDateLabel. You are on the core Free tier."
+                    }
+                }
+                val complianceNote = if (isSw) {
+                    "Hakuna kadi inayohitajika na hakuna makato ya kiotomatiki. Maboresho ya baadaye yatapitia Google Play pekee."
+                } else {
+                    "No card required and no automatic charges. Future optional upgrades will be handled solely through Google Play."
+                }
+
+                PremiumSurfaceCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("card_plan_access"),
+                    contentPadding = 18.dp
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.VerifiedUser,
+                                contentDescription = if (isSw) "Mpango na Upatikanaji" else "Plan and Access",
+                                tint = badgeColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = if (isSw) "Mpango na Upatikanaji" else "Plan & Access",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            StatusPill(
+                                text = badgeText,
+                                accentColor = badgeColor
+                            )
+                        }
+                        Text(
+                            text = summaryLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textPrimary
+                        )
+                        if (planStatus.tier != PlanTier.PREMIUM) {
+                            LinearProgressIndicator(
+                                progress = { planStatus.progressFraction },
+                                color = badgeColor,
+                                trackColor = palette.cardBorder.copy(alpha = 0.45f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(AppRadii.full))
+                            )
+                        }
+                        Text(
+                            text = complianceNote,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textSecondary
                         )
                     }
                 }

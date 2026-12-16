@@ -391,7 +391,7 @@ private fun buildPalette(
         ctaBrush = Brush.horizontalGradient(listOf(primary, primary.copy(alpha = 0.85f).compositeOverSafe(secondary))),
         cardStrokeBrush = Brush.verticalGradient(
             listOf(
-                if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.92f),
+                if (isDark) Color.White.copy(alpha = 0.08f) else borderBase.copy(alpha = 0.95f),
                 borderBase
             )
         )

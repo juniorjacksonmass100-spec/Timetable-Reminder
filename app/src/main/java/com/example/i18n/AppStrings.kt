@@ -1204,8 +1204,8 @@ object EnglishStrings : AppStrings {
     override val signOutTitle = "Sign Out"
     override val signOutConfirmBody: (String) -> String = { acct -> "Are you sure you want to sign out of $acct?" }
     override val roomPrefix: (String) -> String = { r -> "Room $r" }
-    override val freeVenuesTitle = "Free Venues"
-    override val comingSoonBadge = "LIVE"
+    override val freeVenuesTitle = "IFM Free Venues"
+    override val comingSoonBadge = "IFM"
     override val freeVenuesDialogTitle = "IFM Free Venues"
     override val freeVenuesDialogBody = "Empty rooms, halls, theatres & labs computed across all 84 IFM Main Campus streams."
     override val gotItLabel = "Got It"
@@ -1261,7 +1261,7 @@ object EnglishStrings : AppStrings {
     override val timetableClassCount: (Int) -> String = { n -> "$n class${if (n == 1) "" else "es"}" }
     override val timetableAddDialogTitle = "Add Academic Session"
     override val timetableEditDialogTitle = "Edit Academic Session"
-    override val timetableEmptyTip = "Use the '+' button below, import a file, or tap Restore Official to reload your stream timetable."
+    override val timetableEmptyTip = "Use the '+' button below or tap Restore Official to reload your stream timetable."
     override val personaliseTabProfile = "Profile"
     override val personaliseTabBackground = "Background"
     override val personaliseChangePhoto = "Change Photo"
@@ -1294,7 +1294,7 @@ object EnglishStrings : AppStrings {
     override val progressSemesterReadiness = "Study Readiness"
     override val progressReadinessDesc = "Real score computed from completed assignments, daily routines, reminders, and study focus."
     override val progressBreakdownTitle = "Detailed Breakdown"
-    override val progressWisdomTitle = "⭐ Daily Academic Wisdom"
+    override val progressWisdomTitle = "Daily Academic Wisdom"
     override val progressWisdomQuote = "“Success is the sum of small efforts, repeated day in and day out. Consistent progress turns stress into confidence.”"
     override val routineOverlapWarning = "Schedule overlap detected with university timetable slot"
     override val checkInSubtitle = "Quick check-in helps track which modules need extra review before exams."
@@ -1417,7 +1417,7 @@ object EnglishStrings : AppStrings {
     override val feedbackSentSuccess = "Thank you! Your anonymous message has been delivered."
     override val feedbackEmptyError = "Please write at least a few words before sending."
     override val inviteClassmatesTitle = "Invite Classmates"
-    override val inviteClassmatesSub = "Share Android Play Store & iOS Web App links"
+    override val inviteClassmatesSub = "Share the Google Play Store link"
 
     override val officialBadge = "OFFICIAL"
     override val nextOfficialTestTitle = "Next Official Test"
@@ -1945,8 +1945,8 @@ object SwahiliStrings : AppStrings {
         "Je, una uhakika unataka kuondoka kwenye akaunti ya $acct?"
     }
     override val roomPrefix: (String) -> String = { r -> "Ukumbi $r" }
-    override val freeVenuesTitle = "Kumbi Wazi"
-    override val comingSoonBadge = "HALISI"
+    override val freeVenuesTitle = "Kumbi Wazi za IFM"
+    override val comingSoonBadge = "IFM TU"
     override val freeVenuesDialogTitle = "Kumbi Wazi za IFM"
     override val freeVenuesDialogBody = "Vyumba, kumbi na maabara zilizo wazi kutoka mikondo yote 84 ya IFM Main Campus."
     override val gotItLabel = "Nimeelewa"
@@ -2002,7 +2002,7 @@ object SwahiliStrings : AppStrings {
     override val timetableClassCount: (Int) -> String = { n -> if (n == 1) "kipindi 1" else "vipindi $n" }
     override val timetableAddDialogTitle = "Ongeza Kipindi cha Masomo"
     override val timetableEditDialogTitle = "Hariri Kipindi cha Masomo"
-    override val timetableEmptyTip = "Tumia kitufe cha '+' chini, ingiza faili, au gusa Rejesha Rasmi kupakia ratiba ya mkondo wako."
+    override val timetableEmptyTip = "Tumia kitufe cha '+' chini au gusa Rejesha Rasmi kupakia ratiba ya mkondo wako."
     override val personaliseTabProfile = "Wasifu"
     override val personaliseTabBackground = "Mandhari ya Nyuma"
     override val personaliseChangePhoto = "Badili Picha"
@@ -2035,7 +2035,7 @@ object SwahiliStrings : AppStrings {
     override val progressSemesterReadiness = "Utayari wa Masomo"
     override val progressReadinessDesc = "Alama halisi kutoka kwenye kazi za masomo, mazoea ya siku, vikumbusho na muda wa umakini."
     override val progressBreakdownTitle = "Mchanganuo wa Kina"
-    override val progressWisdomTitle = "⭐ Busara ya Masomo ya Leo"
+    override val progressWisdomTitle = "Busara ya Masomo ya Leo"
     override val progressWisdomQuote = "“Mafanikio ni jumla ya juhudi ndogo zinazorudiwa kila siku. Maandalizi thabiti hubadilisha hofu kuwa kujiamini.”"
     override val routineOverlapWarning = "Muingiliano wa muda umegunduliwa na kipindi cha chuo"
     override val checkInSubtitle = "Tathmini fupi husaidia kutambua masomo yanayohitaji marudio ya ziada kabla ya mitihani."
@@ -2158,7 +2158,7 @@ object SwahiliStrings : AppStrings {
     override val feedbackSentSuccess = "Asante! Ujumbe wako wa siri umetumwa."
     override val feedbackEmptyError = "Tafadhali andika maneno machache kabla ya kutuma."
     override val inviteClassmatesTitle = "Alika Wanafunzi Wenzako"
-    override val inviteClassmatesSub = "Shiriki kiungo cha Play Store (Android) na Wavuti (iPhone)"
+    override val inviteClassmatesSub = "Shiriki kiungo cha Google Play Store"
 
     override val officialBadge = "RASMI"
     override val nextOfficialTestTitle = "Mtihani Ujao"

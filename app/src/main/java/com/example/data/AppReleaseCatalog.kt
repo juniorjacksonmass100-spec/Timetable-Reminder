@@ -21,14 +21,12 @@ object AppReleaseCatalog {
     const val PLAY_MARKET_URI = "market://details?id=${BuildConfig.APPLICATION_ID}"
     const val PRIVACY_POLICY_URL = "https://juniorjacksonmass100-spec.github.io/timetable-reminder-privacy/"
     const val ACCOUNT_DELETION_URL = "https://juniorjacksonmass100-spec.github.io/timetable-reminder-privacy/#delete-account"
-    const val PWA_WEB_URL = "https://juniorjacksonmass100-spec.github.io/Timetable-Reminder/"
 
-    fun buildInviteShareText(stream: String, isSw: Boolean): String {
-        val streamNote = stream.trim().takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+    fun buildInviteShareText(@Suppress("UNUSED_PARAMETER") stream: String = "", isSw: Boolean): String {
         return if (isSw) {
-            "Jiunge nami kwenye Kumbusho la Ratiba$streamNote — pata ratiba ya masomo, kengele za mihadhara, CAT na kumbi zilizo wazi.\n\nAndroid (Google Play): $PLAY_STORE_URL\niPhone / Web App: $PWA_WEB_URL"
+            "Panga ratiba yako ya chuo kwa urahisi na Kumbusho la Ratiba — ratiba ya vipindi, kengele za mihadhara, na ratiba za mitihani.\n\nPakua kwenye Google Play: $PLAY_STORE_URL"
         } else {
-            "Stay on top of our timetable$streamNote with Timetable Reminder — class alerts, CAT/exam countdowns, and free campus venues.\n\nAndroid (Google Play): $PLAY_STORE_URL\niPhone / Web App: $PWA_WEB_URL"
+            "Stay on top of your university timetable with Timetable Reminder — class schedules, lecture alerts, and assignment/exam reminders.\n\nDownload on Google Play: $PLAY_STORE_URL"
         }
     }
 
@@ -54,6 +52,13 @@ object AppReleaseCatalog {
 
     fun bundledHistory(): List<AppReleaseNote> = listOf(
         AppReleaseNote(
+            versionCode = 24,
+            versionName = "1.23",
+            title = "KIUT BCS 2.1, Play Store Release & Visual Upgrade",
+            changesSummary = "Added KIUT Bachelor of Computer Science Year 2 (BCS 2.1) Semester I timetable, updated invite links for Google Play, fixed the profile name save button overlap, removed the unused timetable import button, labeled IFM Free Venues clearly, added a 60-day early-access grace period tracker, and upgraded icons, typography, and card borders.",
+            releasedAt = "15 Dec 2026"
+        ),
+        AppReleaseNote(
             versionCode = 23,
             versionName = "1.22",
             title = "Google Play Compliance, Account Deletion & Android Photo Picker",
@@ -64,7 +69,7 @@ object AppReleaseCatalog {
             versionCode = 22,
             versionName = "1.21",
             title = "Persistent Focus Sessions & Balanced Quick Actions",
-            changesSummary = "Focus Mode sessions now seamlessly persist across app restarts and exits without countdown flickering, alongside streamlined Quick Actions and automatic DND support.",
+            changesSummary = "Focus Mode sessions now persist across app restarts and exits without countdown flickering, alongside streamlined Quick Actions and automatic DND support.",
             releasedAt = "02 Dec 2026"
         ),
         AppReleaseNote(

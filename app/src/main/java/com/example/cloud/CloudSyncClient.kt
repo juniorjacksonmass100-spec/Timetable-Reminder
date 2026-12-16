@@ -46,7 +46,10 @@ data class CloudUserProfile(
     val role: String,
     val accessToken: String,
     val refreshToken: String,
-    val appStreak: CloudAppStreakSnapshot? = null
+    val appStreak: CloudAppStreakSnapshot? = null,
+    val graceEndsAtMillis: Long = 0L,
+    val planTier: String = "GRACE",
+    val createdAtIso: String = ""
 )
 
 data class CloudRoutineRow(
@@ -92,7 +95,8 @@ data class CloudVersionInfo(
     val updateUrl: String,
     val isSuspended: Boolean = false,
     val suspensionMessage: String = "",
-    val officialTestsEnabled: Boolean = true
+    val officialTestsEnabled: Boolean = true,
+    val billingEnabled: Boolean = false
 )
 
 data class CloudTimetableRow(
@@ -371,6 +375,7 @@ object CloudSyncClient {
                 put("is_suspended", info.isSuspended)
                 put("suspension_message", info.suspensionMessage)
                 put("official_tests_enabled", info.officialTestsEnabled)
+                put("billing_enabled", info.billingEnabled)
             }
             context.applicationContext
                 .getSharedPreferences(PREFS_UPDATES_CACHE, Context.MODE_PRIVATE)
@@ -397,7 +402,8 @@ object CloudSyncClient {
                 updateUrl = obj.optString("update_url", ""),
                 isSuspended = obj.optBoolean("is_suspended", false),
                 suspensionMessage = obj.optString("suspension_message", ""),
-                officialTestsEnabled = obj.optBoolean("official_tests_enabled", true)
+                officialTestsEnabled = obj.optBoolean("official_tests_enabled", true),
+                billingEnabled = obj.optBoolean("billing_enabled", false)
             )
         } catch (_: Exception) {
             null
@@ -691,7 +697,10 @@ object CloudSyncClient {
                         lastVisitDate = obj.optString("app_last_visit_date", ""),
                         visitedDatesCsv = obj.optString("app_visited_dates_csv", ""),
                         frozenDatesCsv = obj.optString("app_frozen_dates_csv", "")
-                    )
+                    ),
+                    graceEndsAtMillis = if (obj.isNull("grace_ends_at_millis")) 0L else obj.optLong("grace_ends_at_millis", 0L),
+                    planTier = if (obj.isNull("plan_tier")) "GRACE" else obj.optString("plan_tier", "GRACE").ifBlank { "GRACE" },
+                    createdAtIso = if (obj.isNull("created_at")) "" else obj.optString("created_at", "")
                 )
             }
         } catch (_: Exception) {
@@ -962,7 +971,8 @@ object CloudSyncClient {
                 updateUrl = obj.optString("update_url", ""),
                 isSuspended = obj.optBoolean("is_suspended", false),
                 suspensionMessage = obj.optString("suspension_message", ""),
-                officialTestsEnabled = obj.optBoolean("official_tests_enabled", true)
+                officialTestsEnabled = obj.optBoolean("official_tests_enabled", true),
+                billingEnabled = obj.optBoolean("billing_enabled", false)
             )
         } catch (_: Exception) {
             null
@@ -1292,7 +1302,8 @@ object CloudSyncClient {
                                     updateUrl = obj.optString("update_url", ""),
                                     isSuspended = obj.optBoolean("is_suspended", false),
                                     suspensionMessage = obj.optString("suspension_message", ""),
-                                    officialTestsEnabled = obj.optBoolean("official_tests_enabled", true)
+                                    officialTestsEnabled = obj.optBoolean("official_tests_enabled", true),
+                                    billingEnabled = obj.optBoolean("billing_enabled", false)
                                 )
                             }
                         }

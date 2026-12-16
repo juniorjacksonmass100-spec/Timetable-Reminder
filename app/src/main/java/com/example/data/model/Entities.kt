@@ -38,7 +38,10 @@ data class UserProfile(
     val language: String = "en",
     val isTimetableSuspended: Boolean = false,
     val timetableSuspensionMessage: String = "",
-    val officialTestsEnabled: Boolean = true
+    val officialTestsEnabled: Boolean = true,
+    val graceEndsAtMillis: Long = 0L,
+    val planTier: String = "GRACE",
+    val billingEnabled: Boolean = false
 )
 
 /**

@@ -1,6 +1,7 @@
 package com.example.cloud
 
 import android.net.Uri
+import com.example.data.AppReleaseCatalog
 import com.example.data.UniversityTimetablesCatalog
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -51,7 +52,9 @@ enum class ReviewTemplateKind(val id: String, val label: String, val subtitle: S
     NEW_USER_WELCOME("new_user", "New User (<7d)", "Check timetable accuracy & onboarding"),
     REENGAGEMENT("reengagement", "Quiet User (14d+)", "Ask if anything stopped working for them"),
     EXAM_SEASON("exam_season", "Exam / Test Check", "Check test venues, alerts & stress"),
-    QUICK_FOLLOWUP("followup", "Quick Follow-Up", "Short nudge after an issue or no reply")
+    QUICK_FOLLOWUP("followup", "Quick Follow-Up", "Short nudge after an issue or no reply"),
+    PLAY_STORE_MIGRATION_EN("play_store_en", "Switch to Play Store", "Uninstall old APK & install Google Play version"),
+    PLAY_STORE_MIGRATION_SW("play_store_sw", "Play Store (SW)", "Swahili instructions to switch to Google Play")
 }
 
 /**
@@ -138,7 +141,7 @@ object ReviewOutreachHelper {
         }
     }
 
-    fun daysSinceIso(isoString: String, nowMillis: Long = System.currentTimeMillis()): Int? {
+    fun parseIsoToEpochMillis(isoString: String): Long? {
         val trimmed = isoString.trim()
         if (trimmed.isEmpty()) return null
         val normalized = trimmed
@@ -158,13 +161,18 @@ object ReviewOutreachHelper {
                     timeZone = TimeZone.getTimeZone("UTC")
                 }
                 val parsed = sdf.parse(normalized) ?: continue
-                val diff = (nowMillis - parsed.time).coerceAtLeast(0L)
-                return TimeUnit.MILLISECONDS.toDays(diff).toInt()
+                return parsed.time
             } catch (_: Exception) {
                 // try next pattern
             }
         }
         return null
+    }
+
+    fun daysSinceIso(isoString: String, nowMillis: Long = System.currentTimeMillis()): Int? {
+        val parsedMillis = parseIsoToEpochMillis(isoString) ?: return null
+        val diff = (nowMillis - parsedMillis).coerceAtLeast(0L)
+        return TimeUnit.MILLISECONDS.toDays(diff).toInt()
     }
 
     fun classifyActivityTier(
@@ -224,6 +232,18 @@ object ReviewOutreachHelper {
 
             ReviewTemplateKind.QUICK_FOLLOWUP ->
                 "Hi $name, following up on my earlier Timetable Reminder check-in for $streamLabel ($uniLabel)—just wanted to make sure everything is running smoothly for you now. Let me know anytime if you spot an issue!"
+
+            ReviewTemplateKind.PLAY_STORE_MIGRATION_EN ->
+                "Hi $name, Timetable Reminder is now officially on Google Play Store! To keep receiving reliable timetable updates for $streamLabel ($uniLabel), please:\n" +
+                    "1. Uninstall the older test version currently on your phone.\n" +
+                    "2. Install the clean official version from Google Play: ${AppReleaseCatalog.PLAY_STORE_URL}\n" +
+                    "3. Sign back in with your same phone number or email to keep your synced timetable and routines."
+
+            ReviewTemplateKind.PLAY_STORE_MIGRATION_SW ->
+                "Habari $name, app ya Timetable Reminder sasa inapatikana rasmi Google Play Store! Ili uendelee kupata masasisho ya ratiba ya $streamLabel ($uniLabel), tafadhali:\n" +
+                    "1. Futa (uninstall) toleo la zamani la majaribio lililo kwenye simu yako.\n" +
+                    "2. Pakua toleo jipya rasmi kutoka Google Play: ${AppReleaseCatalog.PLAY_STORE_URL}\n" +
+                    "3. Ingia tena kwa namba yako ya simu au barua pepe ileile ili kubaki na ratiba na mipangilio yako."
         }
     }
 

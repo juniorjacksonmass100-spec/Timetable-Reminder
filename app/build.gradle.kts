@@ -10,11 +10,11 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.studysync.kpmxra"
+    applicationId = "com.juniormassawe.timetablereminder"
     minSdk = 24
     targetSdk = 36
-    versionCode = 23
-    versionName = "1.22"
+    versionCode = 24
+    versionName = "1.23"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -39,6 +39,7 @@ fun ReviewComposerDialog(
     student: CloudPhoneReviewUser,
     monthDisplay: String,
     isBusy: Boolean,
+    initialTemplate: ReviewTemplateKind? = null,
     onDismiss: () -> Unit,
     onSend: (channel: OutreachChannel, message: String) -> Unit
 ) {
@@ -54,11 +55,12 @@ fun ReviewComposerDialog(
         )
     }
 
-    var selectedTemplate by remember(student.id) { mutableStateOf(recommendedTemplate) }
-    var messageText by remember(student.id) {
+    val startingTemplate = initialTemplate ?: recommendedTemplate
+    var selectedTemplate by remember(student.id, initialTemplate) { mutableStateOf(startingTemplate) }
+    var messageText by remember(student.id, initialTemplate) {
         mutableStateOf(
             ReviewOutreachHelper.buildTailoredMessage(
-                template = recommendedTemplate,
+                template = startingTemplate,
                 fullName = student.fullName,
                 university = student.university,
                 stream = student.stream,
@@ -94,8 +96,11 @@ fun ReviewComposerDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
+                        val isPlayStoreTemplate =
+                            selectedTemplate == ReviewTemplateKind.PLAY_STORE_MIGRATION_EN ||
+                                selectedTemplate == ReviewTemplateKind.PLAY_STORE_MIGRATION_SW
                         Text(
-                            text = "Tailored Review Message",
+                            text = if (isPlayStoreTemplate) "Play Store Switch Notice" else "Tailored Review Message",
                             fontWeight = FontWeight.Bold,
                             fontSize = 17.sp,
                             color = palette.textPrimary

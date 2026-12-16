@@ -44,10 +44,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `all 297 bundled multi-university programmes resolve valid timetables across all groups`() {
+    fun `all 298 bundled multi-university programmes resolve valid timetables across all groups`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val programs = UniversityTimetablesCatalog.getPrograms(context)
-        assertEquals("Expected all 297 programmes in bundled catalog", 297, programs.size)
+        assertEquals("Expected all 298 programmes in bundled catalog", 298, programs.size)
 
         val universities = programs.map { it.university }.distinct().sorted()
         assertEquals(
@@ -75,7 +75,7 @@ class ExampleRobolectricTest {
         assertEquals("UDSM", UniversityTimetablesCatalog.getUniversityAbbreviation("University of Dar es Salaam"))
 
         val courses = programs.map { it.university to it.course }.distinct()
-        assertEquals("Expected 151 university-course offerings across all 14 institutions", 151, courses.size)
+        assertEquals("Expected 152 university-course offerings across all 14 institutions", 152, courses.size)
 
         val ditCe2a = programs.find { it.stream == "CE 2A" }
         assertTrue("DIT CE 2A (Stream A) should exist under Year 2", ditCe2a != null && ditCe2a.university == "DIT" && ditCe2a.yearLevel == 2 && ditCe2a.streamLabel == "Stream A (BENG25CE-1)")
@@ -1345,17 +1345,22 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `AppReleaseCatalog invite share message includes Play Store and PWA URLs in EN and SW`() {
-        assertEquals("https://juniorjacksonmass100-spec.github.io/Timetable-Reminder/", com.example.data.AppReleaseCatalog.PWA_WEB_URL)
+    fun `AppReleaseCatalog invite share message uses Play Store URL only without stream or PWA links`() {
+        val playUrl = com.example.data.AppReleaseCatalog.PLAY_STORE_URL
+        assertTrue("Play Store URL must use com.juniormassawe.timetablereminder", playUrl.contains("com.juniormassawe.timetablereminder"))
+
         val en = com.example.data.AppReleaseCatalog.buildInviteShareText("BEF 2A", isSw = false)
-        assertTrue(en.contains("BEF 2A"))
-        assertTrue(en.contains(com.example.data.AppReleaseCatalog.PLAY_STORE_URL))
-        assertTrue(en.contains(com.example.data.AppReleaseCatalog.PWA_WEB_URL))
+        assertTrue(en.contains(playUrl))
+        org.junit.Assert.assertFalse(en.contains("BEF 2A", ignoreCase = true))
+        org.junit.Assert.assertFalse(en.contains("github.io", ignoreCase = true))
+        org.junit.Assert.assertFalse(en.contains("free campus venues", ignoreCase = true))
 
         val sw = com.example.data.AppReleaseCatalog.buildInviteShareText("BEF 2A", isSw = true)
         assertTrue(sw.contains("Kumbusho la Ratiba"))
-        assertTrue(sw.contains(com.example.data.AppReleaseCatalog.PLAY_STORE_URL))
-        assertTrue(sw.contains(com.example.data.AppReleaseCatalog.PWA_WEB_URL))
+        assertTrue(sw.contains(playUrl))
+        org.junit.Assert.assertFalse(sw.contains("BEF 2A", ignoreCase = true))
+        org.junit.Assert.assertFalse(sw.contains("github.io", ignoreCase = true))
+        org.junit.Assert.assertFalse(sw.contains("free campus venues", ignoreCase = true))
     }
 
     @Test
@@ -1724,6 +1729,171 @@ class ExampleRobolectricTest {
                 assertEquals(0, cursor.getInt(1))
                 assertEquals("", cursor.getString(2))
                 assertEquals(1, cursor.getInt(3))
+            }
+            helper.close()
+        } finally {
+            dbFile.delete()
+        }
+    }
+
+    @Test
+    fun `KIUT BCS 2_1 resolves 12 verified sessions across 6 courses and FreeVenuesFinder stays IFM-only`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val programs = UniversityTimetablesCatalog.getPrograms(context)
+        val bcsProgram = programs.find { it.university == "KIUT" && it.stream == "BCS 2.1" }
+        assertTrue("Expected KIUT BCS 2.1 programme in bundled catalog", bcsProgram != null)
+        assertEquals("BCS", bcsProgram?.course)
+        assertEquals("Bachelor of Computer Science", bcsProgram?.courseName)
+        assertEquals(2, bcsProgram?.yearLevel)
+
+        val sessions = UniversityTimetablesCatalog.getTimetableFor(context, "BCS 2.1", "ALL")
+        assertEquals("Expected 12 weekly sessions for KIUT BCS 2.1", 12, sessions.size)
+        val titles = sessions.map { it.courseName }.toSet()
+        val expectedTitles = setOf(
+            "Computer Hardware",
+            "Software Engineering",
+            "Object Oriented Programming C++",
+            "Introduction to Scripting Concepts",
+            "Database Planning, Design and Management",
+            "Introduction to Linux/Unix Systems"
+        )
+        assertEquals(expectedTitles, titles)
+
+        assertTrue(com.example.data.FreeVenuesFinder.isSupportedForUniversity("IFM"))
+        org.junit.Assert.assertFalse(com.example.data.FreeVenuesFinder.isSupportedForUniversity("KIUT"))
+        org.junit.Assert.assertFalse(com.example.data.FreeVenuesFinder.isSupportedForUniversity("UDSM"))
+        org.junit.Assert.assertFalse(com.example.data.FreeVenuesFinder.isSupportedForUniversity("NIT"))
+    }
+
+    @Test
+    fun `ReviewOutreachHelper builds Play Store migration templates in EN and SW`() {
+        val playUrl = com.example.data.AppReleaseCatalog.PLAY_STORE_URL
+        val en = com.example.cloud.ReviewOutreachHelper.buildTailoredMessage(
+            template = com.example.cloud.ReviewTemplateKind.PLAY_STORE_MIGRATION_EN,
+            fullName = "Amina Juma",
+            university = "KIUT",
+            stream = "BCS 2.1",
+            monthDisplay = "December 2026"
+        )
+        assertTrue(en.contains("Amina"))
+        assertTrue(en.contains("uninstall", ignoreCase = true))
+        assertTrue(en.contains(playUrl))
+
+        val sw = com.example.cloud.ReviewOutreachHelper.buildTailoredMessage(
+            template = com.example.cloud.ReviewTemplateKind.PLAY_STORE_MIGRATION_SW,
+            fullName = "Amina Juma",
+            university = "KIUT",
+            stream = "BCS 2.1",
+            monthDisplay = "December 2026"
+        )
+        assertTrue(sw.contains("Amina"))
+        assertTrue(sw.contains("Futa", ignoreCase = true))
+        assertTrue(sw.contains(playUrl))
+    }
+
+    @Test
+    fun `PlanEntitlementHelper enforces precedence, reminder window, and billingEnabled flag`() {
+        val now = 1_700_000_000_000L
+        val day = java.util.concurrent.TimeUnit.DAYS.toMillis(1)
+
+        assertEquals(
+            now + 40 * day,
+            com.example.data.PlanEntitlementHelper.resolveGraceEndsAtMillis(
+                cloudGraceEndsAtMillis = now + 40 * day,
+                createdAtMillis = now - 10 * day,
+                existingLocalGraceEndsAtMillis = now + 20 * day,
+                nowMillis = now
+            )
+        )
+        assertEquals(
+            (now - 10 * day) + 60 * day,
+            com.example.data.PlanEntitlementHelper.resolveGraceEndsAtMillis(
+                cloudGraceEndsAtMillis = 0L,
+                createdAtMillis = now - 10 * day,
+                existingLocalGraceEndsAtMillis = now + 20 * day,
+                nowMillis = now
+            )
+        )
+        assertEquals(
+            now + 20 * day,
+            com.example.data.PlanEntitlementHelper.resolveGraceEndsAtMillis(
+                cloudGraceEndsAtMillis = 0L,
+                createdAtMillis = null,
+                existingLocalGraceEndsAtMillis = now + 20 * day,
+                nowMillis = now
+            )
+        )
+
+        val endingSoon = com.example.data.PlanEntitlementHelper.evaluate(
+            com.example.data.model.UserProfile(graceEndsAtMillis = now + 5 * day, billingEnabled = true),
+            nowMillis = now
+        )
+        assertTrue(endingSoon.isInGracePeriod)
+        assertEquals(5, endingSoon.daysRemaining)
+        assertTrue(endingSoon.showEndingSoonNotice)
+        assertTrue(endingSoon.isPremiumUnlocked)
+
+        val expiredBillingOff = com.example.data.PlanEntitlementHelper.evaluate(
+            com.example.data.model.UserProfile(graceEndsAtMillis = now - day, billingEnabled = false),
+            nowMillis = now
+        )
+        assertTrue(expiredBillingOff.isGraceEnded)
+        assertEquals(com.example.data.PlanTier.FREE, expiredBillingOff.tier)
+        assertTrue(expiredBillingOff.isPremiumUnlocked)
+
+        val expiredBillingOn = com.example.data.PlanEntitlementHelper.evaluate(
+            com.example.data.model.UserProfile(graceEndsAtMillis = now - day, billingEnabled = true),
+            nowMillis = now
+        )
+        assertTrue(expiredBillingOn.isGraceEnded)
+        assertEquals(com.example.data.PlanTier.FREE, expiredBillingOn.tier)
+        org.junit.Assert.assertFalse(expiredBillingOn.isPremiumUnlocked)
+
+        val premium = com.example.data.PlanEntitlementHelper.evaluate(
+            com.example.data.model.UserProfile(graceEndsAtMillis = now - day, planTier = "PREMIUM", billingEnabled = true),
+            nowMillis = now
+        )
+        assertEquals(com.example.data.PlanTier.PREMIUM, premium.tier)
+        assertTrue(premium.isPremiumUnlocked)
+    }
+
+    @Test
+    fun `AppDatabase MIGRATION_11_12 adds grace period and billing columns with safe defaults`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_migration_11_12_${System.nanoTime()}.db"
+        val dbFile = context.getDatabasePath(dbName)
+        try {
+            val helper = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+                androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+                    .name(dbName)
+                    .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(11) {
+                        override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                            db.execSQL(
+                                """
+                                CREATE TABLE IF NOT EXISTS `user_profile` (
+                                    `id` INTEGER NOT NULL PRIMARY KEY,
+                                    `name` TEXT NOT NULL
+                                )
+                                """.trimIndent()
+                            )
+                            db.execSQL("INSERT INTO `user_profile` (`id`, `name`) VALUES (1, 'Amina')")
+                        }
+
+                        override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    })
+                    .build()
+            )
+            val sqliteDb = helper.writableDatabase
+            AppDatabase.MIGRATION_11_12.migrate(sqliteDb)
+
+            sqliteDb.query(
+                "SELECT name, graceEndsAtMillis, planTier, billingEnabled FROM user_profile WHERE id = 1"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Amina", cursor.getString(0))
+                assertEquals(0L, cursor.getLong(1))
+                assertEquals("GRACE", cursor.getString(2))
+                assertEquals(0, cursor.getInt(3))
             }
             helper.close()
         } finally {

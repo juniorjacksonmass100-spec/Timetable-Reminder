@@ -85,7 +85,8 @@ fun PersonalisationScreen(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding(),
         contentAlignment = Alignment.TopCenter
     ) {
         val isWide = maxWidth >= 680.dp
@@ -421,32 +422,30 @@ private fun DisplayNameEditorCard(
             color = palette.textSecondary,
             modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxWidth()
+        OutlinedTextField(
+            value = editableName,
+            onValueChange = onNameChange,
+            singleLine = true,
+            shape = RoundedCornerShape(AppRadii.md),
+            colors = premiumOutlinedFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("input_edit_name")
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        GradientPrimaryButton(
+            onClick = onSave,
+            enabled = editableName.trim().isNotEmpty(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("button_save_name")
         ) {
-            OutlinedTextField(
-                value = editableName,
-                onValueChange = onNameChange,
-                singleLine = true,
-                shape = RoundedCornerShape(AppRadii.md),
-                colors = premiumOutlinedFieldColors(),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("input_edit_name")
+            Text(
+                text = strings.save,
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White,
+                fontWeight = FontWeight.Bold
             )
-            GradientPrimaryButton(
-                onClick = onSave,
-                modifier = Modifier.widthIn(min = 90.dp)
-            ) {
-                Text(
-                    text = strings.save,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
-            }
         }
     }
 }
@@ -472,7 +471,7 @@ private fun WallpaperPickerCard(
             text = if (isSw) {
                 "Chagua picha yoyote kutoka kwenye simu yako au tumia mandhari zilizopo."
             } else {
-                "Select any picture from your gallery or choose pre-bundled aesthetic wallpapers."
+                "Select any picture from your gallery or choose from built-in wallpapers."
             },
             style = MaterialTheme.typography.bodySmall,
             color = palette.textSecondary,

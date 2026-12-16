@@ -3,9 +3,9 @@ package com.example.ui.screens
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -41,6 +41,7 @@ import com.example.cloud.ReviewActivityTier
 import com.example.cloud.ReviewGroupFilter
 import com.example.cloud.ReviewOutreachHelper
 import com.example.cloud.ReviewSentiment
+import com.example.cloud.ReviewTemplateKind
 import com.example.data.UniversityTimetablesCatalog
 import com.example.ui.components.premiumOutlinedFieldColors
 import com.example.ui.theme.AppRadii
@@ -76,6 +77,8 @@ fun AdminReviewsTab(
 
     var isActionBusy by remember { mutableStateOf(false) }
     var composerTarget by remember { mutableStateOf<CloudPhoneReviewUser?>(null) }
+    var composerInitialTemplate by remember { mutableStateOf<ReviewTemplateKind?>(null) }
+    var playStoreMigrationMode by remember { mutableStateOf(false) }
     var outcomeTarget by remember { mutableStateOf<CloudPhoneReviewUser?>(null) }
     var recentOutreachUser by remember { mutableStateOf<CloudPhoneReviewUser?>(null) }
 
@@ -179,6 +182,7 @@ fun AdminReviewsTab(
                 adminNote = student.adminNote
             ).onSuccess {
                 composerTarget = null
+                composerInitialTemplate = null
                 recentOutreachUser = student
                 onStatusMessage("Opened ${channel.label} for ${student.fullName} & moved to Texted ($shortMonth).")
                 onRefresh()
@@ -208,6 +212,63 @@ fun AdminReviewsTab(
                 onSelectGroup = { groupFilter = it },
                 onRefresh = onRefresh
             )
+        }
+
+        // 1b. Dedicated Play Store Switch Mode card for migrating legacy APK users
+        item(key = "play_store_migration_mode_card") {
+            Surface(
+                color = if (playStoreMigrationMode) palette.primaryContainer.copy(alpha = 0.72f) else palette.cardBackground,
+                shape = RoundedCornerShape(AppRadii.md),
+                border = BorderStroke(
+                    1.dp,
+                    if (playStoreMigrationMode) palette.primary.copy(alpha = 0.45f) else palette.cardBorder.copy(alpha = 0.55f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("reviews_play_store_mode_card")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(AppRadii.sm))
+                            .background(palette.primary.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Shop,
+                            contentDescription = "Google Play Store switch mode",
+                            tint = palette.primary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Play Store Switch Mode",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Pre-fills instructions to uninstall older APKs and install from Google Play.",
+                            fontSize = 11.sp,
+                            color = palette.textSecondary,
+                            lineHeight = 14.sp
+                        )
+                    }
+                    Switch(
+                        checked = playStoreMigrationMode,
+                        onCheckedChange = { playStoreMigrationMode = it },
+                        modifier = Modifier.testTag("reviews_play_store_mode_toggle")
+                    )
+                }
+            }
         }
 
         // Quick 1-tap Undo banner immediately after sending a message
@@ -444,7 +505,19 @@ fun AdminReviewsTab(
                 PhoneReviewStudentCard(
                     student = student,
                     isBusy = isActionBusy,
-                    onCompose = { composerTarget = student },
+                    playStoreMode = playStoreMigrationMode,
+                    onCompose = {
+                        composerInitialTemplate = if (playStoreMigrationMode) {
+                            ReviewTemplateKind.PLAY_STORE_MIGRATION_EN
+                        } else {
+                            null
+                        }
+                        composerTarget = student
+                    },
+                    onSendPlayStore = {
+                        composerInitialTemplate = ReviewTemplateKind.PLAY_STORE_MIGRATION_EN
+                        composerTarget = student
+                    },
                     onEditOutcome = { outcomeTarget = student },
                     onUndo = {
                         scope.launch {
@@ -492,7 +565,11 @@ fun AdminReviewsTab(
             student = composeStudent,
             monthDisplay = monthDisplay,
             isBusy = isActionBusy,
-            onDismiss = { composerTarget = null },
+            initialTemplate = composerInitialTemplate,
+            onDismiss = {
+                composerTarget = null
+                composerInitialTemplate = null
+            },
             onSend = { channel, message ->
                 launchAndLogMessage(composeStudent, channel, message)
             }
@@ -548,11 +625,10 @@ private fun MonthlyCycleProgressCard(
     val targetFraction = if (totalEligible <= 0) 0f else (textedCount.toFloat() / totalEligible.toFloat()).coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
         targetValue = targetFraction,
-        animationSpec = if (perf.reducedMotion) {
-            androidx.compose.animation.core.tween(150)
-        } else {
-            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
-        },
+        animationSpec = tween(
+            durationMillis = if (perf.reducedMotion) 120 else 220,
+            easing = FastOutSlowInEasing
+        ),
         label = "monthly_review_progress"
     )
     val liveGreen = AppStatusColors.Success
@@ -681,7 +757,9 @@ private fun ReviewCycleMiniPill(
 private fun PhoneReviewStudentCard(
     student: CloudPhoneReviewUser,
     isBusy: Boolean,
+    playStoreMode: Boolean,
     onCompose: () -> Unit,
+    onSendPlayStore: () -> Unit,
     onEditOutcome: () -> Unit,
     onUndo: () -> Unit,
     onToggleOptOut: (Boolean) -> Unit
@@ -846,7 +924,12 @@ private fun PhoneReviewStudentCard(
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
                         ) {
-                            Text("Follow Up", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (playStoreMode) "Play Store" else "Follow Up",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
                         }
                         OutlinedButton(
                             onClick = onEditOutcome,
@@ -857,6 +940,21 @@ private fun PhoneReviewStudentCard(
                                 .heightIn(min = 48.dp)
                         ) {
                             Text("Outcome", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (!playStoreMode) {
+                            IconButton(
+                                onClick = onSendPlayStore,
+                                enabled = !isBusy,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("review_play_store_btn_${student.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Shop,
+                                    contentDescription = "Send Play Store switch instructions",
+                                    tint = palette.primary
+                                )
+                            }
                         }
                         IconButton(
                             onClick = onUndo,
@@ -881,9 +979,40 @@ private fun PhoneReviewStudentCard(
                                 .heightIn(min = 48.dp)
                                 .testTag("review_compose_btn_${student.id}")
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Icon(
+                                imageVector = if (playStoreMode) Icons.Default.Shop else Icons.AutoMirrored.Filled.Send,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Tailor & Text", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(
+                                text = if (playStoreMode) "Send Play Store" else "Tailor & Text",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1
+                            )
+                        }
+                        if (!playStoreMode) {
+                            OutlinedButton(
+                                onClick = onSendPlayStore,
+                                enabled = !isBusy,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("review_play_store_btn_${student.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Shop,
+                                    contentDescription = "Send Play Store switch instructions",
+                                    tint = palette.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Play", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                         IconButton(
                             onClick = { onToggleOptOut(true) },

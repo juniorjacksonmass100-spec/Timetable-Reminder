@@ -1,9 +1,6 @@
 package com.example.ui.screens
 
-import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,7 +29,6 @@ import androidx.compose.ui.unit.sp
 import com.example.data.FreeVenuesFinder
 import com.example.data.model.TimetableItem
 import com.example.i18n.LocalAppStrings
-import com.example.parser.OfflineTimetableParser
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.components.FreeVenuesDialog
@@ -55,7 +51,6 @@ fun TimetableScreen(
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
-    val isSw = strings.languageCode == "sw"
     val context = LocalContext.current
     val bottomNavPadding = LocalBottomNavPadding.current
 
@@ -93,7 +88,6 @@ fun TimetableScreen(
     }
 
     var showAddDialog by remember { mutableStateOf(false) }
-    var showImportDialog by remember { mutableStateOf(false) }
     var showFreeVenuesDialog by remember { mutableStateOf(false) }
     var itemToEdit by remember { mutableStateOf<TimetableItem?>(null) }
     var pendingDeleteItem by remember { mutableStateOf<TimetableItem?>(null) }
@@ -163,70 +157,42 @@ fun TimetableScreen(
                     } else null
                 )
 
-                // Action Toolbar: Restore Official Stream Schedule + Offline Import
-                Row(
+                // Action Toolbar: Restore Official Stream Schedule
+                FilledTonalButton(
+                    onClick = { viewModel.restoreOfficialTimetable() },
+                    enabled = !isSyncing,
+                    shape = RoundedCornerShape(AppRadii.md),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = palette.primaryContainer,
+                        contentColor = palette.onPrimaryContainer
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(bottom = 10.dp)
+                        .heightIn(min = 48.dp)
+                        .testTag("button_restore_official")
                 ) {
-                    FilledTonalButton(
-                        onClick = { viewModel.restoreOfficialTimetable() },
-                        enabled = !isSyncing,
-                        shape = RoundedCornerShape(AppRadii.md),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = palette.primaryContainer,
-                            contentColor = palette.onPrimaryContainer
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("button_restore_official")
-                    ) {
-                        if (isSyncing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = palette.onPrimaryContainer
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Restore,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isSyncing) strings.timetableRestoring else strings.timetableRestoreOfficial,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    if (isSyncing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = palette.onPrimaryContainer
                         )
-                    }
-
-                    OutlinedButton(
-                        onClick = { showImportDialog = true },
-                        shape = RoundedCornerShape(AppRadii.md),
-                        border = BorderStroke(1.dp, palette.cardBorder),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("button_import_timetable")
-                    ) {
+                    } else {
                         Icon(
-                            imageVector = Icons.Default.UploadFile,
+                            imageVector = Icons.Default.Restore,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = strings.timetableImportBtn,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
                     }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (isSyncing) strings.timetableRestoring else strings.timetableRestoreOfficial,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 if (profile.isTimetableSuspended) {
@@ -458,14 +424,6 @@ fun TimetableScreen(
                 }
                 showAddDialog = false
             }
-        )
-    }
-
-    if (showImportDialog) {
-        ImportTimetableDialog(
-            viewModel = viewModel,
-            isSw = isSw,
-            onDismiss = { showImportDialog = false }
         )
     }
 
@@ -799,161 +757,6 @@ private fun AddEditClassDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = palette.primary)
             ) {
                 Text(strings.save, color = Color.White, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(strings.cancel, color = palette.textSecondary)
-            }
-        }
-    )
-}
-
-@Composable
-private fun ImportTimetableDialog(
-    viewModel: MainViewModel,
-    isSw: Boolean,
-    onDismiss: () -> Unit
-) {
-    val palette = LocalTimeThemePalette.current
-    val strings = LocalAppStrings.current
-    var timetableText by remember { mutableStateOf(OfflineTimetableParser.getUniversityDraftText()) }
-    var parsedEntries by remember {
-        mutableStateOf(OfflineTimetableParser.parseText(OfflineTimetableParser.getUniversityDraftText()))
-    }
-    var isPreviewMode by remember { mutableStateOf(true) }
-
-    val docPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        if (uri != null) {
-            timetableText = OfflineTimetableParser.getUniversityDraftText()
-            parsedEntries = OfflineTimetableParser.parseText(timetableText)
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(AppRadii.xl),
-        containerColor = palette.surface,
-        title = {
-            Text(
-                text = if (isSw) "Ingiza Ratiba ya Nje ya Mtandao" else "Offline Timetable Import",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = { docPickerLauncher.launch("*/*") },
-                        shape = RoundedCornerShape(AppRadii.sm),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(if (isSw) "Chagua Faili" else "Pick File (PDF/IMG)", fontSize = 11.sp, maxLines = 1)
-                    }
-                    Button(
-                        onClick = {
-                            timetableText = OfflineTimetableParser.getUniversityDraftText()
-                            parsedEntries = OfflineTimetableParser.parseText(timetableText)
-                            isPreviewMode = true
-                        },
-                        shape = RoundedCornerShape(AppRadii.sm),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(if (isSw) "Pakia Rasimu" else "Load Draft", fontSize = 11.sp, maxLines = 1, color = Color.White)
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (isPreviewMode) {
-                    Text(
-                        text = if (isSw) "Vipindi vilivyopatikana (${parsedEntries.size}):" else "Extracted Sessions (${parsedEntries.size}):",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        color = palette.textPrimary
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        items(parsedEntries) { entry ->
-                            Card(
-                                colors = CardDefaults.cardColors(containerColor = palette.surfaceVariant),
-                                shape = RoundedCornerShape(AppRadii.sm),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(10.dp)
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "${entry.dayName} • ${entry.startTime}-${entry.endTime}",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            color = palette.primary
-                                        )
-                                        Text(
-                                            text = "${entry.courseName} (${entry.type})",
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 13.sp,
-                                            color = palette.textPrimary
-                                        )
-                                        Text(
-                                            text = "${strings.roomPrefix(entry.room)} • ${entry.lecturer}",
-                                            fontSize = 11.sp,
-                                            color = palette.textSecondary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = timetableText,
-                        onValueChange = {
-                            timetableText = it
-                            parsedEntries = OfflineTimetableParser.parseText(it)
-                        },
-                        label = { Text(if (isSw) "Bandika maandishi ya ratiba" else "Paste Timetable Text") },
-                        colors = premiumOutlinedFieldColors(),
-                        shape = RoundedCornerShape(AppRadii.md),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    viewModel.importParsedTimetable(parsedEntries)
-                    onDismiss()
-                },
-                shape = RoundedCornerShape(AppRadii.md),
-                colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
-                modifier = Modifier.testTag("button_confirm_timetable_import")
-            ) {
-                Text(
-                    text = if (isSw) "Hifadhi (${parsedEntries.size})" else "Save Locally (${parsedEntries.size})",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold
-                )
             }
         },
         dismissButton = {

@@ -137,6 +137,12 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 if (currentLocal.authUserId.isNotBlank() && currentLocal.authUserId != cloudProfile.userId) {
                     dao.clearSyncedRoutines()
                 }
+                val sameUser = currentLocal.authUserId.isNotBlank() && currentLocal.authUserId == cloudProfile.userId
+                val resolvedGraceEnds = PlanEntitlementHelper.resolveGraceEndsAtMillis(
+                    cloudGraceEndsAtMillis = cloudProfile.graceEndsAtMillis,
+                    createdAtMillis = com.example.cloud.ReviewOutreachHelper.parseIsoToEpochMillis(cloudProfile.createdAtIso),
+                    existingLocalGraceEndsAtMillis = if (sameUser) currentLocal.graceEndsAtMillis else 0L
+                )
                 dao.saveUserProfile(
                     currentLocal.copy(
                         name = cloudProfile.fullName,
@@ -154,7 +160,9 @@ class Repository(private val dao: AppDao, private val context: Context) {
                         refreshToken = cloudProfile.refreshToken,
                         role = cloudProfile.role,
                         isLoggedIn = true,
-                        isOnboarded = true
+                        isOnboarded = true,
+                        graceEndsAtMillis = resolvedGraceEnds,
+                        planTier = cloudProfile.planTier.ifBlank { "GRACE" }
                     )
                 )
                 provisionTimetableForUser(
@@ -191,6 +199,12 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 if (currentLocal.authUserId.isNotBlank() && currentLocal.authUserId != cloudProfile.userId) {
                     dao.clearSyncedRoutines()
                 }
+                val sameUser = currentLocal.authUserId.isNotBlank() && currentLocal.authUserId == cloudProfile.userId
+                val resolvedGraceEnds = PlanEntitlementHelper.resolveGraceEndsAtMillis(
+                    cloudGraceEndsAtMillis = cloudProfile.graceEndsAtMillis,
+                    createdAtMillis = com.example.cloud.ReviewOutreachHelper.parseIsoToEpochMillis(cloudProfile.createdAtIso),
+                    existingLocalGraceEndsAtMillis = if (sameUser) currentLocal.graceEndsAtMillis else 0L
+                )
                 dao.saveUserProfile(
                     currentLocal.copy(
                         name = cloudProfile.fullName,
@@ -208,7 +222,9 @@ class Repository(private val dao: AppDao, private val context: Context) {
                         refreshToken = cloudProfile.refreshToken,
                         role = cloudProfile.role,
                         isLoggedIn = true,
-                        isOnboarded = true
+                        isOnboarded = true,
+                        graceEndsAtMillis = resolvedGraceEnds,
+                        planTier = cloudProfile.planTier.ifBlank { "GRACE" }
                     )
                 )
                 ensureAndRefreshProgramsCatalog()
@@ -417,7 +433,8 @@ class Repository(private val dao: AppDao, private val context: Context) {
                     lastSyncedVersion = versionInfo?.version ?: baseProfile.lastSyncedVersion,
                     isTimetableSuspended = true,
                     timetableSuspensionMessage = resolvedSuspensionMessage,
-                    officialTestsEnabled = versionInfo?.officialTestsEnabled ?: false
+                    officialTestsEnabled = versionInfo?.officialTestsEnabled ?: false,
+                    billingEnabled = versionInfo?.billingEnabled ?: baseProfile.billingEnabled
                 )
             )
             return@withContext true
@@ -433,7 +450,8 @@ class Repository(private val dao: AppDao, private val context: Context) {
                     lastSyncedVersion = versionInfo?.version ?: baseProfile.lastSyncedVersion,
                     isTimetableSuspended = false,
                     timetableSuspensionMessage = "",
-                    officialTestsEnabled = versionInfo?.officialTestsEnabled ?: true
+                    officialTestsEnabled = versionInfo?.officialTestsEnabled ?: true,
+                    billingEnabled = versionInfo?.billingEnabled ?: baseProfile.billingEnabled
                 )
             )
             return@withContext true
@@ -479,7 +497,8 @@ class Repository(private val dao: AppDao, private val context: Context) {
                     lastSyncedVersion = versionInfo?.version ?: currentProfile.lastSyncedVersion,
                     isTimetableSuspended = false,
                     timetableSuspensionMessage = "",
-                    officialTestsEnabled = versionInfo?.officialTestsEnabled ?: currentProfile.officialTestsEnabled
+                    officialTestsEnabled = versionInfo?.officialTestsEnabled ?: currentProfile.officialTestsEnabled,
+                    billingEnabled = versionInfo?.billingEnabled ?: currentProfile.billingEnabled
                 )
             )
         }
@@ -686,6 +705,22 @@ class Repository(private val dao: AppDao, private val context: Context) {
             val publicVersion = CloudSyncClient.fetchVersionInfo(effectiveStream, null)
             if (publicVersion != null) {
                 CloudSyncClient.cacheVersionInfo(context, publicVersion)
+                if (profile.graceEndsAtMillis <= 0L || profile.billingEnabled != publicVersion.billingEnabled) {
+                    val latest = dao.getUserProfileSync() ?: profile
+                    val resolvedGrace = if (latest.graceEndsAtMillis > 0L) {
+                        latest.graceEndsAtMillis
+                    } else {
+                        PlanEntitlementHelper.resolveGraceEndsAtMillis(
+                            createdAtMillis = latest.termsAcceptedAtMillis.takeIf { it > 0L }
+                        )
+                    }
+                    dao.saveUserProfile(
+                        latest.copy(
+                            graceEndsAtMillis = resolvedGrace,
+                            billingEnabled = publicVersion.billingEnabled
+                        )
+                    )
+                }
                 if (streamMigrated || shouldResyncVersion(profile, publicVersion)) {
                     provisionTimetableForUser(
                         stream = effectiveStream,
@@ -742,6 +777,22 @@ class Repository(private val dao: AppDao, private val context: Context) {
             }
 
         CloudSyncClient.cacheVersionInfo(context, versionInfo)
+        val latestSignedIn = dao.getUserProfileSync() ?: profile
+        if (latestSignedIn.graceEndsAtMillis <= 0L || latestSignedIn.billingEnabled != versionInfo.billingEnabled) {
+            val resolvedGrace = if (latestSignedIn.graceEndsAtMillis > 0L) {
+                latestSignedIn.graceEndsAtMillis
+            } else {
+                PlanEntitlementHelper.resolveGraceEndsAtMillis(
+                    createdAtMillis = latestSignedIn.termsAcceptedAtMillis.takeIf { it > 0L }
+                )
+            }
+            dao.saveUserProfile(
+                latestSignedIn.copy(
+                    graceEndsAtMillis = resolvedGrace,
+                    billingEnabled = versionInfo.billingEnabled
+                )
+            )
+        }
 
         if (streamMigrated || shouldResyncVersion(profile, versionInfo)) {
             provisionTimetableForUser(

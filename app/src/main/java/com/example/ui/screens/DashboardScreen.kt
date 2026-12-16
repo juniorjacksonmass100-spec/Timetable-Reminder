@@ -655,6 +655,58 @@ fun DashboardScreen(
                 }
             }
 
+            // 3a. Quiet 7-day grace-period reminder (strictly hidden while billing is disabled)
+            val graceStatus = com.example.data.PlanEntitlementHelper.evaluate(profile)
+            if (graceStatus.billingEnabled && graceStatus.showEndingSoonNotice) {
+                item(key = "grace_ending_soon_notice") {
+                    val isSwLang = profile.language.equals("sw", ignoreCase = true)
+                    val endDateLabel = com.example.data.PlanEntitlementHelper.formatGraceEndDate(
+                        graceStatus.graceEndsAtMillis,
+                        isSwLang
+                    )
+                    Surface(
+                        onClick = { viewModel.navigateTo(AppScreen.SETTINGS) },
+                        color = palette.cardBackground,
+                        shape = RoundedCornerShape(AppRadii.md),
+                        border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dashboard_grace_ending_notice")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = if (isSwLang) "Taarifa ya muda wa majaribio" else "Grace period notice",
+                                tint = palette.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = if (isSwLang) {
+                                    "Muda wako wa majaribio kamili unaisha baada ya siku ${graceStatus.daysRemaining} ($endDateLabel). Hakuna malipo ya kiotomatiki."
+                                } else {
+                                    "Your full-access grace period ends in ${graceStatus.daysRemaining} day${if (graceStatus.daysRemaining == 1) "" else "s"} ($endDateLabel). No auto-charge."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             // 3b. Remote Suspension / Technical Issue Notice Card
             if (profile.isTimetableSuspended) {
                 item(key = "timetable_suspended_banner") {

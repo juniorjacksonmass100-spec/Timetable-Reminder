@@ -641,89 +641,55 @@ private fun LiveActiveUsersGoalCard(
 @Composable
 private fun CuteGoalMascotBadge(
     progress: Float,
-    phase: Float,
+    @Suppress("UNUSED_PARAMETER") phase: Float,
     percentText: Int,
     primaryColor: Color,
     liveGreen: Color,
-    goldColor: Color
+    @Suppress("UNUSED_PARAMETER") goldColor: Color
 ) {
-    val bobOffset = sin(phase) * 3.5f
+    val palette = LocalTimeThemePalette.current
+    val ringColor = if (progress >= 1f) liveGreen else primaryColor
+    val clamped = progress.coerceIn(0f, 1f)
+
     Box(
-        modifier = Modifier.size(72.dp),
+        modifier = Modifier.size(68.dp),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeW = 6.dp.toPx()
+            val strokeW = 5.5.dp.toPx()
             val pad = strokeW / 2f + 2.dp.toPx()
-            val arcSize = Size(size.width - pad * 2, size.height - pad * 2)
+            val diameter = (size.minDimension - pad * 2f).coerceAtLeast(0f)
+            val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
+            val arcSize = Size(diameter, diameter)
 
-            // Outer progress ring track
             drawArc(
-                color = primaryColor.copy(alpha = 0.16f),
+                color = ringColor.copy(alpha = 0.15f),
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
-                topLeft = Offset(pad, pad),
+                topLeft = topLeft,
                 size = arcSize,
                 style = Stroke(width = strokeW, cap = StrokeCap.Round)
             )
-            // Animated progress arc
-            drawArc(
-                color = if (progress >= 1f) liveGreen else primaryColor,
-                startAngle = -90f,
-                sweepAngle = 360f * progress.coerceIn(0.03f, 1f),
-                useCenter = false,
-                topLeft = Offset(pad, pad),
-                size = arcSize,
-                style = Stroke(width = strokeW, cap = StrokeCap.Round)
-            )
-
-            // Cute floating little star sparkles around ring
-            val sparkle1Y = size.height * 0.22f + bobOffset
-            val sparkle2Y = size.height * 0.78f - bobOffset
-            drawCircle(color = goldColor, radius = 3.2.dp.toPx(), center = Offset(size.width * 0.85f, sparkle1Y))
-            drawCircle(color = liveGreen.copy(alpha = 0.85f), radius = 2.6.dp.toPx(), center = Offset(size.width * 0.16f, sparkle2Y))
-
-            // Cute tiny smiley character inside center
-            val center = Offset(size.width / 2f, size.height / 2f + bobOffset * 0.5f)
-            drawCircle(
-                color = Color.White.copy(alpha = 0.88f),
-                radius = 19.dp.toPx(),
-                center = center
-            )
-            // Little eyes
-            val eyeY = center.y - 3.dp.toPx()
-            drawCircle(color = primaryColor, radius = 2.dp.toPx(), center = Offset(center.x - 5.5.dp.toPx(), eyeY))
-            drawCircle(color = primaryColor, radius = 2.dp.toPx(), center = Offset(center.x + 5.5.dp.toPx(), eyeY))
-            // Rosy cheeks
-            drawCircle(color = Color(0xFFFF7675).copy(alpha = 0.45f), radius = 2.5.dp.toPx(), center = Offset(center.x - 9.dp.toPx(), center.y + 1.dp.toPx()))
-            drawCircle(color = Color(0xFFFF7675).copy(alpha = 0.45f), radius = 2.5.dp.toPx(), center = Offset(center.x + 9.dp.toPx(), center.y + 1.dp.toPx()))
-            // Happy smile
-            val smilePath = Path().apply {
-                moveTo(center.x - 4.5.dp.toPx(), center.y + 3.dp.toPx())
-                quadraticTo(center.x, center.y + 7.5.dp.toPx(), center.x + 4.5.dp.toPx(), center.y + 3.dp.toPx())
+            if (clamped > 0f) {
+                drawArc(
+                    color = ringColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f * clamped.coerceAtLeast(0.02f),
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                )
             }
-            drawPath(
-                path = smilePath,
-                color = primaryColor,
-                style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
-            )
         }
-        Surface(
-            color = if (progress >= 1f) liveGreen else primaryColor,
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .offset(y = 4.dp)
-        ) {
-            Text(
-                text = "$percentText%",
-                fontSize = 9.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-            )
-        }
+        Text(
+            text = "$percentText%",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.ExtraBold,
+            color = palette.textPrimary,
+            maxLines = 1
+        )
     }
 }
 

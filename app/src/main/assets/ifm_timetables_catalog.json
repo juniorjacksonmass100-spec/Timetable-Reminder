@@ -3825,6 +3825,18 @@
       "groups": [
         "ALL"
       ]
+    },
+    {
+      "university": "KIUT",
+      "campus": "Main Campus",
+      "course": "BCS",
+      "courseName": "Bachelor of Computer Science",
+      "yearLevel": 2,
+      "stream": "BCS 2.1",
+      "streamLabel": "BCS 2.1",
+      "groups": [
+        "ALL"
+      ]
     }
   ],
   "entries": [
@@ -73507,6 +73519,162 @@
       "room": "CL 5",
       "lecturer": "Mr. Evans",
       "colorHex": "#6C5CE7"
+    },
+    {
+      "stream": "BCS 2.1",
+      "groupName": "ALL",
+      "dayOfWeek": 1,
+      "startTime": "13:15",
+      "endTime": "16:15",
+      "type": "Practical Lab",
+      "courseCode": "CS 2104",
+      "courseName": "Computer Hardware",
+      "room": "CL 2",
+      "lecturer": "Mr. Seth",
+      "colorHex": "#00B894"
+    },
+    {
+      "stream": "BCS 2.1",
+      "groupName": "ALL",
+      "dayOfWeek": 1,
+      "startTime": "17:30",
+      "endTime": "18:30",
+      "type": "Tutorial",
+      "courseCode": "CS 2102",
+      "courseName": "Software Engineering",
+      "room": "H08",
+      "lecturer": "Mr. Benard",
+      "colorHex": "#00CEC9"
+    },
+    {
+      "stream": "BCS 2.1",
+      "groupName": "ALL",
+      "dayOfWeek": 2,
+      "startTime": "15:15",
+      "endTime": "18:30",
+      "type": "Practical Lab",
+      "courseCode": "CS 2101",
+      "courseName": "Object Oriented Programming C++",
+      "room": "CL 4",
+      "lecturer": "Mr. Araka",
+      "colorHex": "#0984E3"
+    },
+    {
+      "stream": "BCS 2.1",
+      "groupName": "ALL",
+      "dayOfWeek": 3,
+      "startTime": "08:00",
+      "endTime": "10:00",
+      "type": "Lecture",
+      "courseCode": "CS 2102",
+      "courseName": "Software Engineering",
+      "room": "H08",
+      "lecturer": "Mr. Benard",
+      "colorHex": "#00CEC9"
+    },
+    {
+      "stream": "BCS 2.1",
+      "groupName": "ALL",
+      "dayOfWeek": 3,
+      "startTime": "14:15",
+      "endTime": "16:15",
+      "type": "Lecture",
+      "courseCode": "IT 2103",
+      "courseName": "Introduction to Scripting Concepts",
+      "room": "H08",
+      "lecturer": "Mr. Araka",
+      "colorHex": "#2563EB"
+    },
+    {
+      "stream": "BCS 2.1",
+      "groupName": "ALL",
+      "dayOfWeek": 3,
+      "startTime": "16:15",
+      "endTime": "18:30",
+      "type": "Lecture",
+      "courseCode": "IT 2101",
+      "courseName": "Database Planning, Design and Management",
+      "room": "H08",
+      "lecturer": "Mr. Adum",
+      "colorHex": "#64748B"
+    },
+    {
+      "stream": "BCS 2.1",
+      "groupName": "ALL",
+      "dayOfWeek": 4,
+      "startTime": "08:00",
+      "endTime": "10:00",
+      "type": "Lecture",
+      "courseCode": "CS 2103",
+      "courseName": "Introduction to Linux/Unix Systems",
+      "room": "H08",
+      "lecturer": "Dr. Titus",
+      "colorHex": "#65A30D"
+    },
+    {
+      "stream": "BCS 2.1",
+      "groupName": "ALL",
+      "dayOfWeek": 4,
+      "startTime": "10:15",
+      "endTime": "12:15",
+      "type": "Practical Lab",
+      "courseCode": "IT 2101",
+      "courseName": "Database Planning, Design and Management",
+      "room": "CL 4",
+      "lecturer": "Mr. Adum",
+      "colorHex": "#64748B"
+    },
+    {
+      "stream": "BCS 2.1",
+      "groupName": "ALL",
+      "dayOfWeek": 4,
+      "startTime": "13:15",
+      "endTime": "16:15",
+      "type": "Practical Lab",
+      "courseCode": "IT 2103",
+      "courseName": "Introduction to Scripting Concepts",
+      "room": "CL 5",
+      "lecturer": "Mr. Araka",
+      "colorHex": "#2563EB"
+    },
+    {
+      "stream": "BCS 2.1",
+      "groupName": "ALL",
+      "dayOfWeek": 5,
+      "startTime": "10:15",
+      "endTime": "12:15",
+      "type": "Lecture",
+      "courseCode": "CS 2104",
+      "courseName": "Computer Hardware",
+      "room": "H08",
+      "lecturer": "Mr. Seth",
+      "colorHex": "#00B894"
+    },
+    {
+      "stream": "BCS 2.1",
+      "groupName": "ALL",
+      "dayOfWeek": 5,
+      "startTime": "13:15",
+      "endTime": "15:15",
+      "type": "Lecture",
+      "courseCode": "CS 2101",
+      "courseName": "Object Oriented Programming C++",
+      "room": "H08",
+      "lecturer": "Mr. Araka",
+      "colorHex": "#0984E3"
+    },
+    {
+      "stream": "BCS 2.1",
+      "groupName": "ALL",
+      "dayOfWeek": 5,
+      "startTime": "15:15",
+      "endTime": "18:30",
+      "type": "Practical Lab",
+      "courseCode": "CS 2103",
+      "courseName": "Introduction to Linux/Unix Systems",
+      "room": "CL 6",
+      "lecturer": "Dr. Titus",
+      "colorHex": "#65A30D"
     }
   ]
 }

@@ -158,6 +158,17 @@ fun GradientPrimaryButton(
         label = "cta_press"
     )
 
+    val fillBrush = if (enabled) {
+        palette.ctaBrush
+    } else {
+        Brush.horizontalGradient(
+            listOf(
+                palette.surfaceVariant.copy(alpha = 0.7f),
+                palette.surfaceVariant.copy(alpha = 0.7f)
+            )
+        )
+    }
+
     Button(
         onClick = onClick,
         enabled = enabled,
@@ -166,10 +177,10 @@ fun GradientPrimaryButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
             contentColor = Color.White,
-            disabledContainerColor = palette.surfaceVariant.copy(alpha = 0.6f),
+            disabledContainerColor = Color.Transparent,
             disabledContentColor = palette.textSecondary
         ),
-        contentPadding = PaddingValues(0.dp),
+        contentPadding = contentPadding,
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -177,30 +188,10 @@ fun GradientPrimaryButton(
                 scaleX = scale
                 scaleY = scale
             }
+            .clip(shape)
+            .background(fillBrush)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(shape)
-                .background(
-                    if (enabled) palette.ctaBrush
-                    else Brush.horizontalGradient(
-                        listOf(
-                            palette.surfaceVariant.copy(alpha = 0.7f),
-                            palette.surfaceVariant.copy(alpha = 0.7f)
-                        )
-                    )
-                )
-                .padding(contentPadding)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                content = content
-            )
-        }
+        content()
     }
 }
 

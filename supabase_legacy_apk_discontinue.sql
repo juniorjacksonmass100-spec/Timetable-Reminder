@@ -138,7 +138,7 @@ SELECT
     'Official Google Play Store release is now required.',
     23,
     23,
-    'https://play.google.com/store/apps/details?id=com.aistudio.studysync.kpmxra'
+    'https://play.google.com/store/apps/details?id=com.juniormassawe.timetablereminder'
 FROM (
     SELECT DISTINCT stream FROM public.programs WHERE COALESCE(TRIM(stream), '') <> ''
     UNION
@@ -151,13 +151,13 @@ SET version            = GREATEST(version, 100) + 1,
     min_app_version    = 23,
     latest_app_version = GREATEST(latest_app_version, 23),
     change_summary     = 'Official Google Play Store release is now required.',
-    update_url         = 'https://play.google.com/store/apps/details?id=com.aistudio.studysync.kpmxra',
+    update_url         = 'https://play.google.com/store/apps/details?id=com.juniormassawe.timetablereminder',
     updated_at         = NOW();
 
 -- 5. Clean any legacy APK URLs in app_releases
 UPDATE public.app_releases
-SET download_url = 'https://play.google.com/store/apps/details?id=com.aistudio.studysync.kpmxra'
-WHERE download_url IS DISTINCT FROM 'https://play.google.com/store/apps/details?id=com.aistudio.studysync.kpmxra';
+SET download_url = 'https://play.google.com/store/apps/details?id=com.juniormassawe.timetablereminder'
+WHERE download_url IS DISTINCT FROM 'https://play.google.com/store/apps/details?id=com.juniormassawe.timetablereminder';
 
 -- 6. Broadcast urgent notice to all students
 INSERT INTO public.announcements (
