@@ -43,6 +43,7 @@ import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
+import com.example.ui.theme.ThemeStyle
 import java.util.Calendar
 import kotlin.math.ceil
 import kotlin.math.sin
@@ -641,29 +642,32 @@ private fun LiveActiveUsersGoalCard(
 @Composable
 private fun CuteGoalMascotBadge(
     progress: Float,
-    @Suppress("UNUSED_PARAMETER") phase: Float,
+    phase: Float,
     percentText: Int,
     primaryColor: Color,
     liveGreen: Color,
-    @Suppress("UNUSED_PARAMETER") goldColor: Color
+    goldColor: Color
 ) {
     val palette = LocalTimeThemePalette.current
+    val isGents = palette.style == ThemeStyle.GENTS
     val ringColor = if (progress >= 1f) liveGreen else primaryColor
     val clamped = progress.coerceIn(0f, 1f)
+    val bob = sin(phase.toDouble()).toFloat() * 3.5f
 
     Box(
-        modifier = Modifier.size(68.dp),
+        modifier = Modifier.size(72.dp),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeW = 5.5.dp.toPx()
+            val strokeW = 6.dp.toPx()
             val pad = strokeW / 2f + 2.dp.toPx()
             val diameter = (size.minDimension - pad * 2f).coerceAtLeast(0f)
             val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
             val arcSize = Size(diameter, diameter)
+            val center = Offset(size.width / 2f, size.height / 2f)
 
             drawArc(
-                color = ringColor.copy(alpha = 0.15f),
+                color = ringColor.copy(alpha = 0.16f),
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -682,14 +686,115 @@ private fun CuteGoalMascotBadge(
                     style = Stroke(width = strokeW, cap = StrokeCap.Round)
                 )
             }
+
+            if (isGents) {
+                val pulse = 0.80f + 0.20f * ((sin(phase.toDouble()).toFloat() + 1f) / 2f)
+                val glowRadius = 22.dp.toPx().coerceAtLeast(1f)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0f to ringColor.copy(alpha = 0.34f * pulse),
+                            0.55f to ringColor.copy(alpha = 0.12f * pulse),
+                            1f to Color.Transparent
+                        ),
+                        center = center,
+                        radius = glowRadius
+                    ),
+                    radius = glowRadius,
+                    center = center
+                )
+                drawCircle(
+                    color = ringColor.copy(alpha = 0.14f),
+                    radius = 16.dp.toPx(),
+                    center = center
+                )
+            } else {
+                // Floating star accent dots
+                drawCircle(
+                    color = goldColor,
+                    radius = 3.2.dp.toPx(),
+                    center = Offset(size.width * 0.86f, size.height * 0.16f + bob)
+                )
+                drawCircle(
+                    color = liveGreen.copy(alpha = 0.85f),
+                    radius = 2.6.dp.toPx(),
+                    center = Offset(size.width * 0.14f, size.height * 0.22f - bob * 0.8f)
+                )
+
+                // White center face disc
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.88f),
+                    radius = 19.dp.toPx(),
+                    center = center
+                )
+
+                // Eyes
+                val eyeOffsetX = 6.dp.toPx()
+                val eyeY = center.y - 3.dp.toPx()
+                drawCircle(
+                    color = primaryColor,
+                    radius = 2.dp.toPx(),
+                    center = Offset(center.x - eyeOffsetX, eyeY)
+                )
+                drawCircle(
+                    color = primaryColor,
+                    radius = 2.dp.toPx(),
+                    center = Offset(center.x + eyeOffsetX, eyeY)
+                )
+
+                // Rosy cheeks
+                val cheekOffsetX = 10.dp.toPx()
+                val cheekY = center.y + 1.5.dp.toPx()
+                drawCircle(
+                    color = Color(0xFFFF7675).copy(alpha = 0.45f),
+                    radius = 2.5.dp.toPx(),
+                    center = Offset(center.x - cheekOffsetX, cheekY)
+                )
+                drawCircle(
+                    color = Color(0xFFFF7675).copy(alpha = 0.45f),
+                    radius = 2.5.dp.toPx(),
+                    center = Offset(center.x + cheekOffsetX, cheekY)
+                )
+
+                // Smile
+                val smilePath = Path().apply {
+                    val sy = center.y + 2.5.dp.toPx()
+                    moveTo(center.x - 4.5.dp.toPx(), sy)
+                    quadraticTo(center.x, sy + 5.dp.toPx(), center.x + 4.5.dp.toPx(), sy)
+                }
+                drawPath(
+                    path = smilePath,
+                    color = primaryColor,
+                    style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
         }
-        Text(
-            text = "$percentText%",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.ExtraBold,
-            color = palette.textPrimary,
-            maxLines = 1
-        )
+
+        if (isGents) {
+            Icon(
+                imageVector = if (progress >= 1f) Icons.Default.EmojiEvents else Icons.Default.Groups,
+                contentDescription = null,
+                tint = ringColor,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+
+        Surface(
+            color = ringColor,
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .offset(y = 4.dp)
+        ) {
+            Text(
+                text = "$percentText%",
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+            )
+        }
     }
 }
 

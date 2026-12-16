@@ -15,11 +15,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 object AppRadii {
-    val xs: Dp = 8.dp
-    val sm: Dp = 10.dp
-    val md: Dp = 14.dp
-    val lg: Dp = 18.dp
-    val xl: Dp = 24.dp
+    val xs: Dp = 10.dp
+    val sm: Dp = 12.dp
+    val md: Dp = 16.dp
+    val lg: Dp = 22.dp
+    val xl: Dp = 28.dp
     val full: Dp = 999.dp
 }
 

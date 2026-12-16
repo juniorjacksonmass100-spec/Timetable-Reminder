@@ -3,10 +3,18 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,7 +34,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,16 +64,26 @@ import com.example.i18n.AppStrings
 import com.example.i18n.LocalAppStrings
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
+import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
+import com.example.ui.theme.ThemeStyle
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private val FlameOuter = AppStatusColors.Flame
+private val FlameMid = Color(0xFFFF9F1C)
 private val FlameCore = AppStatusColors.Gold
+private val CheekRose = Color(0xFFFF8FA3)
 private val FreezeIce = Color(0xFF4CC9F0)
 private val MintSuccess = AppStatusColors.Success
 
 /**
- * Geometric circular streak milestone emblem:
+ * Theme-aware streak milestone badge:
  * Day 1 (SPARK) -> Days 2..6 (FLAME) -> Days 7..13 (SCHOLAR) -> Days 14+ (CHAMPION).
+ * Renders a softly illuminating vector icon for the Gents theme and the animated
+ * expressive flame mascot for the Ladies and Dynamic (Classic) themes.
  */
 @Composable
 fun StreakMascotCanvas(
@@ -66,50 +94,112 @@ fun StreakMascotCanvas(
     celebrateBurst: Boolean = false,
     isFrozenShielded: Boolean = false
 ) {
+    val isGents = LocalTimeThemePalette.current.style == ThemeStyle.GENTS
+    if (isGents) {
+        IlluminatingStreakIcon(
+            stage = stage,
+            reducedMotion = reducedMotion,
+            modifier = modifier,
+            size = size,
+            celebrateBurst = celebrateBurst,
+            isFrozenShielded = isFrozenShielded
+        )
+    } else {
+        ClassicStreakMascotCanvas(
+            stage = stage,
+            reducedMotion = reducedMotion,
+            modifier = modifier,
+            size = size,
+            celebrateBurst = celebrateBurst,
+            isFrozenShielded = isFrozenShielded
+        )
+    }
+}
+
+@Composable
+private fun IlluminatingStreakIcon(
+    stage: StreakMilestoneStage,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 64.dp,
+    celebrateBurst: Boolean = false,
+    isFrozenShielded: Boolean = false
+) {
+    val perf = LocalDevicePerformance.current
     val animateBurst = celebrateBurst && !reducedMotion
-    val popScale = remember { Animatable(if (animateBurst) 0.90f else 1f) }
+    val animatePulse = !reducedMotion && perf.allowDecorativeInfiniteAnim
+    val popScale = remember { Animatable(if (animateBurst) 0.92f else 1f) }
 
     LaunchedEffect(celebrateBurst, reducedMotion) {
         if (animateBurst) {
-            popScale.snapTo(0.90f)
+            popScale.snapTo(0.92f)
             popScale.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
             )
         } else {
             popScale.snapTo(1f)
         }
     }
 
+    val pulseAlpha: Float = if (animatePulse) {
+        val infinite = rememberInfiniteTransition(label = "streak_glow_pulse")
+        val anim by infinite.animateFloat(
+            initialValue = 0.72f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "streak_glow_alpha"
+        )
+        anim
+    } else {
+        0.9f
+    }
+
     val accentColor = when {
         isFrozenShielded -> Color(0xFF0096C7)
-        stage == StreakMilestoneStage.CHAMPION -> Color(0xFFD97706)
+        stage == StreakMilestoneStage.CHAMPION -> Color(0xFFF59E0B)
         else -> FlameOuter
     }
+    val glowCore = if (isFrozenShielded) FreezeIce else FlameCore
     val iconVector = when {
         isFrozenShielded -> Icons.Rounded.AcUnit
         stage == StreakMilestoneStage.CHAMPION -> Icons.Rounded.WorkspacePremium
         stage == StreakMilestoneStage.SCHOLAR -> Icons.Rounded.School
         else -> Icons.Rounded.LocalFireDepartment
     }
-    val showInnerRing = !isFrozenShielded &&
-        (stage == StreakMilestoneStage.SCHOLAR || stage == StreakMilestoneStage.CHAMPION)
 
     Box(
         modifier = modifier
             .size(size)
-            .scale(popScale.value)
-            .clip(CircleShape)
-            .background(accentColor.copy(alpha = 0.12f))
-            .border(1.dp, accentColor.copy(alpha = 0.34f), CircleShape),
+            .scale(popScale.value),
         contentAlignment = Alignment.Center
     ) {
-        if (showInnerRing) {
-            Box(
-                modifier = Modifier
-                    .size(size * 0.78f)
-                    .clip(CircleShape)
-                    .border(1.dp, accentColor.copy(alpha = 0.24f), CircleShape)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val minDim = this.size.minDimension
+            val center = Offset(this.size.width / 2f, this.size.height / 2f)
+            val outerRadius = (minDim * 0.48f).coerceAtLeast(1f)
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0f to glowCore.copy(alpha = 0.34f * pulseAlpha),
+                        0.55f to accentColor.copy(alpha = 0.14f * pulseAlpha),
+                        1f to Color.Transparent
+                    ),
+                    center = center,
+                    radius = outerRadius
+                ),
+                radius = outerRadius,
+                center = center
+            )
+
+            drawCircle(
+                color = accentColor.copy(alpha = 0.14f + 0.04f * pulseAlpha),
+                radius = minDim * 0.30f,
+                center = center
             )
         }
         Icon(
@@ -119,6 +209,382 @@ fun StreakMascotCanvas(
             modifier = Modifier.size(size * 0.48f)
         )
     }
+}
+
+@Composable
+private fun ClassicStreakMascotCanvas(
+    stage: StreakMilestoneStage,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+    size: Dp = 64.dp,
+    celebrateBurst: Boolean = false,
+    isFrozenShielded: Boolean = false
+) {
+    val perf = LocalDevicePerformance.current
+    val animateLoop = !reducedMotion && perf.allowDecorativeInfiniteAnim
+    val animateBurst = celebrateBurst && !reducedMotion
+
+    val popScale = remember { Animatable(if (animateBurst) 0.68f else 1f) }
+    val burstProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(celebrateBurst, reducedMotion) {
+        if (animateBurst) {
+            popScale.snapTo(0.68f)
+            burstProgress.snapTo(0f)
+            launch {
+                popScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                )
+            }
+            launch {
+                burstProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = if (perf.isLowEndDevice) 650 else 1100,
+                        easing = FastOutSlowInEasing
+                    )
+                )
+            }
+        } else {
+            popScale.snapTo(1f)
+            burstProgress.snapTo(0f)
+        }
+    }
+
+    val bob: Float
+    val flicker: Float
+    val sparkle: Float
+    val sway: Float
+    if (animateLoop) {
+        val infinite = rememberInfiniteTransition(label = "streak_mascot_loop")
+        val bobAnim by infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "bob"
+        )
+        val flickerAnim by infinite.animateFloat(
+            initialValue = 0.94f,
+            targetValue = 1.06f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "flicker"
+        )
+        val sparkleAnim by infinite.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "sparkle"
+        )
+        val swayAnim by infinite.animateFloat(
+            initialValue = -5f,
+            targetValue = 5f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "sway"
+        )
+        bob = bobAnim
+        flicker = flickerAnim
+        sparkle = sparkleAnim
+        sway = swayAnim
+    } else {
+        bob = 0.5f
+        flicker = 1f
+        sparkle = 0.85f
+        sway = 0f
+    }
+
+    val outerColor = when {
+        isFrozenShielded -> Color(0xFF0096C7)
+        stage == StreakMilestoneStage.CHAMPION -> Color(0xFFFF5E3A)
+        stage == StreakMilestoneStage.SPARK -> Color(0xFFFF8C42)
+        else -> FlameOuter
+    }
+    val innerColor = when {
+        isFrozenShielded -> FreezeIce
+        stage == StreakMilestoneStage.CHAMPION -> Color(0xFFFFE066)
+        else -> FlameMid
+    }
+    val inkDark = Color(0xFF2D3436)
+    val burstColors = listOf(FlameCore, FlameOuter, MintSuccess, FreezeIce, CheekRose)
+
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .scale(popScale.value)
+    ) {
+        val w = this.size.width
+        val h = this.size.height
+        val cx = w / 2f
+        val cy = h / 2f
+        val bobY = (bob - 0.5f) * h * 0.06f
+
+        // Warm radial halo
+        val haloRadius = (w * 0.48f).coerceAtLeast(1f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0f to innerColor.copy(alpha = 0.30f * sparkle),
+                    0.55f to outerColor.copy(alpha = 0.12f * sparkle),
+                    1f to Color.Transparent
+                ),
+                center = Offset(cx, cy + h * 0.04f + bobY * 0.4f),
+                radius = haloRadius
+            ),
+            radius = haloRadius,
+            center = Offset(cx, cy + h * 0.04f + bobY * 0.4f)
+        )
+
+        // 10-dot celebration confetti burst
+        val bp = burstProgress.value
+        if (bp in 0.01f..0.99f) {
+            val alpha = (1f - bp).coerceIn(0f, 1f)
+            for (i in 0 until 10) {
+                val angleRad = (i * 36.0 - 90.0) * PI / 180.0
+                val dist = w * (0.20f + 0.28f * bp)
+                val px = cx + (cos(angleRad) * dist).toFloat()
+                val py = cy + (sin(angleRad) * dist).toFloat()
+                drawCircle(
+                    color = burstColors[i % burstColors.size].copy(alpha = alpha),
+                    radius = w * (if (i % 2 == 0) 0.032f else 0.022f) * (1f - bp * 0.35f),
+                    center = Offset(px, py)
+                )
+            }
+        }
+
+        // Three 4-point sparkles
+        drawStreakSparkle(
+            center = Offset(0.16f * w, 0.28f * h),
+            radius = 0.048f * w * (0.85f + 0.15f * sparkle),
+            color = FlameCore.copy(alpha = 0.9f * sparkle)
+        )
+        drawStreakSparkle(
+            center = Offset(0.84f * w, 0.24f * h),
+            radius = 0.042f * w * (0.8f + 0.2f * sparkle),
+            color = (if (isFrozenShielded) FreezeIce else outerColor).copy(alpha = 0.85f * sparkle)
+        )
+        drawStreakSparkle(
+            center = Offset(0.83f * w, 0.72f * h),
+            radius = 0.034f * w * (0.82f + 0.18f * sparkle),
+            color = FlameCore.copy(alpha = 0.75f * sparkle)
+        )
+
+        val hasHeadgear = stage == StreakMilestoneStage.SCHOLAR || stage == StreakMilestoneStage.CHAMPION
+        val tipY = (if (hasHeadgear) 0.36f * h else 0.26f * h) + bobY
+        val baseY = 0.84f * h + bobY
+        val flameHalfW = (if (stage == StreakMilestoneStage.SPARK) 0.25f else 0.28f) * w * flicker
+        val bodyMidY = (tipY + baseY) * 0.56f
+
+        rotate(degrees = sway * 0.6f, pivot = Offset(cx, baseY - 0.10f * h)) {
+            // Waving little arms
+            val armStroke = Stroke(width = 0.045f * w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val leftShoulder = Offset(cx - flameHalfW * 0.86f, bodyMidY + 0.03f * h)
+            rotate(degrees = -sway * 1.6f, pivot = leftShoulder) {
+                val leftArm = Path().apply {
+                    moveTo(leftShoulder.x, leftShoulder.y)
+                    quadraticTo(
+                        leftShoulder.x - 0.08f * w,
+                        leftShoulder.y - 0.02f * h,
+                        leftShoulder.x - 0.09f * w,
+                        leftShoulder.y - 0.10f * h
+                    )
+                }
+                drawPath(leftArm, color = outerColor, style = armStroke)
+            }
+            val rightShoulder = Offset(cx + flameHalfW * 0.86f, bodyMidY + 0.03f * h)
+            rotate(degrees = sway * 1.8f, pivot = rightShoulder) {
+                val rightArm = Path().apply {
+                    moveTo(rightShoulder.x, rightShoulder.y)
+                    quadraticTo(
+                        rightShoulder.x + 0.08f * w,
+                        rightShoulder.y - 0.02f * h,
+                        rightShoulder.x + 0.09f * w,
+                        rightShoulder.y - 0.10f * h
+                    )
+                }
+                drawPath(rightArm, color = outerColor, style = armStroke)
+            }
+
+            // Outer cubic-bezier teardrop flame
+            val outerFlame = Path().apply {
+                moveTo(cx, tipY)
+                cubicTo(
+                    cx + flameHalfW * 0.62f, tipY + (baseY - tipY) * 0.24f,
+                    cx + flameHalfW * 1.18f, tipY + (baseY - tipY) * 0.64f,
+                    cx, baseY
+                )
+                cubicTo(
+                    cx - flameHalfW * 1.18f, tipY + (baseY - tipY) * 0.64f,
+                    cx - flameHalfW * 0.62f, tipY + (baseY - tipY) * 0.24f,
+                    cx, tipY
+                )
+                close()
+            }
+            drawPath(
+                path = outerFlame,
+                brush = Brush.verticalGradient(
+                    colors = listOf(outerColor, innerColor),
+                    startY = tipY,
+                    endY = baseY
+                )
+            )
+
+            // Inner glowing teardrop flame
+            val innerTipY = tipY + (baseY - tipY) * 0.30f
+            val innerBaseY = baseY - 0.035f * h
+            val innerHalfW = flameHalfW * 0.64f
+            val innerFlame = Path().apply {
+                moveTo(cx, innerTipY)
+                cubicTo(
+                    cx + innerHalfW * 0.65f, innerTipY + (innerBaseY - innerTipY) * 0.26f,
+                    cx + innerHalfW * 1.15f, innerTipY + (innerBaseY - innerTipY) * 0.68f,
+                    cx, innerBaseY
+                )
+                cubicTo(
+                    cx - innerHalfW * 1.15f, innerTipY + (innerBaseY - innerTipY) * 0.68f,
+                    cx - innerHalfW * 0.65f, innerTipY + (innerBaseY - innerTipY) * 0.26f,
+                    cx, innerTipY
+                )
+                close()
+            }
+            drawPath(
+                path = innerFlame,
+                brush = Brush.verticalGradient(
+                    colors = listOf(innerColor, if (isFrozenShielded) Color.White.copy(alpha = 0.85f) else FlameCore),
+                    startY = innerTipY,
+                    endY = innerBaseY
+                )
+            )
+
+            // Rosy cheeks
+            val faceCenterY = bodyMidY + 0.055f * h
+            drawCircle(
+                color = CheekRose.copy(alpha = 0.62f),
+                radius = 0.036f * w,
+                center = Offset(cx - 0.11f * w, faceCenterY + 0.025f * h)
+            )
+            drawCircle(
+                color = CheekRose.copy(alpha = 0.62f),
+                radius = 0.036f * w,
+                center = Offset(cx + 0.11f * w, faceCenterY + 0.025f * h)
+            )
+
+            // Happy ^ ^ eyes and smile
+            val faceStroke = Stroke(width = 0.028f * w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val eyeY = faceCenterY - 0.015f * h
+            val eyeHalfW = 0.034f * w
+            val eyeArch = 0.030f * h
+            val leftEye = Path().apply {
+                val ex = cx - 0.072f * w
+                moveTo(ex - eyeHalfW, eyeY)
+                quadraticTo(ex, eyeY - eyeArch, ex + eyeHalfW, eyeY)
+            }
+            val rightEye = Path().apply {
+                val ex = cx + 0.072f * w
+                moveTo(ex - eyeHalfW, eyeY)
+                quadraticTo(ex, eyeY - eyeArch, ex + eyeHalfW, eyeY)
+            }
+            val smile = Path().apply {
+                val sy = faceCenterY + 0.028f * h
+                moveTo(cx - 0.038f * w, sy)
+                quadraticTo(cx, sy + 0.042f * h, cx + 0.038f * w, sy)
+            }
+            drawPath(leftEye, color = inkDark, style = faceStroke)
+            drawPath(rightEye, color = inkDark, style = faceStroke)
+            drawPath(smile, color = inkDark, style = faceStroke)
+
+            // Milestone headgear
+            when (stage) {
+                StreakMilestoneStage.SCHOLAR -> {
+                    val capTop = tipY - 0.075f * h
+                    drawRoundRect(
+                        color = inkDark,
+                        topLeft = Offset(cx - 0.12f * w, tipY - 0.045f * h),
+                        size = Size(0.24f * w, 0.075f * h),
+                        cornerRadius = CornerRadius(0.025f * w, 0.025f * w)
+                    )
+                    val mortarboard = Path().apply {
+                        moveTo(cx, capTop - 0.075f * h)
+                        lineTo(cx + 0.21f * w, capTop)
+                        lineTo(cx, capTop + 0.065f * h)
+                        lineTo(cx - 0.21f * w, capTop)
+                        close()
+                    }
+                    drawPath(mortarboard, color = inkDark)
+                    drawLine(
+                        color = FlameCore,
+                        start = Offset(cx + 0.16f * w, capTop + 0.015f * h),
+                        end = Offset(cx + 0.18f * w, capTop + 0.11f * h),
+                        strokeWidth = 0.02f * w,
+                        cap = StrokeCap.Round
+                    )
+                    drawCircle(
+                        color = FlameCore,
+                        radius = 0.022f * w,
+                        center = Offset(cx + 0.18f * w, capTop + 0.11f * h)
+                    )
+                }
+                StreakMilestoneStage.CHAMPION -> {
+                    val crownBaseY = tipY + 0.015f * h
+                    val crownPath = Path().apply {
+                        moveTo(cx - 0.16f * w, crownBaseY)
+                        lineTo(cx - 0.19f * w, crownBaseY - 0.13f * h)
+                        lineTo(cx - 0.07f * w, crownBaseY - 0.07f * h)
+                        lineTo(cx, crownBaseY - 0.17f * h)
+                        lineTo(cx + 0.07f * w, crownBaseY - 0.07f * h)
+                        lineTo(cx + 0.19f * w, crownBaseY - 0.13f * h)
+                        lineTo(cx + 0.16f * w, crownBaseY)
+                        close()
+                    }
+                    drawPath(
+                        path = crownPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color(0xFFFFE066), FlameMid),
+                            startY = crownBaseY - 0.17f * h,
+                            endY = crownBaseY
+                        )
+                    )
+                    drawCircle(
+                        color = FlameOuter,
+                        radius = 0.024f * w,
+                        center = Offset(cx, crownBaseY - 0.17f * h)
+                    )
+                }
+                else -> Unit
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawStreakSparkle(
+    center: Offset,
+    radius: Float,
+    color: Color
+) {
+    if (radius <= 0.5f) return
+    val path = Path().apply {
+        moveTo(center.x, center.y - radius)
+        quadraticTo(center.x, center.y, center.x + radius, center.y)
+        quadraticTo(center.x, center.y, center.x, center.y + radius)
+        quadraticTo(center.x, center.y, center.x - radius, center.y)
+        quadraticTo(center.x, center.y, center.x, center.y - radius)
+        close()
+    }
+    drawPath(path = path, color = color)
 }
 
 /**
@@ -242,22 +708,33 @@ fun DailyStreakBannerCard(
         else -> strings.appStreakKeepGoingSub(streakState.daysUntilNextFreeze())
     }
 
+    val isGents = palette.style == ThemeStyle.GENTS
     val containerColor = if (savedByFreeze) {
         FreezeIce.copy(alpha = 0.14f)
     } else {
         palette.cardBackground
     }
-    val borderColor = if (savedByFreeze) {
-        FreezeIce.copy(alpha = 0.55f)
+    val borderBrush = if (savedByFreeze) {
+        Brush.linearGradient(
+            listOf(
+                FreezeIce.copy(alpha = if (isGents) 0.48f else 0.7f),
+                palette.primary.copy(alpha = if (isGents) 0.22f else 0.35f)
+            )
+        )
     } else {
-        palette.cardBorder
+        Brush.linearGradient(
+            listOf(
+                FlameOuter.copy(alpha = if (isGents) 0.30f else 0.45f),
+                FlameCore.copy(alpha = if (isGents) 0.14f else 0.25f)
+            )
+        )
     }
     val cardDescription = "${strings.appStreakDayCount(streakDays)}. $subtitleText"
 
     Card(
         colors = CardDefaults.cardColors(containerColor = containerColor),
         shape = RoundedCornerShape(AppRadii.lg),
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(1.1.dp, borderBrush),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -276,13 +753,31 @@ fun DailyStreakBannerCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                StreakMascotCanvas(
-                    stage = streakState.stage,
-                    reducedMotion = reducedMotion,
-                    size = 54.dp,
-                    celebrateBurst = latestOutcome?.isFirstVisitToday == true,
-                    isFrozenShielded = savedByFreeze
-                )
+                if (isGents) {
+                    StreakMascotCanvas(
+                        stage = streakState.stage,
+                        reducedMotion = reducedMotion,
+                        size = 56.dp,
+                        celebrateBurst = latestOutcome?.isFirstVisitToday == true,
+                        isFrozenShielded = savedByFreeze
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .background((if (savedByFreeze) FreezeIce else FlameOuter).copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        StreakMascotCanvas(
+                            stage = streakState.stage,
+                            reducedMotion = reducedMotion,
+                            size = 54.dp,
+                            celebrateBurst = latestOutcome?.isFirstVisitToday == true,
+                            isFrozenShielded = savedByFreeze
+                        )
+                    }
+                }
 
                 Spacer(modifier = Modifier.width(12.dp))
 
@@ -378,21 +873,32 @@ fun CompactStreakBar(
         else -> "${stageLabel(streakState.stage, strings)} • ${strings.appStreakNextFreezeHint(streakState.daysUntilNextFreeze())}"
     }
 
+    val isGents = palette.style == ThemeStyle.GENTS
     val containerColor = if (savedByFreeze) {
         FreezeIce.copy(alpha = 0.14f)
     } else {
         palette.cardBackground
     }
-    val borderColor = if (savedByFreeze) {
-        FreezeIce.copy(alpha = 0.55f)
+    val borderBrush = if (savedByFreeze) {
+        Brush.linearGradient(
+            listOf(
+                FreezeIce.copy(alpha = if (isGents) 0.48f else 0.7f),
+                palette.primary.copy(alpha = if (isGents) 0.22f else 0.35f)
+            )
+        )
     } else {
-        palette.cardBorder
+        Brush.linearGradient(
+            listOf(
+                FlameOuter.copy(alpha = if (isGents) 0.30f else 0.45f),
+                FlameCore.copy(alpha = if (isGents) 0.14f else 0.25f)
+            )
+        )
     }
 
     Card(
         colors = CardDefaults.cardColors(containerColor = containerColor),
         shape = RoundedCornerShape(AppRadii.lg),
-        border = BorderStroke(1.dp, borderColor),
+        border = BorderStroke(1.dp, borderBrush),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .fillMaxWidth()
@@ -410,13 +916,31 @@ fun CompactStreakBar(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
-            StreakMascotCanvas(
-                stage = streakState.stage,
-                reducedMotion = reducedMotion,
-                size = 40.dp,
-                celebrateBurst = latestOutcome?.isFirstVisitToday == true,
-                isFrozenShielded = savedByFreeze
-            )
+            if (isGents) {
+                StreakMascotCanvas(
+                    stage = streakState.stage,
+                    reducedMotion = reducedMotion,
+                    size = 42.dp,
+                    celebrateBurst = latestOutcome?.isFirstVisitToday == true,
+                    isFrozenShielded = savedByFreeze
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background((if (savedByFreeze) FreezeIce else FlameOuter).copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    StreakMascotCanvas(
+                        stage = streakState.stage,
+                        reducedMotion = reducedMotion,
+                        size = 36.dp,
+                        celebrateBurst = latestOutcome?.isFirstVisitToday == true,
+                        isFrozenShielded = savedByFreeze
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.width(10.dp))
 
@@ -504,18 +1028,35 @@ fun DailyStreakCelebrationDialog(
         else -> strings.appStreakKeepGoingSub(state.daysUntilNextFreeze())
     }
 
+    val isGents = palette.style == ThemeStyle.GENTS
+
     Dialog(onDismissRequest = onDismiss) {
         AnimatedVisibility(
             visible = visible,
             enter = fadeIn(tween(180)) + scaleIn(
-                initialScale = if (reducedMotion) 1f else 0.94f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                initialScale = if (reducedMotion) 1f else 0.90f,
+                animationSpec = if (isGents || reducedMotion) {
+                    tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                } else {
+                    spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                }
             )
         ) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = palette.surface),
                 shape = RoundedCornerShape(AppRadii.xl),
-                border = BorderStroke(1.dp, palette.cardBorder),
+                border = BorderStroke(
+                    if (isGents) 1.dp else 1.5.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            (if (savedByFreeze) FreezeIce else FlameOuter).copy(alpha = if (isGents) 0.5f else 1f),
+                            FlameCore.copy(alpha = if (isGents) 0.28f else 1f)
+                        )
+                    )
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 460.dp)

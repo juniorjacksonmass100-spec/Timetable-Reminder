@@ -55,7 +55,7 @@ object AppReleaseCatalog {
             versionCode = 24,
             versionName = "1.23",
             title = "KIUT BCS 2.1, Play Store Release & Visual Upgrade",
-            changesSummary = "Added KIUT Bachelor of Computer Science Year 2 (BCS 2.1) Semester I timetable, updated invite links for Google Play, fixed the profile name save button overlap, removed the unused timetable import button, labeled IFM Free Venues clearly, added a 60-day early-access grace period tracker, and upgraded icons, typography, and card borders.",
+            changesSummary = "Added KIUT Bachelor of Computer Science Year 2 (BCS 2.1) Semester I timetable, updated invite links for Google Play, fixed the profile name save button overlap, removed the unused timetable import button, labeled IFM Free Venues clearly, added a 60-day early-access grace period tracker, and refined typography and theme-aware visuals.",
             releasedAt = "15 Dec 2026"
         ),
         AppReleaseNote(
