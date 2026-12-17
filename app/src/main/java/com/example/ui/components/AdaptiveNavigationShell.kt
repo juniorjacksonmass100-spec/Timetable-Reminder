@@ -1,8 +1,10 @@
 package com.example.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,12 +24,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.theme.AppRadii
@@ -90,7 +95,8 @@ fun AdaptiveNavigationShell(
         pendingAssignmentsCount,
         isFocusActive,
         moreBadgeText,
-        hasAppUpdateAvailable
+        hasAppUpdateAvailable,
+        palette.primary
     ) {
         listOf(
             PrimaryNavItem(
@@ -228,16 +234,22 @@ private fun FloatingBottomNavBar(
     val palette = LocalTimeThemePalette.current
     val perf = LocalDevicePerformance.current
     val surfaceColor = if (palette.isDark) {
-        Color(0xF2121725)
+        palette.editorialSurfaceDeep.copy(alpha = 0.96f)
     } else {
-        Color(0xFAFFFFFF)
+        Color.White
     }
+    val borderColor = if (palette.isDark) {
+        Color.White.copy(alpha = 0.12f)
+    } else {
+        palette.cardBorder
+    }
+    val activeAccent = if (palette.isDark) palette.editorialAccent else palette.primary
 
     Surface(
         color = surfaceColor,
         shape = RoundedCornerShape(AppRadii.xl),
-        border = BorderStroke(1.dp, palette.cardStrokeBrush),
-        shadowElevation = if (perf.isLowEndDevice) 2.dp else 10.dp,
+        border = BorderStroke(1.dp, borderColor),
+        shadowElevation = if (perf.isLowEndDevice) 2.dp else 8.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
@@ -255,12 +267,16 @@ private fun FloatingBottomNavBar(
                 }
 
                 val pillBg by animateColorAsState(
-                    targetValue = if (isSelected) palette.primary.copy(alpha = 0.16f) else Color.Transparent,
+                    targetValue = if (isSelected) {
+                        activeAccent.copy(alpha = if (palette.isDark) 0.16f else 0.10f)
+                    } else {
+                        Color.Transparent
+                    },
                     animationSpec = tween(durationMillis = perf.transitionDurationMs),
                     label = "nav_pill_bg_${item.id}"
                 )
                 val tintColor by animateColorAsState(
-                    targetValue = if (isSelected) palette.primary else palette.textSecondary,
+                    targetValue = if (isSelected) activeAccent else palette.textSecondary,
                     animationSpec = tween(durationMillis = perf.transitionDurationMs),
                     label = "nav_tint_${item.id}"
                 )
@@ -337,7 +353,8 @@ private fun TabletNavigationRail(
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
-    val surfaceColor = if (palette.isDark) Color(0xEB101522) else Color(0xF8FFFFFF)
+    val surfaceColor = if (palette.isDark) palette.editorialSurfaceDeep else Color.White
+    val activeAccent = if (palette.isDark) palette.editorialAccent else palette.primary
 
     Surface(
         color = surfaceColor,
@@ -354,20 +371,15 @@ private fun TabletNavigationRail(
                 .navigationBarsPadding()
                 .padding(vertical = 16.dp, horizontal = 8.dp)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
+            Image(
+                painter = painterResource(id = R.drawable.img_launcher_mark),
+                contentDescription = strings.appName,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(46.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(palette.ctaBrush)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = strings.appName,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
+                    .border(1.dp, palette.editorialAccent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            )
 
             Spacer(modifier = Modifier.height(20.dp))
 
@@ -386,7 +398,8 @@ private fun TabletNavigationRail(
                             .heightIn(min = 56.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(
-                                if (isSelected) palette.primary.copy(alpha = 0.16f) else Color.Transparent
+                                if (isSelected) activeAccent.copy(alpha = if (palette.isDark) 0.16f else 0.10f)
+                                else Color.Transparent
                             )
                             .clickable {
                                 if (item.screen != null) onSelectScreen(item.screen) else onOpenMore()
@@ -398,7 +411,7 @@ private fun TabletNavigationRail(
                             Icon(
                                 imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
                                 contentDescription = item.label,
-                                tint = if (isSelected) palette.primary else palette.textSecondary,
+                                tint = if (isSelected) activeAccent else palette.textSecondary,
                                 modifier = Modifier.size(22.dp)
                             )
                             if (item.badgeText != null) {
@@ -426,7 +439,7 @@ private fun TabletNavigationRail(
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (isSelected) palette.primary else palette.textSecondary,
+                            color = if (isSelected) activeAccent else palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -440,7 +453,7 @@ private fun TabletNavigationRail(
                     .size(48.dp)
                     .clip(CircleShape)
                     .background(
-                        if (currentScreen == AppScreen.SETTINGS) palette.primary.copy(alpha = 0.16f)
+                        if (currentScreen == AppScreen.SETTINGS) activeAccent.copy(alpha = if (palette.isDark) 0.16f else 0.10f)
                         else palette.surfaceVariant.copy(alpha = 0.45f)
                     )
                     .testTag("nav_rail_settings_quick")
@@ -448,7 +461,7 @@ private fun TabletNavigationRail(
                 Icon(
                     imageVector = Icons.Rounded.Settings,
                     contentDescription = strings.navSettings,
-                    tint = if (currentScreen == AppScreen.SETTINGS) palette.primary else palette.textSecondary
+                    tint = if (currentScreen == AppScreen.SETTINGS) activeAccent else palette.textSecondary
                 )
             }
         }
@@ -509,21 +522,21 @@ private fun MoreHubBottomSheet(
             MoreSectionLabel(strings.moreHubToolsSection)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoreHubTile(
+                    MoreEditorialPhotoTile(
                         title = strings.navReminders,
                         subtitle = strings.quickActionRemindersSub,
                         icon = Icons.Rounded.Alarm,
-                        accent = AppStatusColors.Warning,
+                        imageRes = R.drawable.img_card_notebook_pen,
                         isSelected = currentScreen == AppScreen.REMINDERS,
                         testTag = "more_tile_reminders",
                         onClick = { onNavigate(AppScreen.REMINDERS) },
                         modifier = Modifier.weight(1f)
                     )
-                    MoreHubTile(
+                    MoreEditorialPhotoTile(
                         title = strings.navRoutine,
                         subtitle = strings.quickActionRoutineSub,
                         icon = Icons.Rounded.Repeat,
-                        accent = AppStatusColors.Info,
+                        imageRes = R.drawable.img_card_focus_lamp,
                         isSelected = currentScreen == AppScreen.ROUTINE,
                         testTag = "more_tile_routine",
                         onClick = { onNavigate(AppScreen.ROUTINE) },
@@ -531,21 +544,21 @@ private fun MoreHubBottomSheet(
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoreHubTile(
+                    MoreEditorialPhotoTile(
                         title = strings.navCalendar,
                         subtitle = strings.quickActionCalendarSub,
                         icon = Icons.Rounded.DateRange,
-                        accent = palette.primary,
+                        imageRes = R.drawable.img_card_lecture_hall,
                         isSelected = currentScreen == AppScreen.CALENDAR,
                         testTag = "more_tile_calendar",
                         onClick = { onNavigate(AppScreen.CALENDAR) },
                         modifier = Modifier.weight(1f)
                     )
-                    MoreHubTile(
+                    MoreEditorialPhotoTile(
                         title = strings.navProgress,
                         subtitle = strings.quickActionProgressSub,
                         icon = Icons.AutoMirrored.Rounded.TrendingUp,
-                        accent = AppStatusColors.Success,
+                        imageRes = R.drawable.img_card_study_desk,
                         isSelected = currentScreen == AppScreen.PROGRESS,
                         testTag = "more_tile_progress",
                         onClick = { onNavigate(AppScreen.PROGRESS) },
@@ -641,6 +654,65 @@ private fun MoreHubBottomSheet(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MoreEditorialPhotoTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    @DrawableRes imageRes: Int,
+    isSelected: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTimeThemePalette.current
+    EditorialPhotoCard(
+        backgroundImageRes = imageRes,
+        scrimMode = EditorialScrimMode.BOTTOM_HEAVY,
+        imageAlignment = Alignment.TopEnd,
+        shape = RoundedCornerShape(AppRadii.md),
+        borderColor = if (isSelected) palette.editorialAccent else Color.White.copy(alpha = 0.14f),
+        onClick = onClick,
+        contentPadding = 14.dp,
+        modifier = modifier
+            .heightIn(min = 112.dp)
+            .testTag(testTag)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(palette.editorialSurfaceDeep.copy(alpha = 0.62f))
+                .border(1.dp, palette.editorialAccent.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = palette.editorialAccent,
+                modifier = Modifier.size(19.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(18.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = palette.onEditorialPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.editorialAccent.copy(alpha = 0.92f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

@@ -295,6 +295,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     )
 
+    private val focusPrefsListener =
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            refreshFocusStateFromPrefs()
+        }
+
     init {
         viewModelScope.launch {
             while (isActive) {
@@ -321,6 +326,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         restoreFocusSessionOnLaunch()
+        FocusSessionPrefs.registerListener(getApplication(), focusPrefsListener)
 
         viewModelScope.launch(Dispatchers.IO) {
             val profile = repository.getUserProfileSync()
@@ -361,6 +367,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        FocusSessionPrefs.unregisterListener(getApplication(), focusPrefsListener)
         focusTickerJob?.cancel()
         SoundPlayer.stopFocusAmbientLoop()
         realtimeListener.stop()
@@ -1179,13 +1186,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val strings = stringsFor(userProfile.value.language)
         val label = state.linkedCourseName.ifBlank { strings.focusGeneralStudy }
         val rem = ((state.endEpochMillis - System.currentTimeMillis()) / 1000L).toInt().coerceAtLeast(1)
-        FocusSessionPrefs.savePausedSession(app, rem)
         _focusUiState.value = state.copy(
             isRunning = false,
             isPaused = true,
             remainingSeconds = rem,
             endEpochMillis = 0L
         )
+        FocusSessionPrefs.savePausedSession(app, rem)
         NotificationHelper.showFocusCountdownNotification(
             context = app,
             minsLeft = rem / 60,
@@ -1201,8 +1208,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val app = getApplication<Application>()
         AlarmScheduler.cancelFocusCompletionAlarm(app)
         setPriorityDnd(false)
-        FocusSessionPrefs.clearSession(app)
-        NotificationHelper.cancelFocusCountdownNotification(app)
         val state = _focusUiState.value
         _focusUiState.value = state.copy(
             isRunning = false,
@@ -1210,6 +1215,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             remainingSeconds = state.durationMinutes * 60,
             endEpochMillis = 0L
         )
+        FocusSessionPrefs.clearSession(app)
+        NotificationHelper.cancelFocusCountdownNotification(app)
     }
 
     fun dismissFocusCompletedBanner() {
@@ -1377,7 +1384,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     endEpochMillis = 0L
                 )
             }
-        } else if (!p.isRunning && !p.isPaused && cur.isRunning) {
+        } else if (!p.isRunning && !p.isPaused && (cur.isRunning || cur.isPaused)) {
             focusTickerJob?.cancel()
             _focusUiState.value = cur.copy(
                 isRunning = false,

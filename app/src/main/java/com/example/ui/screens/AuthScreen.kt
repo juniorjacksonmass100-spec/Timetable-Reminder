@@ -172,13 +172,13 @@ fun AuthScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // App Emblem with specular gradient ring
+            // App Emblem
             Box(
                 modifier = Modifier
                     .size(88.dp)
                     .clip(CircleShape)
-                    .background(palette.primary.copy(alpha = 0.16f))
-                    .border(2.5.dp, palette.ctaBrush, CircleShape)
+                    .background(palette.editorialSurface)
+                    .border(2.dp, palette.editorialAccent, CircleShape)
                     .clickable {
                         logoTapCount++
                         if (logoTapCount >= 5) {
@@ -189,7 +189,7 @@ fun AuthScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.ic_launcher_studysync),
+                    painter = painterResource(id = R.drawable.img_launcher_mark),
                     contentDescription = strings.appName,
                     modifier = Modifier
                         .size(72.dp)

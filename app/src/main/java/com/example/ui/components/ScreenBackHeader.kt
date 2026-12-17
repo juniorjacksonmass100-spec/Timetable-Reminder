@@ -39,10 +39,10 @@ fun ScreenBackHeader(
             .padding(top = 12.dp, bottom = 12.dp)
     ) {
         Surface(
-            color = palette.cardBackground,
+            color = palette.surface,
             shape = CircleShape,
-            border = BorderStroke(1.dp, palette.cardStrokeBrush),
-            shadowElevation = 0.dp,
+            border = BorderStroke(1.dp, palette.cardBorder),
+            shadowElevation = if (palette.isDark) 0.dp else 1.dp,
             modifier = Modifier.size(48.dp)
         ) {
             IconButton(

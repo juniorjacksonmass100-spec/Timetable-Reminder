@@ -360,9 +360,14 @@ class Repository(private val dao: AppDao, private val context: Context) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         notificationManager?.cancelAll()
 
-        FocusSessionPrefs.clearSession(context)
-        context.applicationContext.getSharedPreferences(PREFS_UPDATES, Context.MODE_PRIVATE)
-            .edit().clear().apply()
+        val appCtx = context.applicationContext
+        FocusSessionPrefs.clearSession(appCtx)
+        appCtx.getSharedPreferences(PREFS_UPDATES, Context.MODE_PRIVATE).edit().clear().apply()
+        appCtx.getSharedPreferences("studysync_app_streak_prefs", Context.MODE_PRIVATE).edit().clear().apply()
+        appCtx.getSharedPreferences("studysync_alarm_dedup", Context.MODE_PRIVATE).edit().clear().apply()
+        appCtx.getSharedPreferences("notification_status_prefs", Context.MODE_PRIVATE).edit().clear().apply()
+        appCtx.getSharedPreferences("app_updates_cache", Context.MODE_PRIVATE).edit().clear().apply()
+        runCatching { FreeVenuesFinder.clearCachedIfmTimetables(appCtx) }
         runCatching { File(context.filesDir, "user_images").deleteRecursively() }
         runCatching { File(context.filesDir, "custom_sounds").deleteRecursively() }
 

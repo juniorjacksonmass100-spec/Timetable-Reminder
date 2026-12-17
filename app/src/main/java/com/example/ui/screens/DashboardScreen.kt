@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -61,6 +62,8 @@ import com.example.ui.components.CampusNewsBottomSheet
 import com.example.ui.components.CascadingProgramSelector
 import com.example.ui.components.CompactStreakBar
 import com.example.ui.components.DeveloperContactCard
+import com.example.ui.components.EditorialPhotoCard
+import com.example.ui.components.EditorialScrimMode
 import com.example.ui.components.EndOfDayCompanion
 import com.example.ui.components.FreeVenuesDialog
 import com.example.ui.components.GradientPrimaryButton
@@ -82,9 +85,17 @@ import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
 import com.example.ui.theme.TimeThemeEngine
 import com.example.ui.theme.resolveDefaultAvatarRes
+import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
+
+private enum class DashboardTimelineFilter {
+    ALL,
+    LECTURES,
+    TUT_LAB,
+    DONE
+}
 
 @Composable
 fun DashboardScreen(
@@ -130,6 +141,9 @@ fun DashboardScreen(
     var showReportErrorDialog by remember { mutableStateOf(false) }
     var showFreeVenuesDialog by remember { mutableStateOf(false) }
     var assignmentQuickAddTarget by remember { mutableStateOf<TimetableItem?>(null) }
+    var timelineFilter by remember { mutableStateOf(DashboardTimelineFilter.ALL) }
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
     val hasAppUpdateAvailable = remember(appReleases, latestUpdateCandidate, availableUpdate) {
         val newestRemoteCode = maxOf(
@@ -187,11 +201,25 @@ fun DashboardScreen(
     val pendingAssignmentsCount by remember(assignments) {
         derivedStateOf { assignments.count { !it.isCompleted } }
     }
-    val pendingTasksCount by remember(reminders, assignments) {
-        derivedStateOf { reminders.count { !it.isCompleted } + assignments.count { !it.isCompleted } }
-    }
     val doneCount by remember(todayTimetables, completedTodayIds) {
         derivedStateOf { todayTimetables.count { it.id in completedTodayIds } }
+    }
+    val filteredTodayTimetables by remember(todayTimetables, timelineFilter, completedTodayIds) {
+        derivedStateOf {
+            when (timelineFilter) {
+                DashboardTimelineFilter.ALL -> todayTimetables
+                DashboardTimelineFilter.LECTURES -> todayTimetables.filter {
+                    it.type.equals("Lecture", ignoreCase = true) ||
+                        it.type.equals("Theory", ignoreCase = true)
+                }
+                DashboardTimelineFilter.TUT_LAB -> todayTimetables.filter {
+                    it.type.equals("Tutorial", ignoreCase = true) ||
+                        it.type.equals("Seminar", ignoreCase = true) ||
+                        it.type.contains("Practical", ignoreCase = true)
+                }
+                DashboardTimelineFilter.DONE -> todayTimetables.filter { it.id in completedTodayIds }
+            }
+        }
     }
     val upcomingOfficialTests by remember(assignments, category, profile.isTimetableSuspended, profile.officialTestsEnabled) {
         derivedStateOf {
@@ -257,8 +285,25 @@ fun DashboardScreen(
         contentAlignment = Alignment.TopCenter
     ) {
         val isWide = maxWidth >= 680.dp
+        val graceStatus = com.example.data.PlanEntitlementHelper.evaluate(profile)
+        val showGraceNotice = graceStatus.billingEnabled && graceStatus.showEndingSoonNotice
+        val timelineHeaderIndex = 4 +
+            (if (showGraceNotice) 1 else 0) +
+            (if (profile.isTimetableSuspended) 1 else 0) +
+            1 + // greeting
+            (if (isWide) 1 else 2) + // overview / next_up
+            1 + // study_focus_card
+            (if (nextOfficialTest != null) 1 else 0)
+
+        val jumpToTimeline: (DashboardTimelineFilter) -> Unit = { filter ->
+            timelineFilter = filter
+            coroutineScope.launch {
+                listState.animateScrollToItem(index = timelineHeaderIndex)
+            }
+        }
 
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 980.dp)
@@ -276,7 +321,7 @@ fun DashboardScreen(
                         modifier = Modifier
                             .size(56.dp)
                             .clip(CircleShape)
-                            .border(2.dp, palette.ctaBrush, CircleShape)
+                            .border(2.dp, palette.accentText, CircleShape)
                             .clickable { viewModel.navigateTo(AppScreen.PERSONALISATION) }
                             .testTag("dashboard_profile_avatar"),
                         contentAlignment = Alignment.Center
@@ -347,7 +392,7 @@ fun DashboardScreen(
                                 Icon(
                                     imageVector = Icons.Default.MoreVert,
                                     contentDescription = strings.quickActionsMenuDesc,
-                                    tint = palette.primary
+                                    tint = palette.accentText
                                 )
                             }
                         }
@@ -591,7 +636,7 @@ fun DashboardScreen(
                         }
                         StatusPill(
                             text = profile.stream,
-                            accentColor = palette.primary
+                            accentColor = palette.accentText
                         )
                     }
 
@@ -656,8 +701,7 @@ fun DashboardScreen(
             }
 
             // 3a. Quiet 7-day grace-period reminder (strictly hidden while billing is disabled)
-            val graceStatus = com.example.data.PlanEntitlementHelper.evaluate(profile)
-            if (graceStatus.billingEnabled && graceStatus.showEndingSoonNotice) {
+            if (showGraceNotice) {
                 item(key = "grace_ending_soon_notice") {
                     val isSwLang = profile.language.equals("sw", ignoreCase = true)
                     val endDateLabel = com.example.data.PlanEntitlementHelper.formatGraceEndDate(
@@ -757,18 +801,29 @@ fun DashboardScreen(
                 }
             }
 
-            // 4. Greeting Banner
+            // 4. Greeting Banner (editorial tinted photo card, kept separate from avatar header)
             item(key = "greeting") {
-                PremiumSurfaceCard(
+                EditorialPhotoCard(
+                    backgroundImageRes = R.drawable.img_card_study_desk,
+                    scrimMode = EditorialScrimMode.LEFT_TO_RIGHT,
                     shape = RoundedCornerShape(AppRadii.lg),
-                    contentPadding = 16.dp
+                    contentPadding = 18.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
+                    Text(
+                        text = TimeThemeEngine.getCategoryLabel(category, strings.languageCode).uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.1.sp,
+                        color = palette.editorialAccent
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = greetingMessage,
                         style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = palette.textPrimary,
-                        lineHeight = 22.sp
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.onEditorialPrimary,
+                        lineHeight = 23.sp
                     )
                 }
             }
@@ -793,12 +848,44 @@ fun DashboardScreen(
                         ) {
                             SectionHeaderRow(title = strings.todaysOverviewTitle)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OverviewStatCard(strings.statLectures, "$lecturesCount", Icons.AutoMirrored.Filled.MenuBook, Modifier.weight(1f))
-                                OverviewStatCard(strings.statTutLab, "$tutorialsCount", Icons.Default.School, Modifier.weight(1f))
+                                OverviewStatCard(
+                                    title = strings.statLectures,
+                                    count = "$lecturesCount",
+                                    icon = Icons.AutoMirrored.Filled.MenuBook,
+                                    isSelected = timelineFilter == DashboardTimelineFilter.LECTURES,
+                                    testTag = "overview_stat_lectures",
+                                    onClick = { jumpToTimeline(DashboardTimelineFilter.LECTURES) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OverviewStatCard(
+                                    title = strings.statTutLab,
+                                    count = "$tutorialsCount",
+                                    icon = Icons.Default.School,
+                                    isSelected = timelineFilter == DashboardTimelineFilter.TUT_LAB,
+                                    testTag = "overview_stat_tut_lab",
+                                    onClick = { jumpToTimeline(DashboardTimelineFilter.TUT_LAB) },
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OverviewStatCard(strings.statTasks, "$pendingTasksCount", Icons.AutoMirrored.Filled.Assignment, Modifier.weight(1f))
-                                OverviewStatCard(strings.statDone, "$doneCount", Icons.Default.CheckCircle, Modifier.weight(1f))
+                                OverviewStatCard(
+                                    title = strings.statTasks,
+                                    count = "$pendingAssignmentsCount",
+                                    icon = Icons.AutoMirrored.Filled.Assignment,
+                                    isSelected = false,
+                                    testTag = "overview_stat_tasks",
+                                    onClick = { viewModel.navigateTo(AppScreen.ASSIGNMENTS) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OverviewStatCard(
+                                    title = strings.statDone,
+                                    count = "$doneCount",
+                                    icon = Icons.Default.CheckCircle,
+                                    isSelected = timelineFilter == DashboardTimelineFilter.DONE,
+                                    testTag = "overview_stat_done",
+                                    onClick = { jumpToTimeline(DashboardTimelineFilter.DONE) },
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
                     }
@@ -811,10 +898,42 @@ fun DashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OverviewStatCard(strings.statLectures, "$lecturesCount", Icons.AutoMirrored.Filled.MenuBook, Modifier.weight(1f))
-                        OverviewStatCard(strings.statTutLab, "$tutorialsCount", Icons.Default.School, Modifier.weight(1f))
-                        OverviewStatCard(strings.statTasks, "$pendingTasksCount", Icons.AutoMirrored.Filled.Assignment, Modifier.weight(1f))
-                        OverviewStatCard(strings.statDone, "$doneCount", Icons.Default.CheckCircle, Modifier.weight(1f))
+                        OverviewStatCard(
+                            title = strings.statLectures,
+                            count = "$lecturesCount",
+                            icon = Icons.AutoMirrored.Filled.MenuBook,
+                            isSelected = timelineFilter == DashboardTimelineFilter.LECTURES,
+                            testTag = "overview_stat_lectures",
+                            onClick = { jumpToTimeline(DashboardTimelineFilter.LECTURES) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OverviewStatCard(
+                            title = strings.statTutLab,
+                            count = "$tutorialsCount",
+                            icon = Icons.Default.School,
+                            isSelected = timelineFilter == DashboardTimelineFilter.TUT_LAB,
+                            testTag = "overview_stat_tut_lab",
+                            onClick = { jumpToTimeline(DashboardTimelineFilter.TUT_LAB) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OverviewStatCard(
+                            title = strings.statTasks,
+                            count = "$pendingAssignmentsCount",
+                            icon = Icons.AutoMirrored.Filled.Assignment,
+                            isSelected = false,
+                            testTag = "overview_stat_tasks",
+                            onClick = { viewModel.navigateTo(AppScreen.ASSIGNMENTS) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        OverviewStatCard(
+                            title = strings.statDone,
+                            count = "$doneCount",
+                            icon = Icons.Default.CheckCircle,
+                            isSelected = timelineFilter == DashboardTimelineFilter.DONE,
+                            testTag = "overview_stat_done",
+                            onClick = { jumpToTimeline(DashboardTimelineFilter.DONE) },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
 
@@ -836,7 +955,7 @@ fun DashboardScreen(
                 )
             }
 
-            // 8. Official Test Countdown Banner
+            // 8. Scheduled Test Countdown Banner
             if (nextOfficialTest != null) {
                 item(key = "official_test_banner") {
                     NextOfficialTestBanner(
@@ -850,11 +969,54 @@ fun DashboardScreen(
 
             // 9. Today's Academic Timeline Header
             item(key = "timeline_header") {
-                SectionHeaderRow(
-                    title = strings.todaysTimelineTitle,
-                    actionLabel = strings.viewFullWeek,
-                    onActionClick = { viewModel.navigateTo(AppScreen.TIMETABLE) }
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeaderRow(
+                        title = strings.todaysTimelineTitle,
+                        actionLabel = strings.viewFullWeek,
+                        onActionClick = { viewModel.navigateTo(AppScreen.TIMETABLE) }
+                    )
+                    if (timelineFilter != DashboardTimelineFilter.ALL) {
+                        val activeLabel = when (timelineFilter) {
+                            DashboardTimelineFilter.LECTURES -> strings.statLectures
+                            DashboardTimelineFilter.TUT_LAB -> strings.statTutLab
+                            DashboardTimelineFilter.DONE -> strings.statDone
+                            DashboardTimelineFilter.ALL -> strings.all
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                onClick = { timelineFilter = DashboardTimelineFilter.ALL },
+                                color = palette.primaryContainer,
+                                shape = RoundedCornerShape(AppRadii.full),
+                                border = BorderStroke(1.dp, palette.accentText.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("timeline_clear_filter_pill")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = if (isSw) "Inaonyesha: $activeLabel" else "Showing: $activeLabel",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.onPrimaryContainer
+                                    )
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = if (isSw) "Ondoa kichujio" else "Clear filter",
+                                        tint = palette.onPrimaryContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (todayTimetables.isEmpty()) {
@@ -865,8 +1027,30 @@ fun DashboardScreen(
                         body = strings.emptyTimelineBody
                     )
                 }
+            } else if (filteredTodayTimetables.isEmpty()) {
+                item(key = "empty_filtered_timeline") {
+                    val emptyTitle = when (timelineFilter) {
+                        DashboardTimelineFilter.LECTURES -> if (isSw) "Hakuna mihadhara leo" else "No lectures today"
+                        DashboardTimelineFilter.TUT_LAB -> if (isSw) "Hakuna semina au maabara leo" else "No tutorials or labs today"
+                        DashboardTimelineFilter.DONE -> if (isSw) "Hakuna kipindi kilichokamilika bado" else "No completed sessions yet"
+                        DashboardTimelineFilter.ALL -> strings.cardNoClassesToday
+                    }
+                    val emptyBody = if (isSw) {
+                        "Gusa hapa chini kuona vipindi vyako vyote vya leo."
+                    } else {
+                        "Tap below to return to all of today's scheduled sessions."
+                    }
+                    PremiumEmptyStateCard(
+                        icon = Icons.Default.FilterListOff,
+                        title = emptyTitle,
+                        body = emptyBody,
+                        ctaLabel = if (isSw) "Onyesha zote" else "Show all sessions",
+                        ctaTestTag = "timeline_show_all_button",
+                        onCtaClick = { timelineFilter = DashboardTimelineFilter.ALL }
+                    )
+                }
             } else if (isWide) {
-                val pairs = todayTimetables.chunked(2)
+                val pairs = filteredTodayTimetables.chunked(2)
                 items(pairs, key = { row -> row.joinToString("_") { it.id.toString() } }) { rowItems ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -897,7 +1081,7 @@ fun DashboardScreen(
                     }
                 }
             } else {
-                items(todayTimetables, key = { it.id }) { item ->
+                items(filteredTodayTimetables, key = { it.id }) { item ->
                     val pendingForCourse = remember(assignments, item.courseCode, item.courseName) {
                         assignments.count { asg ->
                             !asg.isCompleted && (
@@ -1147,6 +1331,8 @@ private fun DashboardHeroPanel(
 
     PremiumHeroPanel(
         modifier = modifier.testTag("card_next_up"),
+        backgroundImageRes = R.drawable.img_card_lecture_hall,
+        scrimMode = EditorialScrimMode.LEFT_TO_RIGHT,
         contentPadding = 20.dp
     ) {
         when (heroState) {
@@ -1159,14 +1345,15 @@ private fun DashboardHeroPanel(
                 ) {
                     StatusPill(
                         text = if (heroState.isLiveNow) strings.cardLiveNow else strings.cardNextUp,
-                        accentColor = if (heroState.isLiveNow) AppStatusColors.Success else palette.primary,
-                        filled = true
+                        accentColor = if (heroState.isLiveNow) AppStatusColors.Success else palette.editorialAccent,
+                        filled = true,
+                        contentColor = if (heroState.isLiveNow) Color.White else palette.onEditorialAccent
                     )
                     Text(
                         text = localizedSessionType(currentNext.type, strings),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = palette.onPrimaryContainer
+                        color = palette.editorialAccent
                     )
                 }
 
@@ -1176,13 +1363,13 @@ private fun DashboardHeroPanel(
                     text = currentNext.courseName,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    color = palette.onPrimaryContainer
+                    color = palette.onEditorialPrimary
                 )
                 if (currentNext.courseCode.isNotBlank() && !currentNext.courseCode.equals(currentNext.courseName, ignoreCase = true)) {
                     Text(
                         text = currentNext.courseCode,
                         style = MaterialTheme.typography.labelMedium,
-                        color = palette.onPrimaryContainer.copy(alpha = 0.8f)
+                        color = palette.onEditorialSecondary
                     )
                 }
 
@@ -1196,7 +1383,7 @@ private fun DashboardHeroPanel(
                         Icon(
                             imageVector = Icons.Default.Schedule,
                             contentDescription = null,
-                            tint = palette.onPrimaryContainer,
+                            tint = palette.editorialAccent,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1204,7 +1391,7 @@ private fun DashboardHeroPanel(
                             text = "${currentNext.startTime} – ${currentNext.endTime}",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = palette.onPrimaryContainer
+                            color = palette.onEditorialPrimary
                         )
                     }
 
@@ -1213,7 +1400,7 @@ private fun DashboardHeroPanel(
                             Icon(
                                 imageVector = Icons.Default.Place,
                                 contentDescription = null,
-                                tint = palette.onPrimaryContainer,
+                                tint = palette.editorialAccent,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -1221,7 +1408,7 @@ private fun DashboardHeroPanel(
                                 text = currentNext.room,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = palette.onPrimaryContainer
+                                color = palette.onEditorialPrimary
                             )
                         }
                     }
@@ -1232,7 +1419,7 @@ private fun DashboardHeroPanel(
                     Text(
                         text = strings.lecturerPrefix(currentNext.lecturer),
                         style = MaterialTheme.typography.bodySmall,
-                        color = palette.onPrimaryContainer.copy(alpha = 0.82f)
+                        color = palette.onEditorialSecondary
                     )
                 }
             }
@@ -1247,19 +1434,20 @@ private fun DashboardHeroPanel(
                         StatusPill(
                             text = strings.cardAllDoneToday,
                             accentColor = AppStatusColors.Success,
-                            filled = true
+                            filled = true,
+                            contentColor = Color.White
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = strings.wellDoneToday(displayName),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            color = palette.onPrimaryContainer
+                            color = palette.onEditorialPrimary
                         )
                         Text(
                             text = strings.allDoneBody(heroState.completedTodayCount),
                             style = MaterialTheme.typography.bodySmall,
-                            color = palette.onPrimaryContainer.copy(alpha = 0.86f),
+                            color = palette.onEditorialSecondary,
                             lineHeight = 19.sp,
                             modifier = Modifier.padding(top = 4.dp)
                         )
@@ -1274,8 +1462,9 @@ private fun DashboardHeroPanel(
                 heroState.nextDayFirstClass?.let { nextUp ->
                     Spacer(modifier = Modifier.height(12.dp))
                     Surface(
-                        color = palette.cardBackground.copy(alpha = 0.6f),
+                        color = palette.editorialSurfaceDeep.copy(alpha = 0.72f),
                         shape = RoundedCornerShape(AppRadii.sm),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -1286,7 +1475,7 @@ private fun DashboardHeroPanel(
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = palette.onPrimaryContainer,
+                            color = palette.onEditorialPrimary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
                     }
@@ -1302,20 +1491,21 @@ private fun DashboardHeroPanel(
                     Column(modifier = Modifier.weight(1f)) {
                         StatusPill(
                             text = strings.freeDayBadge,
-                            accentColor = palette.primary,
-                            filled = true
+                            accentColor = palette.editorialAccent,
+                            filled = true,
+                            contentColor = palette.onEditorialAccent
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = strings.freeDayHeadline,
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            color = palette.onPrimaryContainer
+                            color = palette.onEditorialPrimary
                         )
                         Text(
                             text = strings.freeDaySubBody,
                             style = MaterialTheme.typography.bodySmall,
-                            color = palette.onPrimaryContainer.copy(alpha = 0.84f),
+                            color = palette.onEditorialSecondary,
                             modifier = Modifier.padding(top = 4.dp)
                         )
                     }
@@ -1328,8 +1518,9 @@ private fun DashboardHeroPanel(
                 heroState.nextDayFirstClass?.let { nextUp ->
                     Spacer(modifier = Modifier.height(12.dp))
                     Surface(
-                        color = palette.cardBackground.copy(alpha = 0.6f),
+                        color = palette.editorialSurfaceDeep.copy(alpha = 0.72f),
                         shape = RoundedCornerShape(AppRadii.sm),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -1340,7 +1531,7 @@ private fun DashboardHeroPanel(
                             ),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = palette.onPrimaryContainer,
+                            color = palette.onEditorialPrimary,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
                     }
@@ -1432,117 +1623,101 @@ private fun StudyFocusDashboardCard(
         focusState.isPaused -> strings.studyFocusResumeNow
         else -> strings.studyFocusStartNow
     }
-    val accentColor = if (focusState.isRunning) AppStatusColors.Success else palette.primary
+    val accentColor = if (focusState.isRunning) AppStatusColors.Success else palette.editorialAccent
+    val ctaContentColor = if (focusState.isRunning) Color.White else palette.onEditorialAccent
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
+    EditorialPhotoCard(
+        backgroundImageRes = R.drawable.img_card_focus_lamp,
+        scrimMode = EditorialScrimMode.LEFT_TO_RIGHT,
         shape = RoundedCornerShape(AppRadii.lg),
-        border = BorderStroke(
-            width = 1.2.dp,
-            color = accentColor.copy(alpha = if (isActive) 0.55f else 0.30f)
-        ),
+        borderColor = if (isActive) accentColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.14f),
+        onClick = onClick,
+        contentPadding = 16.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(AppRadii.lg))
-            .clickable(onClick = onClick)
             .testTag("dashboard_study_focus_card")
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            accentColor.copy(alpha = 0.14f),
-                            palette.cardBackground,
-                            palette.secondary.copy(alpha = 0.10f)
-                        )
-                    )
-                )
-                .padding(16.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(54.dp)
+                    .graphicsLayer {
+                        scaleX = pulseScale
+                        scaleY = pulseScale
+                    }
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.editorialSurfaceDeep.copy(alpha = 0.68f))
+                    .border(1.2.dp, accentColor.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+            ) {
+                if (isActive) {
+                    Text(
+                        text = formattedRemaining,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = accentColor
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.CenterFocusStrong,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(25.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(14.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = strings.studyFocusCardTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.onEditorialPrimary
+                    )
+                    if (focusState.linkedCourseName.isNotBlank() && isActive) {
+                        StatusPill(
+                            text = focusState.linkedCourseCode.ifBlank { focusState.linkedCourseName },
+                            accentColor = accentColor
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.onEditorialSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Spacer(modifier = Modifier.width(10.dp))
+
+            Surface(
+                color = accentColor,
+                shape = RoundedCornerShape(AppRadii.sm),
+                modifier = Modifier.heightIn(min = 38.dp)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(58.dp)
-                        .graphicsLayer {
-                            scaleX = pulseScale
-                            scaleY = pulseScale
-                        }
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.16f))
-                        .border(1.5.dp, accentColor.copy(alpha = 0.45f), CircleShape)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
-                    if (isActive) {
-                        Text(
-                            text = formattedRemaining,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = accentColor
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.CenterFocusStrong,
-                            contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(14.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = strings.studyFocusCardTitle,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.textPrimary
-                        )
-                        if (focusState.linkedCourseName.isNotBlank() && isActive) {
-                            StatusPill(
-                                text = focusState.linkedCourseCode.ifBlank { focusState.linkedCourseName },
-                                accentColor = accentColor
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
-                        text = subtitleText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        text = ctaText,
+                        color = ctaContentColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
-                }
-
-                Spacer(modifier = Modifier.width(10.dp))
-
-                Surface(
-                    color = accentColor,
-                    shape = RoundedCornerShape(AppRadii.sm),
-                    modifier = Modifier.heightIn(min = 40.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = ctaText,
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
                 }
             }
         }
@@ -1589,29 +1764,22 @@ private fun NextOfficialTestBanner(
     }
     val accent = AppStatusColors.WarningCoral
 
+    val perf = LocalDevicePerformance.current
     Card(
+        onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
         shape = RoundedCornerShape(AppRadii.lg),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.36f)),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (!palette.isDark && !perf.isLowEndDevice) 1.5.dp else 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(AppRadii.lg))
-            .clickable(onClick = onClick)
             .testTag("dashboard_official_test_banner")
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.12f),
-                            palette.cardBackground
-                        )
-                    )
-                )
                 .padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1625,7 +1793,7 @@ private fun NextOfficialTestBanner(
                     )
                     StatusPill(
                         text = countdownLabel,
-                        accentColor = palette.primary
+                        accentColor = palette.accentText
                     )
                 }
 
@@ -1672,14 +1840,29 @@ private fun OverviewStatCard(
     title: String,
     count: String,
     icon: ImageVector,
+    isSelected: Boolean,
+    testTag: String,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTimeThemePalette.current
+    val perf = LocalDevicePerformance.current
     Card(
-        colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
+        onClick = onClick,
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected) palette.primaryContainer else palette.cardBackground
+        ),
         shape = RoundedCornerShape(AppRadii.lg),
-        border = BorderStroke(1.dp, palette.cardStrokeBrush),
-        modifier = modifier.heightIn(min = 98.dp)
+        border = BorderStroke(
+            width = if (isSelected) 1.5.dp else 1.dp,
+            color = if (isSelected) palette.accentText else palette.cardBorder
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (!palette.isDark && !perf.isLowEndDevice && !isSelected) 1.5.dp else 0.dp
+        ),
+        modifier = modifier
+            .heightIn(min = 98.dp)
+            .testTag(testTag)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1690,8 +1873,8 @@ private fun OverviewStatCard(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = null,
-                tint = palette.primary,
+                contentDescription = title,
+                tint = palette.accentText,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -1699,12 +1882,12 @@ private fun OverviewStatCard(
                 text = count,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
+                color = if (isSelected) palette.onPrimaryContainer else palette.textPrimary
             )
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelSmall,
-                color = palette.textSecondary,
+                color = if (isSelected) palette.onPrimaryContainer.copy(alpha = 0.85f) else palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1724,16 +1907,17 @@ private fun ClassTimelineCard(
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
+    val perf = LocalDevicePerformance.current
     val doneGreen = AppStatusColors.Success
     val typeColor = if (
         item.type.equals("Tutorial", ignoreCase = true) ||
         item.type.equals("Seminar", ignoreCase = true)
-    ) AppStatusColors.Info else palette.primary
+    ) AppStatusColors.Info else palette.accentText
 
     Card(
         colors = CardDefaults.cardColors(
             containerColor = if (isSessionCompleted) {
-                palette.cardBackground.copy(alpha = 0.85f)
+                palette.cardBackground.copy(alpha = 0.88f)
             } else {
                 palette.cardBackground
             }
@@ -1741,8 +1925,11 @@ private fun ClassTimelineCard(
         border = if (isSessionCompleted) {
             BorderStroke(1.dp, doneGreen.copy(alpha = 0.45f))
         } else {
-            BorderStroke(1.dp, palette.cardStrokeBrush)
+            BorderStroke(1.dp, palette.cardBorder)
         },
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (!palette.isDark && !perf.isLowEndDevice) 1.5.dp else 0.dp
+        ),
         shape = RoundedCornerShape(AppRadii.lg),
         modifier = modifier
             .fillMaxWidth()

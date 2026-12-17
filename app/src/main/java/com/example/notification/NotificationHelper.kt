@@ -301,6 +301,10 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val canUseFullScreen = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            manager.canUseFullScreenIntent()
+
         val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notif_studysync)
             .setContentTitle(title)
@@ -312,13 +316,15 @@ object NotificationHelper {
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(fullScreenPendingIntent)
-            .setFullScreenIntent(fullScreenPendingIntent, true)
             .setDeleteIntent(stopPendingIntent)
             .addAction(R.drawable.ic_notif_studysync, strings.notifActionStopAlarm, stopPendingIntent)
             .addAction(R.drawable.ic_notif_studysync, strings.notifActionSnooze5m, snoozePendingIntent)
 
+        if (canUseFullScreen) {
+            builder.setFullScreenIntent(fullScreenPendingIntent, true)
+        }
+
         try {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.notify(notificationId, builder.build())
         } catch (e: Exception) {
             android.util.Log.e("NotificationHelper", "Failed to show reminder alarm $notificationId", e)
@@ -407,8 +413,8 @@ object NotificationHelper {
             .setSubText("Study Focus Mode")
 
         if (isPaused) {
-            builder.setContentTitle("Focus Paused ⏸️ ($timeStr)")
-                .setContentText("Remaining: $timeStr • Tap to resume")
+            builder.setContentTitle("Focus Paused ($timeStr)")
+                .setContentText("Remaining: $timeStr • Tap Resume or open app")
                 .setUsesChronometer(false)
                 .setShowWhen(false)
                 .setPriority(NotificationCompat.PRIORITY_LOW)

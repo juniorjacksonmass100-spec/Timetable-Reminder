@@ -161,7 +161,7 @@ VALUES (
     24,
     '1.23',
     'KIUT BCS 2.1, Play Store Release & Visual Upgrade',
-    'Added KIUT Bachelor of Computer Science Year 2 (BCS 2.1) Semester I timetable, updated the app package ID and invite sharing links for Google Play, fixed profile display name editing overlap, removed the unused offline import button, labeled IFM Free Venues clearly, added a 60-day early-access grace period tracker, and sharpened icons, typography, and card styling.',
+    'Added KIUT Bachelor of Computer Science Year 2 (BCS 2.1) Semester I timetable, updated invite links for Google Play, fixed the profile name save button overlap, removed the unused timetable import button, labeled IFM Free Venues clearly, added a 60-day early-access grace period tracker, and refined typography and theme-aware visuals.',
     '15 Dec 2026',
     'https://play.google.com/store/apps/details?id=com.juniormassawe.timetablereminder'
 )

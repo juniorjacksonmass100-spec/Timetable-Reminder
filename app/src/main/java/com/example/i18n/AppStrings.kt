@@ -850,7 +850,7 @@ object EnglishStrings : AppStrings {
     override val statusAppUpToDateBody = "Your Timetable Reminder app is up to date with offline support & alarms."
     override val statusNewVersionTitle: (String, String) -> String = { v, title -> "New v$v: $title" }
     override val statusNoCampusNewsTitle = "No Campus Notices Yet"
-    override val statusNoCampusNewsBody = "Official announcements and announcements for your stream will appear here live."
+    override val statusNoCampusNewsBody = "Published announcements and updates for your stream will appear here live."
     override val statusNoClassesTodayTitle = "Free Day Today"
     override val statusNoClassesTodayBody = "You have no scheduled lectures or tutorials today. Try a Study Focus session!"
     override val statusTodayClassTitle: (String, String) -> String = { code, name ->
@@ -1005,13 +1005,13 @@ object EnglishStrings : AppStrings {
     }
 
     override val timetableTitle = "Weekly Timetable"
-    override val timetableSubtitle = "Swipe days or restore your official stream schedule"
-    override val timetableRestoreOfficial = "Restore Official"
+    override val timetableSubtitle = "Swipe days or restore your published stream schedule"
+    override val timetableRestoreOfficial = "Restore Published"
     override val timetableRestoring = "Restoring..."
     override val timetableAddClass = "Add Class"
     override val timetableDeleteConfirmTitle = "Remove Class Session?"
     override val timetableDeleteConfirmBody: (String) -> String = { name ->
-        "Remove \"$name\" from your timetable? You can restore official classes anytime with Restore Official."
+        "Remove \"$name\" from your timetable? You can restore published classes anytime with Restore Published."
     }
     override val timetableNoClassesDay = "No classes scheduled for this day."
     override val timetableCourseCodeLabel = "Course Code"
@@ -1261,7 +1261,7 @@ object EnglishStrings : AppStrings {
     override val timetableClassCount: (Int) -> String = { n -> "$n class${if (n == 1) "" else "es"}" }
     override val timetableAddDialogTitle = "Add Academic Session"
     override val timetableEditDialogTitle = "Edit Academic Session"
-    override val timetableEmptyTip = "Use the '+' button below or tap Restore Official to reload your stream timetable."
+    override val timetableEmptyTip = "Use the '+' button below or tap Restore Published to reload your stream timetable."
     override val personaliseTabProfile = "Profile"
     override val personaliseTabBackground = "Background"
     override val personaliseChangePhoto = "Change Photo"
@@ -1311,7 +1311,7 @@ object EnglishStrings : AppStrings {
         "$course: $title"
     }
     override val playMigrationTitle = "We've Moved to Google Play Store"
-    override val playMigrationBody = "This early test version has been discontinued. Please install the official release on Google Play Store to continue receiving live timetable updates. Your profile, streak, and saved data remain safely preserved in your account. If Play Store shows a conflict, uninstall this test build first and sign back in."
+    override val playMigrationBody = "This early test version has been discontinued. Please install the latest release on Google Play Store to continue receiving live timetable updates. Your profile, streak, and saved data remain safely preserved in your account. If Play Store shows a conflict, uninstall this test build first and sign back in."
     override val playMigrationCta = "Update on Google Play"
 
     // Daily App Visit Streak
@@ -1419,21 +1419,21 @@ object EnglishStrings : AppStrings {
     override val inviteClassmatesTitle = "Invite Classmates"
     override val inviteClassmatesSub = "Share the Google Play Store link"
 
-    override val officialBadge = "OFFICIAL"
-    override val nextOfficialTestTitle = "Next Official Test"
+    override val officialBadge = "PUBLISHED"
+    override val nextOfficialTestTitle = "Next Scheduled Test"
     override val tapForTestsAndVenues = "Tap for all tests & venues"
     override val officialVenuesMore: (String, Int) -> String = { first, extra -> "$first (+$extra more)" }
     override val freeVenuesTestWeekActive = "Dec 12–21 test schedule"
 
-    override val timetableSuspendedTitle = "Official Timetable Paused"
-    override val timetableSuspendedDefaultBody = "Official timetables are temporarily paused due to a technical issue. Your custom classes and personal reminders remain untouched."
+    override val timetableSuspendedTitle = "Published Timetable Paused"
+    override val timetableSuspendedDefaultBody = "Published timetables are temporarily paused due to a technical issue. Your custom classes and personal reminders remain untouched."
     override val timetableSuspendedHint = "Your schedule will automatically reappear as soon as updates resume."
-    override val timetableSuspendedVenueNotice = "Campus Free Venues are temporarily paused while official timetables are suspended."
-    override val timetableSuspendedTestsNotice = "Official test schedules are temporarily paused while timetables are being updated. Your personal assignments remain safe."
+    override val timetableSuspendedVenueNotice = "Campus Free Venues are temporarily paused while published timetables are suspended."
+    override val timetableSuspendedTestsNotice = "Scheduled test timetables are temporarily paused while schedules are being updated. Your personal assignments remain safe."
     override val timetableLiveUpdatedToast: (String) -> String = { stream ->
         "Schedule updated live for $stream! Saved offline."
     }
-    override val timetableRestoreOfficialSuccess = "Official stream classes restored! Your custom classes were kept."
+    override val timetableRestoreOfficialSuccess = "Published stream classes restored! Your custom classes were kept."
 }
 
 // 100% Pure Kiswahili Sanifu — hakuna mchanganyiko wa Kiingereza
@@ -1584,7 +1584,7 @@ object SwahiliStrings : AppStrings {
     override val statusAppUpToDateBody = "Programu yako ina toleo la hivi punde likiwa na hifadhi ya nje ya mtandao na kengele kamili."
     override val statusNewVersionTitle: (String, String) -> String = { v, title -> "Toleo jipya v$v: $title" }
     override val statusNoCampusNewsTitle = "Hakuna Matangazo ya Chuo"
-    override val statusNoCampusNewsBody = "Matangazo rasmi kwa mkondo wako yataonekana hapa punde yakichapishwa."
+    override val statusNoCampusNewsBody = "Matangazo yaliyochapishwa kwa mkondo wako yataonekana hapa punde."
     override val statusNoClassesTodayTitle = "Siku Huru Leo"
     override val statusNoClassesTodayBody = "Huna mhadhara wala semina iliyopangwa leo. Jaribu kipindi cha Umakini wa Kusoma!"
     override val statusTodayClassTitle: (String, String) -> String = { code, name ->
@@ -1742,13 +1742,13 @@ object SwahiliStrings : AppStrings {
     }
 
     override val timetableTitle = "Ratiba ya Wiki"
-    override val timetableSubtitle = "Chagua siku au rejesha ratiba rasmi ya mkondo wako"
-    override val timetableRestoreOfficial = "Rejesha Rasmi"
+    override val timetableSubtitle = "Chagua siku au rejesha ratiba iliyochapishwa ya mkondo wako"
+    override val timetableRestoreOfficial = "Rejesha Ratiba"
     override val timetableRestoring = "Inarejesha..."
     override val timetableAddClass = "Ongeza Kipindi"
     override val timetableDeleteConfirmTitle = "Futa Kipindi Kwenye Ratiba?"
     override val timetableDeleteConfirmBody: (String) -> String = { name ->
-        "Je, ufute \"$name\" kwenye ratiba yako? Unaweza kurejesha vipindi rasmi muda wowote kupitia kitufe cha Rejesha Rasmi."
+        "Je, ufute \"$name\" kwenye ratiba yako? Unaweza kurejesha vipindi vilivyochapishwa muda wowote kupitia kitufe cha Rejesha Ratiba."
     }
     override val timetableNoClassesDay = "Hakuna vipindi vilivyopangwa siku hii."
     override val timetableCourseCodeLabel = "Msimbo wa Somo"
@@ -1958,7 +1958,7 @@ object SwahiliStrings : AppStrings {
     override val viewAllNewsBtn = "Tazama Habari Zote na Maelezo"
     override val tapHoldSwipeHint = "Gusa pembeni kusonga • Shikilia kusitisha • Telezesha chini kufunga"
     override val tickerFreeDayLine = "Hakuna mhadhara wala semina leo • Ratiba ya nje ya mtandao iko tayari"
-    override val adminAnnouncementsHeader = "Matangazo Rasmi"
+    override val adminAnnouncementsHeader = "Matangazo ya Msimamizi"
     override val todaysLecturesHeader = "Vipindi vya Leo (Viko Tayari Nje ya Mtandao)"
     override val statusInProgress = "Inaendelea"
     override val statusUpcoming = "Inayokuja"
@@ -2002,7 +2002,7 @@ object SwahiliStrings : AppStrings {
     override val timetableClassCount: (Int) -> String = { n -> if (n == 1) "kipindi 1" else "vipindi $n" }
     override val timetableAddDialogTitle = "Ongeza Kipindi cha Masomo"
     override val timetableEditDialogTitle = "Hariri Kipindi cha Masomo"
-    override val timetableEmptyTip = "Tumia kitufe cha '+' chini au gusa Rejesha Rasmi kupakia ratiba ya mkondo wako."
+    override val timetableEmptyTip = "Tumia kitufe cha '+' chini au gusa Rejesha Ratiba kupakia ratiba ya mkondo wako."
     override val personaliseTabProfile = "Wasifu"
     override val personaliseTabBackground = "Mandhari ya Nyuma"
     override val personaliseChangePhoto = "Badili Picha"
@@ -2052,7 +2052,7 @@ object SwahiliStrings : AppStrings {
         "$course: $title"
     }
     override val playMigrationTitle = "Tumehamia Google Play Store"
-    override val playMigrationBody = "Toleo hili la majaribio limesitishwa. Tafadhali pakua toleo rasmi kupitia Google Play Store ili kuendelea kupata maboresho ya ratiba. Wasifu wako, mfululizo wa siku, na taarifa zako zote zimehifadhiwa salama kwenye akaunti yako. Ukiona tatizo la kusakinisha, futa kwanza toleo hili la majaribio kisha ingia tena."
+    override val playMigrationBody = "Toleo hili la majaribio limesitishwa. Tafadhali pakua toleo jipya kupitia Google Play Store ili kuendelea kupata maboresho ya ratiba. Wasifu wako, mfululizo wa siku, na taarifa zako zote zimehifadhiwa salama kwenye akaunti yako. Ukiona tatizo la kusakinisha, futa kwanza toleo hili la majaribio kisha ingia tena."
     override val playMigrationCta = "Pakua Kwenye Google Play"
 
     // Daily App Visit Streak
@@ -2160,21 +2160,21 @@ object SwahiliStrings : AppStrings {
     override val inviteClassmatesTitle = "Alika Wanafunzi Wenzako"
     override val inviteClassmatesSub = "Shiriki kiungo cha Google Play Store"
 
-    override val officialBadge = "RASMI"
-    override val nextOfficialTestTitle = "Mtihani Ujao"
+    override val officialBadge = "ILIYOCHAPISHWA"
+    override val nextOfficialTestTitle = "Mtihani Uliopangwa"
     override val tapForTestsAndVenues = "Gusa kuona mitihani yote na kumbi"
     override val officialVenuesMore: (String, Int) -> String = { first, extra -> "$first (+$extra zaidi)" }
     override val freeVenuesTestWeekActive = "Ratiba ya mitihani Des 12–21"
 
-    override val timetableSuspendedTitle = "Ratiba Rasmi Imesitishwa kwa Muda"
-    override val timetableSuspendedDefaultBody = "Ratiba rasmi zimesitishwa kwa muda kutokana na hitilafu ya kiufundi. Vipindi ulivyoongeza mwenyewe na vikumbusho vyako viko salama."
+    override val timetableSuspendedTitle = "Ratiba Iliyochapishwa Imesitishwa"
+    override val timetableSuspendedDefaultBody = "Ratiba zilizochapishwa zimesitishwa kwa muda kutokana na hitilafu ya kiufundi. Vipindi ulivyoongeza mwenyewe na vikumbusho vyako viko salama."
     override val timetableSuspendedHint = "Ratiba yako itarejea moja kwa moja punde tu marekebisho yatakapokamilika."
-    override val timetableSuspendedVenueNotice = "Kumbi wazi za chuo zimesimamishwa kwa muda wakati ratiba rasmi zikiwa zimesitishwa."
-    override val timetableSuspendedTestsNotice = "Ratiba rasmi ya majaribio imesitishwa kwa muda wakati ratiba zikifanyiwa marekebisho. Kazi zako binafsi ziko salama."
+    override val timetableSuspendedVenueNotice = "Kumbi wazi za chuo zimesimamishwa kwa muda wakati ratiba zilizochapishwa zikiwa zimesitishwa."
+    override val timetableSuspendedTestsNotice = "Ratiba ya majaribio iliyochapishwa imesitishwa kwa muda wakati ratiba zikifanyiwa marekebisho. Kazi zako binafsi ziko salama."
     override val timetableLiveUpdatedToast: (String) -> String = { stream ->
         "Ratiba ya $stream imesasishwa mubashara na kuhifadhiwa!"
     }
-    override val timetableRestoreOfficialSuccess = "Ratiba rasmi ya mkondo wako imerejeshwa kikamilifu!"
+    override val timetableRestoreOfficialSuccess = "Ratiba ya mkondo wako imerejeshwa kikamilifu!"
 }
 
 fun stringsFor(languageCode: String): AppStrings =

@@ -94,7 +94,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
                     SoundPlayer.stopFocusAmbientLoop()
                     com.example.notification.AlarmScheduler.cancelFocusCompletionAlarm(appContext)
                     com.example.notification.NotificationHelper.setPriorityDnd(appContext, false)
-                    val label = p.linkedCourseName.ifBlank { "General Study" }
+                    val strings = com.example.i18n.stringsFor(com.example.i18n.LanguagePrefs.getLanguage(appContext))
+                    val label = p.linkedCourseName.ifBlank { strings.focusGeneralStudy }
                     com.example.notification.NotificationHelper.showFocusCountdownNotification(
                         context = appContext,
                         minsLeft = rem / 60,
@@ -103,59 +104,50 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         isPaused = true
                     )
                 }
-                try {
-                    val actIntent = Intent(context, com.example.MainActivity::class.java).apply {
-                        action = ACTION_FOCUS_PAUSE
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    }
-                    context.startActivity(actIntent)
-                } catch (_: Exception) {}
             }
             ACTION_FOCUS_RESUME -> {
                 val appContext = context.applicationContext
                 val p = com.example.data.FocusSessionPrefs.loadSession(appContext)
-                val rem = if (p.remainingSeconds > 0) p.remainingSeconds else p.durationMinutes * 60
-                val endMillis = System.currentTimeMillis() + rem * 1000L
-                com.example.data.FocusSessionPrefs.saveRunningSession(
-                    context = appContext,
-                    durationMinutes = p.durationMinutes,
-                    modeLabel = p.modeLabel,
-                    courseCode = p.linkedCourseCode,
-                    courseName = p.linkedCourseName,
-                    soundMode = p.soundMode,
-                    ambientKey = p.ambientSoundKey,
-                    chimeKey = p.chimeSoundKey,
-                    remainingSeconds = rem,
-                    endEpochMillis = endMillis
-                )
-                com.example.notification.NotificationHelper.setPriorityDnd(appContext, true)
-                val label = p.linkedCourseName.ifBlank { "General Study" }
-                com.example.notification.AlarmScheduler.scheduleFocusCompletionAlarm(
-                    context = appContext,
-                    triggerMillis = endMillis,
-                    durationMinutes = p.durationMinutes,
-                    courseLabel = label,
-                    soundMode = p.soundMode,
-                    soundKey = p.chimeSoundKey
-                )
-                if (p.soundMode == "AMBIENT_AND_CHIME") {
-                    SoundPlayer.startFocusAmbientLoop(appContext, p.ambientSoundKey)
-                }
-                com.example.notification.NotificationHelper.showFocusCountdownNotification(
-                    context = appContext,
-                    minsLeft = rem / 60,
-                    secsLeft = rem % 60,
-                    courseName = label,
-                    isPaused = false,
-                    endEpochMillis = endMillis
-                )
-                try {
-                    val actIntent = Intent(context, com.example.MainActivity::class.java).apply {
-                        action = ACTION_FOCUS_RESUME
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                if (p.isPaused) {
+                    val rem = if (p.remainingSeconds > 0) p.remainingSeconds else p.durationMinutes * 60
+                    val endMillis = System.currentTimeMillis() + rem * 1000L
+                    com.example.data.FocusSessionPrefs.saveRunningSession(
+                        context = appContext,
+                        durationMinutes = p.durationMinutes,
+                        modeLabel = p.modeLabel,
+                        courseCode = p.linkedCourseCode,
+                        courseName = p.linkedCourseName,
+                        soundMode = p.soundMode,
+                        ambientKey = p.ambientSoundKey,
+                        chimeKey = p.chimeSoundKey,
+                        remainingSeconds = rem,
+                        endEpochMillis = endMillis
+                    )
+                    if (manager.isNotificationPolicyAccessGranted) {
+                        com.example.notification.NotificationHelper.setPriorityDnd(appContext, true)
                     }
-                    context.startActivity(actIntent)
-                } catch (_: Exception) {}
+                    val strings = com.example.i18n.stringsFor(com.example.i18n.LanguagePrefs.getLanguage(appContext))
+                    val label = p.linkedCourseName.ifBlank { strings.focusGeneralStudy }
+                    com.example.notification.AlarmScheduler.scheduleFocusCompletionAlarm(
+                        context = appContext,
+                        triggerMillis = endMillis,
+                        durationMinutes = p.durationMinutes,
+                        courseLabel = label,
+                        soundMode = p.soundMode,
+                        soundKey = p.chimeSoundKey
+                    )
+                    if (p.soundMode == "AMBIENT_AND_CHIME") {
+                        SoundPlayer.startFocusAmbientLoop(appContext, p.ambientSoundKey)
+                    }
+                    com.example.notification.NotificationHelper.showFocusCountdownNotification(
+                        context = appContext,
+                        minsLeft = rem / 60,
+                        secsLeft = rem % 60,
+                        courseName = label,
+                        isPaused = false,
+                        endEpochMillis = endMillis
+                    )
+                }
             }
             ACTION_FOCUS_STOP -> {
                 val appContext = context.applicationContext
@@ -164,13 +156,6 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 com.example.notification.AlarmScheduler.cancelFocusCompletionAlarm(appContext)
                 com.example.notification.NotificationHelper.setPriorityDnd(appContext, false)
                 com.example.notification.NotificationHelper.cancelFocusCountdownNotification(appContext)
-                try {
-                    val actIntent = Intent(context, com.example.MainActivity::class.java).apply {
-                        action = ACTION_FOCUS_STOP
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    }
-                    context.startActivity(actIntent)
-                } catch (_: Exception) {}
             }
         }
     }

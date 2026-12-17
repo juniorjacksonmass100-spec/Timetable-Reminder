@@ -1,6 +1,6 @@
 {
   "name": "Timetable Reminder",
-  "description": "Personal academic and daily routine assistant with offline timetable extraction, automatic lecture reminders, preparation checklists, and time-based adaptive themes.",
+  "description": "Personal academic and daily routine companion with university timetables, automatic lecture reminders, study focus sessions, and adaptive themes.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

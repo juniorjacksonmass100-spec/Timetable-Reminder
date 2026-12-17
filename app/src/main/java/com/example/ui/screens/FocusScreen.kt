@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.audio.SoundPlayer
 import com.example.data.model.FocusSessionEntity
 import com.example.data.model.TimetableItem
@@ -41,6 +42,7 @@ import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.FocusUiState
 import com.example.ui.MainViewModel
+import com.example.ui.components.EditorialScrimMode
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.PremiumHeroPanel
@@ -357,12 +359,12 @@ private fun FocusTimerHeroCard(
     onPause: () -> Unit,
     onStop: () -> Unit
 ) {
-    val ringBrush = remember(palette.primary, palette.secondary) {
-        Brush.sweepGradient(listOf(palette.primary, palette.secondary, palette.primary))
-    }
+    val ringColor = if (focusState.isRunning) palette.editorialAccent else palette.editorialAccent.copy(alpha = 0.85f)
 
     PremiumHeroPanel(
         modifier = Modifier.testTag("focus_timer_hero_card"),
+        backgroundImageRes = R.drawable.img_card_focus_lamp,
+        scrimMode = EditorialScrimMode.CENTER_SOFT,
         contentPadding = 22.dp
     ) {
         Column(
@@ -371,7 +373,7 @@ private fun FocusTimerHeroCard(
         ) {
             StatusPill(
                 text = focusState.linkedCourseName.ifBlank { strings.focusGeneralStudy },
-                accentColor = palette.primary
+                accentColor = palette.editorialAccent
             )
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -385,7 +387,7 @@ private fun FocusTimerHeroCard(
                     val inset = strokePx / 2f
                     val arcSize = Size(size.width - strokePx, size.height - strokePx)
                     drawArc(
-                        color = palette.primary.copy(alpha = 0.14f),
+                        color = Color.White.copy(alpha = 0.14f),
                         startAngle = -90f,
                         sweepAngle = 360f,
                         useCenter = false,
@@ -394,7 +396,7 @@ private fun FocusTimerHeroCard(
                         style = Stroke(width = strokePx, cap = StrokeCap.Round)
                     )
                     drawArc(
-                        brush = ringBrush,
+                        color = ringColor,
                         startAngle = -90f,
                         sweepAngle = 360f * animatedRingProgress,
                         useCenter = false,
@@ -409,7 +411,7 @@ private fun FocusTimerHeroCard(
                         text = timerDisplay,
                         style = MaterialTheme.typography.displayLarge,
                         fontWeight = FontWeight.ExtraBold,
-                        color = palette.textPrimary
+                        color = palette.onEditorialPrimary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -419,7 +421,7 @@ private fun FocusTimerHeroCard(
                             else -> strings.focusReadyStatus
                         },
                         style = MaterialTheme.typography.labelMedium,
-                        color = palette.textSecondary
+                        color = palette.onEditorialSecondary
                     )
                 }
             }
@@ -433,35 +435,40 @@ private fun FocusTimerHeroCard(
                 if (!focusState.isRunning) {
                     GradientPrimaryButton(
                         onClick = onStart,
+                        containerColor = palette.editorialAccent,
+                        contentColor = palette.onEditorialAccent,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("focus_start_button")
                     ) {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White)
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = palette.onEditorialAccent)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (focusState.isPaused) strings.focusResumeButton else strings.focusStartButton,
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = palette.onEditorialAccent,
                             fontWeight = FontWeight.Bold
                         )
                     }
                 } else {
                     Button(
                         onClick = onPause,
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.secondary),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.editorialAccent,
+                            contentColor = palette.onEditorialAccent
+                        ),
                         shape = RoundedCornerShape(AppRadii.md),
                         modifier = Modifier
                             .weight(1f)
                             .heightIn(min = 48.dp)
                             .testTag("focus_pause_button")
                     ) {
-                        Icon(Icons.Rounded.Pause, contentDescription = null, tint = Color.White)
+                        Icon(Icons.Rounded.Pause, contentDescription = null, tint = palette.onEditorialAccent)
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = strings.focusPauseButton,
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = palette.onEditorialAccent,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -471,8 +478,11 @@ private fun FocusTimerHeroCard(
                     OutlinedButton(
                         onClick = onStop,
                         shape = RoundedCornerShape(AppRadii.md),
-                        border = BorderStroke(1.dp, AppStatusColors.Danger.copy(alpha = 0.55f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AppStatusColors.Danger),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.35f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = palette.editorialSurfaceDeep.copy(alpha = 0.55f),
+                            contentColor = palette.onEditorialPrimary
+                        ),
                         modifier = Modifier
                             .heightIn(min = 48.dp)
                             .testTag("focus_stop_button")

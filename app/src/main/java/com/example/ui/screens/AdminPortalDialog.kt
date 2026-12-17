@@ -133,7 +133,7 @@ fun AdminPortalDialog(
     var updateSummary by remember { mutableStateOf("Updated modules, lecture rooms & venues") }
     var latestAppVersionText by remember { mutableStateOf(BuildConfig.VERSION_CODE.toString()) }
     var latestAppVersionNameText by remember { mutableStateOf(BuildConfig.VERSION_NAME) }
-    var releaseTitleText by remember { mutableStateOf("StudySync Maintenance & Catalog Release") }
+    var releaseTitleText by remember { mutableStateOf("Timetable Reminder Maintenance & Catalog Release") }
     var updateUrlText by remember { mutableStateOf("") }
 
     fun loadStreamRows() {

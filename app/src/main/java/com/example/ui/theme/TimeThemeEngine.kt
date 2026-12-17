@@ -57,7 +57,15 @@ data class TimeThemePalette(
     val gradientBrush: Brush,
     val heroBrush: Brush,
     val ctaBrush: Brush,
-    val cardStrokeBrush: Brush
+    val cardStrokeBrush: Brush,
+    // Editorial card & high-contrast accent tokens
+    val accentText: Color = primary,
+    val editorialSurface: Color = Color(0xFF0D2448),
+    val editorialSurfaceDeep: Color = Color(0xFF081830),
+    val editorialAccent: Color = Color(0xFFE5B93C),
+    val onEditorialAccent: Color = Color(0xFF0B1F3A),
+    val onEditorialPrimary: Color = Color(0xFFF8FAFC),
+    val onEditorialSecondary: Color = Color(0xFFCBD5E1)
 )
 
 val LocalTimeThemePalette = staticCompositionLocalOf {
@@ -113,7 +121,6 @@ fun getThemePaletteForTime(
     isDark: Boolean,
     themeStyle: ThemeStyle = ThemeStyle.CLASSIC
 ): TimeThemePalette {
-    // Dedicated, consistent Gents & Ladies themes unaffected by time-of-day hue shifts
     if (themeStyle == ThemeStyle.GENTS) {
         return buildGentsPalette(category = category, isDark = isDark)
     }
@@ -121,131 +128,127 @@ fun getThemePaletteForTime(
         return buildLadiesPalette(category = category, isDark = isDark)
     }
 
-    // Classic Time-of-Day Dynamic palettes (higher contrast textSecondary for legibility)
-    val obsidianBase = Color(0xFF0A0D16)
-    val obsidianSurface = Color(0xFF131826)
-    val obsidianVariant = Color(0xFF1C2338)
-    val obsidianCard = Color(0xEB141A2A)
-    val obsidianTextPrimary = Color(0xFFF5F7FC)
-    val obsidianTextSecondary = Color(0xFFB4C0DA)
+    // Classic Time-of-Day Single-Hue Editorial palettes on a calm neutral canvas
+    val darkBase = Color(0xFF0A0D16)
+    val darkSurface = Color(0xFF131826)
+    val darkVariant = Color(0xFF1C2338)
+    val darkCard = Color(0xFF141A29)
+    val darkTextPrimary = Color(0xFFF4F6FB)
+    val darkTextSecondary = Color(0xFFAEB9D1)
 
-    val lightBase = Color(0xFFF3F6FB)
+    val lightBase = Color(0xFFF5F7FA)
     val lightSurface = Color(0xFFFFFFFF)
-    val lightVariant = Color(0xFFE7EEF9)
-    val lightCard = Color(0xF7FFFFFF)
+    val lightVariant = Color(0xFFEAEEF5)
+    val lightCard = Color(0xFFFFFFFF)
     val lightTextPrimary = Color(0xFF0F172A)
-    val lightTextSecondary = Color(0xFF3E4C67)
+    val lightTextSecondary = Color(0xFF475569)
 
     return when (category) {
-        TimeCategory.DAWN -> {
-            val primary = Color(0xFFE87255)
-            val secondary = Color(0xFFF59E0B)
-            buildPalette(
-                category = TimeCategory.DAWN,
-                style = ThemeStyle.CLASSIC,
-                isDark = isDark,
-                primary = primary,
-                primaryContainer = if (isDark) Color(0xFF2D1D24) else Color(0xFFFFEAE3),
-                onPrimaryContainer = if (isDark) Color(0xFFFFDED4) else Color(0xFF51190B),
-                secondary = secondary,
-                base = if (isDark) obsidianBase else lightBase,
-                surface = if (isDark) obsidianSurface else lightSurface,
-                variant = if (isDark) obsidianVariant else Color(0xFFFCEEE9),
-                card = if (isDark) obsidianCard else lightCard,
-                textPrimary = if (isDark) obsidianTextPrimary else lightTextPrimary,
-                textSecondary = if (isDark) obsidianTextSecondary else lightTextSecondary,
-                glow = Color(0xFFFFB4A2),
-                bgColors = if (isDark) listOf(Color(0xFF17111E), obsidianBase, Color(0xFF0A0C14))
-                else listOf(Color(0xFFFFF3EC), Color(0xFFF8F6FA), lightBase)
-            )
-        }
-        TimeCategory.MORNING -> {
-            val primary = Color(0xFF7B61FF)
-            val secondary = Color(0xFF10B981)
-            buildPalette(
-                category = TimeCategory.MORNING,
-                style = ThemeStyle.CLASSIC,
-                isDark = isDark,
-                primary = primary,
-                primaryContainer = if (isDark) Color(0xFF1E1D3B) else Color(0xFFECE9FF),
-                onPrimaryContainer = if (isDark) Color(0xFFECE8FF) else Color(0xFF241663),
-                secondary = secondary,
-                base = if (isDark) obsidianBase else lightBase,
-                surface = if (isDark) obsidianSurface else lightSurface,
-                variant = if (isDark) obsidianVariant else lightVariant,
-                card = if (isDark) obsidianCard else lightCard,
-                textPrimary = if (isDark) obsidianTextPrimary else lightTextPrimary,
-                textSecondary = if (isDark) obsidianTextSecondary else lightTextSecondary,
-                glow = Color(0xFF9F8CFF),
-                bgColors = if (isDark) listOf(Color(0xFF131428), obsidianBase, Color(0xFF090B12))
-                else listOf(Color(0xFFECEBFF), Color(0xFFF4F7FD), lightBase)
-            )
-        }
-        TimeCategory.AFTERNOON -> {
-            val primary = Color(0xFF0EA5E9)
-            val secondary = Color(0xFF14B8A6)
-            buildPalette(
-                category = TimeCategory.AFTERNOON,
-                style = ThemeStyle.CLASSIC,
-                isDark = isDark,
-                primary = primary,
-                primaryContainer = if (isDark) Color(0xFF14253B) else Color(0xFFE0F2FE),
-                onPrimaryContainer = if (isDark) Color(0xFFDFF2FF) else Color(0xFF063759),
-                secondary = secondary,
-                base = if (isDark) obsidianBase else lightBase,
-                surface = if (isDark) obsidianSurface else lightSurface,
-                variant = if (isDark) obsidianVariant else lightVariant,
-                card = if (isDark) obsidianCard else lightCard,
-                textPrimary = if (isDark) obsidianTextPrimary else lightTextPrimary,
-                textSecondary = if (isDark) obsidianTextSecondary else lightTextSecondary,
-                glow = Color(0xFF60A5FA),
-                bgColors = if (isDark) listOf(Color(0xFF0F1B2E), obsidianBase, Color(0xFF090C14))
-                else listOf(Color(0xFFE3F2FF), Color(0xFFF3F7FD), lightBase)
-            )
-        }
-        TimeCategory.EVENING -> {
-            val primary = Color(0xFFEC4899)
-            val secondary = Color(0xFF8B5CF6)
-            buildPalette(
-                category = TimeCategory.EVENING,
-                style = ThemeStyle.CLASSIC,
-                isDark = isDark,
-                primary = primary,
-                primaryContainer = if (isDark) Color(0xFF2B1830) else Color(0xFFFCE7F3),
-                onPrimaryContainer = if (isDark) Color(0xFFFCE4F0) else Color(0xFF590D35),
-                secondary = secondary,
-                base = if (isDark) obsidianBase else lightBase,
-                surface = if (isDark) obsidianSurface else lightSurface,
-                variant = if (isDark) obsidianVariant else Color(0xFFF6EDF7),
-                card = if (isDark) obsidianCard else lightCard,
-                textPrimary = if (isDark) obsidianTextPrimary else lightTextPrimary,
-                textSecondary = if (isDark) obsidianTextSecondary else lightTextSecondary,
-                glow = Color(0xFFF472B6),
-                bgColors = if (isDark) listOf(Color(0xFF1B1226), obsidianBase, Color(0xFF090A12))
-                else listOf(Color(0xFFFDEBF4), Color(0xFFF3F4FB), lightBase)
-            )
-        }
-        TimeCategory.NIGHT -> {
-            val primary = Color(0xFF8B7FFF)
-            val secondary = Color(0xFF38BDF8)
-            buildPalette(
-                category = TimeCategory.NIGHT,
-                style = ThemeStyle.CLASSIC,
-                isDark = true,
-                primary = primary,
-                primaryContainer = Color(0xFF1D1D3B),
-                onPrimaryContainer = Color(0xFFEDEAFE),
-                secondary = secondary,
-                base = obsidianBase,
-                surface = obsidianSurface,
-                variant = obsidianVariant,
-                card = obsidianCard,
-                textPrimary = obsidianTextPrimary,
-                textSecondary = obsidianTextSecondary,
-                glow = Color(0xFFA29BFE),
-                bgColors = listOf(Color(0xFF13132B), obsidianBase, Color(0xFF070910))
-            )
-        }
+        TimeCategory.DAWN -> buildPalette(
+            category = TimeCategory.DAWN,
+            style = ThemeStyle.CLASSIC,
+            isDark = isDark,
+            primary = if (isDark) Color(0xFFA84E3E) else Color(0xFF6E3228),
+            accentText = if (isDark) Color(0xFFF0A28E) else Color(0xFF6E3228),
+            primaryContainer = if (isDark) Color(0xFF331C19) else Color(0xFFF7E8E4),
+            onPrimaryContainer = if (isDark) Color(0xFFFBE3DC) else Color(0xFF3F1812),
+            secondary = if (isDark) Color(0xFFB8743B) else Color(0xFF8C5327),
+            base = if (isDark) darkBase else lightBase,
+            surface = if (isDark) darkSurface else lightSurface,
+            variant = if (isDark) darkVariant else Color(0xFFF4ECE9),
+            card = if (isDark) darkCard else lightCard,
+            textPrimary = if (isDark) darkTextPrimary else lightTextPrimary,
+            textSecondary = if (isDark) darkTextSecondary else lightTextSecondary,
+            glow = Color(0xFFF0B95B),
+            editorialSurface = Color(0xFF3D1E1A),
+            editorialSurfaceDeep = Color(0xFF26110F),
+            editorialAccent = Color(0xFFF0B95B),
+            onEditorialAccent = Color(0xFF26110F)
+        )
+        TimeCategory.MORNING -> buildPalette(
+            category = TimeCategory.MORNING,
+            style = ThemeStyle.CLASSIC,
+            isDark = isDark,
+            primary = if (isDark) Color(0xFF4353AD) else Color(0xFF243070),
+            accentText = if (isDark) Color(0xFF9EA9F5) else Color(0xFF243070),
+            primaryContainer = if (isDark) Color(0xFF1C2347) else Color(0xFFE7EAF7),
+            onPrimaryContainer = if (isDark) Color(0xFFE4E8FC) else Color(0xFF161E4A),
+            secondary = if (isDark) Color(0xFF2E6B6B) else Color(0xFF23575A),
+            base = if (isDark) darkBase else lightBase,
+            surface = if (isDark) darkSurface else lightSurface,
+            variant = if (isDark) darkVariant else lightVariant,
+            card = if (isDark) darkCard else lightCard,
+            textPrimary = if (isDark) darkTextPrimary else lightTextPrimary,
+            textSecondary = if (isDark) darkTextSecondary else lightTextSecondary,
+            glow = Color(0xFFE5B93C),
+            editorialSurface = Color(0xFF1A2456),
+            editorialSurfaceDeep = Color(0xFF101638),
+            editorialAccent = Color(0xFFE5B93C),
+            onEditorialAccent = Color(0xFF101638)
+        )
+        TimeCategory.AFTERNOON -> buildPalette(
+            category = TimeCategory.AFTERNOON,
+            style = ThemeStyle.CLASSIC,
+            isDark = isDark,
+            primary = if (isDark) Color(0xFF246A85) else Color(0xFF12485E),
+            accentText = if (isDark) Color(0xFF74C7E5) else Color(0xFF12485E),
+            primaryContainer = if (isDark) Color(0xFF122C38) else Color(0xFFE2F0F5),
+            onPrimaryContainer = if (isDark) Color(0xFFDDF1F8) else Color(0xFF0A2C3B),
+            secondary = if (isDark) Color(0xFF2A7370) else Color(0xFF1B5B58),
+            base = if (isDark) darkBase else lightBase,
+            surface = if (isDark) darkSurface else lightSurface,
+            variant = if (isDark) darkVariant else lightVariant,
+            card = if (isDark) darkCard else lightCard,
+            textPrimary = if (isDark) darkTextPrimary else lightTextPrimary,
+            textSecondary = if (isDark) darkTextSecondary else lightTextSecondary,
+            glow = Color(0xFFE6C26E),
+            editorialSurface = Color(0xFF0E3242),
+            editorialSurfaceDeep = Color(0xFF081F2A),
+            editorialAccent = Color(0xFFE6C26E),
+            onEditorialAccent = Color(0xFF081F2A)
+        )
+        TimeCategory.EVENING -> buildPalette(
+            category = TimeCategory.EVENING,
+            style = ThemeStyle.CLASSIC,
+            isDark = isDark,
+            primary = if (isDark) Color(0xFF7B4691) else Color(0xFF4B285C),
+            accentText = if (isDark) Color(0xFFCCA2E3) else Color(0xFF4B285C),
+            primaryContainer = if (isDark) Color(0xFF2A1936) else Color(0xFFF0E8F5),
+            onPrimaryContainer = if (isDark) Color(0xFFF1E6F7) else Color(0xFF2F163B),
+            secondary = if (isDark) Color(0xFF6B4C8C) else Color(0xFF533970),
+            base = if (isDark) darkBase else lightBase,
+            surface = if (isDark) darkSurface else lightSurface,
+            variant = if (isDark) darkVariant else Color(0xFFF1ECF4),
+            card = if (isDark) darkCard else lightCard,
+            textPrimary = if (isDark) darkTextPrimary else lightTextPrimary,
+            textSecondary = if (isDark) darkTextSecondary else lightTextSecondary,
+            glow = Color(0xFFE2B87D),
+            editorialSurface = Color(0xFF2B183B),
+            editorialSurfaceDeep = Color(0xFF1A0E24),
+            editorialAccent = Color(0xFFE2B87D),
+            onEditorialAccent = Color(0xFF1A0E24)
+        )
+        TimeCategory.NIGHT -> buildPalette(
+            category = TimeCategory.NIGHT,
+            style = ThemeStyle.CLASSIC,
+            isDark = true,
+            primary = Color(0xFF2B5EA8),
+            accentText = Color(0xFF7EB0F5),
+            primaryContainer = Color(0xFF152847),
+            onPrimaryContainer = Color(0xFFDCE8FA),
+            secondary = Color(0xFF396BB0),
+            base = darkBase,
+            surface = darkSurface,
+            variant = darkVariant,
+            card = darkCard,
+            textPrimary = darkTextPrimary,
+            textSecondary = darkTextSecondary,
+            glow = Color(0xFFE5B93C),
+            editorialSurface = Color(0xFF0E264A),
+            editorialSurfaceDeep = Color(0xFF08172E),
+            editorialAccent = Color(0xFFE5B93C),
+            onEditorialAccent = Color(0xFF08172E)
+        )
     }
 }
 
@@ -253,47 +256,50 @@ private fun buildGentsPalette(
     category: TimeCategory,
     isDark: Boolean
 ): TimeThemePalette {
+    // Midnight Navy & Warm Gold
     return if (isDark) {
-        val base = Color(0xFF090D14)
-        val surface = Color(0xFF121926)
-        val variant = Color(0xFF1B2538)
         buildPalette(
             category = category,
             style = ThemeStyle.GENTS,
             isDark = true,
-            primary = Color(0xFF3B82F6),
-            primaryContainer = Color(0xFF162744),
-            onPrimaryContainer = Color(0xFFDBEAFE),
-            secondary = Color(0xFF0EA5E9),
-            base = base,
-            surface = surface,
-            variant = variant,
-            card = Color(0xEB121A28),
+            primary = Color(0xFF2B5EA8),
+            accentText = Color(0xFF7EB0F5),
+            primaryContainer = Color(0xFF152847),
+            onPrimaryContainer = Color(0xFFDCE8FA),
+            secondary = Color(0xFF1F4B82),
+            base = Color(0xFF090E18),
+            surface = Color(0xFF111927),
+            variant = Color(0xFF192438),
+            card = Color(0xFF121B2B),
             textPrimary = Color(0xFFF4F7FC),
-            textSecondary = Color(0xFFB3C2DA),
-            glow = Color(0xFF60A5FA),
-            bgColors = listOf(Color(0xFF0D1524), base, Color(0xFF070A10))
+            textSecondary = Color(0xFFA8B8D0),
+            glow = Color(0xFFE5B93C),
+            editorialSurface = Color(0xFF0E264A),
+            editorialSurfaceDeep = Color(0xFF08172E),
+            editorialAccent = Color(0xFFE5B93C),
+            onEditorialAccent = Color(0xFF0B1F3A)
         )
     } else {
-        val base = Color(0xFFF1F5FA)
-        val surface = Color(0xFFFFFFFF)
-        val variant = Color(0xFFE3EBF6)
         buildPalette(
             category = category,
             style = ThemeStyle.GENTS,
             isDark = false,
-            primary = Color(0xFF1D4ED8),
-            primaryContainer = Color(0xFFDBEAFE),
-            onPrimaryContainer = Color(0xFF0F295C),
-            secondary = Color(0xFF0284C7),
-            base = base,
-            surface = surface,
-            variant = variant,
-            card = Color(0xF7FFFFFF),
-            textPrimary = Color(0xFF0F172A),
-            textSecondary = Color(0xFF3B4B66),
-            glow = Color(0xFF3B82F6),
-            bgColors = listOf(Color(0xFFE6EEF9), Color(0xFFF2F6FC), base)
+            primary = Color(0xFF0D2448),
+            accentText = Color(0xFF0D2448),
+            primaryContainer = Color(0xFFE4ECF7),
+            onPrimaryContainer = Color(0xFF0B1F3A),
+            secondary = Color(0xFF1F4B82),
+            base = Color(0xFFF5F7FA),
+            surface = Color(0xFFFFFFFF),
+            variant = Color(0xFFEAEFF6),
+            card = Color(0xFFFFFFFF),
+            textPrimary = Color(0xFF0D1B2E),
+            textSecondary = Color(0xFF475569),
+            glow = Color(0xFFE5B93C),
+            editorialSurface = Color(0xFF0D2448),
+            editorialSurfaceDeep = Color(0xFF081830),
+            editorialAccent = Color(0xFFE5B93C),
+            onEditorialAccent = Color(0xFF0B1F3A)
         )
     }
 }
@@ -302,47 +308,50 @@ private fun buildLadiesPalette(
     category: TimeCategory,
     isDark: Boolean
 ): TimeThemePalette {
+    // Velvet Plum & Champagne Gold
     return if (isDark) {
-        val base = Color(0xFF110A15)
-        val surface = Color(0xFF1B1222)
-        val variant = Color(0xFF281B33)
         buildPalette(
             category = category,
             style = ThemeStyle.LADIES,
             isDark = true,
-            primary = Color(0xFFE11D74),
-            primaryContainer = Color(0xFF39172E),
-            onPrimaryContainer = Color(0xFFFCE7F3),
-            secondary = Color(0xFFD4A373),
-            base = base,
-            surface = surface,
-            variant = variant,
-            card = Color(0xEB1B1222),
-            textPrimary = Color(0xFFFAF5FA),
-            textSecondary = Color(0xFFCCBAD2),
-            glow = Color(0xFFF472B6),
-            bgColors = listOf(Color(0xFF1C1023), base, Color(0xFF0B070E))
+            primary = Color(0xFF9C356C),
+            accentText = Color(0xFFE89AC2),
+            primaryContainer = Color(0xFF3A182D),
+            onPrimaryContainer = Color(0xFFFBE6F1),
+            secondary = Color(0xFF94644A),
+            base = Color(0xFF110A15),
+            surface = Color(0xFF1B1120),
+            variant = Color(0xFF27192E),
+            card = Color(0xFF1C1222),
+            textPrimary = Color(0xFFFAF4F8),
+            textSecondary = Color(0xFFC7B4C4),
+            glow = Color(0xFFE2B87D),
+            editorialSurface = Color(0xFF3C152F),
+            editorialSurfaceDeep = Color(0xFF250B1C),
+            editorialAccent = Color(0xFFE2B87D),
+            onEditorialAccent = Color(0xFF260C1D)
         )
     } else {
-        val base = Color(0xFFFAF4F7)
-        val surface = Color(0xFFFFFFFF)
-        val variant = Color(0xFFF3E7EE)
         buildPalette(
             category = category,
             style = ThemeStyle.LADIES,
             isDark = false,
-            primary = Color(0xFFBE185D),
-            primaryContainer = Color(0xFFFCE7F3),
-            onPrimaryContainer = Color(0xFF590D35),
-            secondary = Color(0xFFB47B56),
-            base = base,
-            surface = surface,
-            variant = variant,
-            card = Color(0xF8FFFFFF),
-            textPrimary = Color(0xFF1E1321),
-            textSecondary = Color(0xFF553F5B),
-            glow = Color(0xFFEC4899),
-            bgColors = listOf(Color(0xFFF9EAF2), Color(0xFFFAF4F7), base)
+            primary = Color(0xFF6D1D4E),
+            accentText = Color(0xFF6D1D4E),
+            primaryContainer = Color(0xFFF7E4EE),
+            onPrimaryContainer = Color(0xFF3F0E2C),
+            secondary = Color(0xFF8C3B68),
+            base = Color(0xFFFAF6F8),
+            surface = Color(0xFFFFFFFF),
+            variant = Color(0xFFF2E8EE),
+            card = Color(0xFFFFFFFF),
+            textPrimary = Color(0xFF20121C),
+            textSecondary = Color(0xFF5C4656),
+            glow = Color(0xFFE2B87D),
+            editorialSurface = Color(0xFF3A142D),
+            editorialSurfaceDeep = Color(0xFF260B1D),
+            editorialAccent = Color(0xFFE2B87D),
+            onEditorialAccent = Color(0xFF260C1D)
         )
     }
 }
@@ -352,6 +361,7 @@ private fun buildPalette(
     style: ThemeStyle,
     isDark: Boolean,
     primary: Color,
+    accentText: Color,
     primaryContainer: Color,
     onPrimaryContainer: Color,
     secondary: Color,
@@ -362,14 +372,12 @@ private fun buildPalette(
     textPrimary: Color,
     textSecondary: Color,
     glow: Color,
-    bgColors: List<Color>
+    editorialSurface: Color,
+    editorialSurfaceDeep: Color,
+    editorialAccent: Color,
+    onEditorialAccent: Color
 ): TimeThemePalette {
-    val borderBase = if (isDark) Color.White.copy(alpha = 0.11f) else Color(0xFF1E293B).copy(alpha = 0.10f)
-    val heroColors = if (isDark) {
-        listOf(primaryContainer, surface.copy(alpha = 0.96f), primary.copy(alpha = 0.22f))
-    } else {
-        listOf(primaryContainer, Color.White, primary.copy(alpha = 0.12f))
-    }
+    val borderBase = if (isDark) Color.White.copy(alpha = 0.09f) else Color(0xFF0F172A).copy(alpha = 0.08f)
     return TimeThemePalette(
         category = category,
         style = style,
@@ -386,23 +394,17 @@ private fun buildPalette(
         textPrimary = textPrimary,
         textSecondary = textSecondary,
         accentGlow = glow,
-        gradientBrush = Brush.verticalGradient(bgColors),
-        heroBrush = Brush.linearGradient(heroColors),
-        ctaBrush = Brush.horizontalGradient(listOf(primary, primary.copy(alpha = 0.85f).compositeOverSafe(secondary))),
-        cardStrokeBrush = Brush.verticalGradient(
-            listOf(
-                if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.92f),
-                borderBase
-            )
-        )
-    )
-}
-
-private fun Color.compositeOverSafe(tint: Color): Color {
-    return Color(
-        red = (this.red * 0.78f + tint.red * 0.22f).coerceIn(0f, 1f),
-        green = (this.green * 0.78f + tint.green * 0.22f).coerceIn(0f, 1f),
-        blue = (this.blue * 0.78f + tint.blue * 0.22f).coerceIn(0f, 1f),
-        alpha = 1f
+        // Flat, restrained brushes replacing multi-stop decorative gradients
+        gradientBrush = Brush.verticalGradient(listOf(base, base)),
+        heroBrush = Brush.verticalGradient(listOf(editorialSurface, editorialSurfaceDeep)),
+        ctaBrush = Brush.horizontalGradient(listOf(primary, primary)),
+        cardStrokeBrush = Brush.verticalGradient(listOf(borderBase, borderBase)),
+        accentText = accentText,
+        editorialSurface = editorialSurface,
+        editorialSurfaceDeep = editorialSurfaceDeep,
+        editorialAccent = editorialAccent,
+        onEditorialAccent = onEditorialAccent,
+        onEditorialPrimary = Color(0xFFF8FAFC),
+        onEditorialSecondary = Color(0xFFD0D9E8)
     )
 }

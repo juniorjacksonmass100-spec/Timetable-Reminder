@@ -61,7 +61,7 @@ fun TermsAndPrivacySheet(
                 Icon(
                     imageVector = Icons.Default.PrivacyTip,
                     contentDescription = null,
-                    tint = palette.primary,
+                    tint = palette.accentText,
                     modifier = Modifier.size(26.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -95,9 +95,9 @@ fun TermsAndPrivacySheet(
                     PolicySection(
                         title = if (isSw) "1. Angalizo la Ratiba za Masomo" else "1. Academic Timetable Disclaimer",
                         body = if (isSw) {
-                            "Ratiba, kumbi na majina ya wahadhiri husawazishwa kutoka nakala rasmi zilizotangazwa kwa urahisi wako. Daima kagua matangazo ya chuo na taarifa za ndani ya programu kwa mabadiliko ya dharura."
+                            "Ratiba, kumbi na majina ya wahadhiri husawazishwa kutoka nakala zilizochapishwa kwa urahisi wako. Daima kagua matangazo ya chuo na taarifa za ndani ya programu kwa mabadiliko ya dharura."
                         } else {
-                            "Schedules, venues, and lecturer assignments are synced from official published drafts for your convenience. Always check campus noticeboards and live in-app announcements for sudden venue or time changes."
+                            "Schedules, venues, and lecturer assignments are synced from published timetable drafts for your convenience. Always check campus noticeboards and live in-app announcements for sudden venue or time changes."
                         }
                     )
                 }
@@ -105,9 +105,9 @@ fun TermsAndPrivacySheet(
                     PolicySection(
                         title = if (isSw) "2. Akaunti za Namba ya Simu na Barua Pepe" else "2. Phone Number & Legacy Email Accounts",
                         body = if (isSw) {
-                            "Wanafunzi wapya hujisajili kwa namba ya simu na nenosiri ili kutambua akaunti na kusawazisha ratiba na mapendeleo yao. Wanafunzi wa awali wanaweza kuendelea kuingia kwa barua pepe. Namba za simu haziuzwi wala kushirikishwa kibiashara."
+                            "Wanafunzi wapya hujisajili kwa namba ya simu na nenosiri ili kutambua akaunti na kusawazisha ratiba na mapendeleo yao. Wanafunzi wa awali wanaweza kuendelea kuingia kwa barua pepe. Msimamizi wa programu anaweza kuwasiliana nawe mara chache kuhusu taarifa za dharura za ratiba au maoni ya hiari ya kuboresha programu (unaweza kujiondoa kwenye ujumbe wa maoni wakati wowote). Namba za simu haziuzwi wala kushirikishwa kibiashara."
                         } else {
-                            "New students register using their phone number and password solely to identify their account and sync timetables, preferences, and personal daily routines across devices. Previously registered students may continue signing in with their email address. Phone numbers are never sold or shared for marketing."
+                            "New students register using their phone number and password solely to identify their account and sync timetables, preferences, and personal daily routines across devices. Previously registered students may continue signing in with their email address. The app administrator may occasionally reach out regarding urgent schedule notices or voluntary product feedback (you can opt out of feedback messages at any time). Phone numbers are never sold or shared for marketing."
                         }
                     )
                 }
@@ -155,9 +155,9 @@ fun TermsAndPrivacySheet(
                     PolicySection(
                         title = if (isSw) "7. Udhibiti na Ufutaji wa Akaunti" else "7. Account & Data Deletion",
                         body = if (isSw) {
-                            "Unaweza kufuta kabisa akaunti yako na taarifa zote zilizosawazishwa wakati wowote kupitia Mipangilio > Futa Akaunti na Taarifa."
+                            "Unaweza kufuta kabisa akaunti yako na taarifa zote zilizosawazishwa wakati wowote kupitia Mipangilio > Futa Akaunti na Taarifa. Kwa msaada au maombi ya kufuta nje ya programu, tuma barua pepe kwa junior.jacksonmass100@gmail.com."
                         } else {
-                            "You may permanently delete your account, profile, synced routines, and local data at any time from Settings > Delete Account & Data."
+                            "You may permanently delete your account, profile, synced routines, and local data at any time from Settings > Delete Account & Data. For support or off-app deletion requests, email junior.jacksonmass100@gmail.com."
                         }
                     )
                 }
@@ -180,7 +180,7 @@ fun TermsAndPrivacySheet(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                                 contentDescription = null,
-                                tint = palette.primary,
+                                tint = palette.accentText,
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
@@ -192,7 +192,7 @@ fun TermsAndPrivacySheet(
                                 },
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = palette.primary
+                                color = palette.accentText
                             )
                         }
                     }
@@ -261,7 +261,7 @@ private fun PolicySection(
                 text = title,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
-                color = palette.primary
+                color = palette.accentText
             )
             Text(
                 text = body,

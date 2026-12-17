@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -44,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -56,15 +59,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
 import com.example.ui.theme.ThemeStyle
 import com.example.ui.theme.resolveDefaultAvatarRes
 
+enum class EditorialScrimMode {
+    LEFT_TO_RIGHT,
+    BOTTOM_HEAVY,
+    CENTER_SOFT
+}
+
 /**
- * Layered obsidian/light surface card with hairline specular border and zero heavy shadow overdraw.
+ * Clean flat surface card with crisp hairline border and subtle lift in light mode.
  */
 @Composable
 fun PremiumSurfaceCard(
@@ -77,8 +85,10 @@ fun PremiumSurfaceCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
+    val perf = LocalDevicePerformance.current
     val resolvedContainer = containerColor ?: palette.cardBackground
-    val resolvedBorder = border ?: BorderStroke(1.dp, palette.cardStrokeBrush)
+    val resolvedBorder = border ?: BorderStroke(1.dp, palette.cardBorder)
+    val elevation = if (!palette.isDark && !perf.isLowEndDevice) 1.5.dp else 0.dp
 
     val cardModifier = if (onClick != null) {
         modifier
@@ -93,7 +103,7 @@ fun PremiumSurfaceCard(
         colors = CardDefaults.cardColors(containerColor = resolvedContainer),
         shape = shape,
         border = resolvedBorder,
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = elevation),
         modifier = cardModifier
     ) {
         Column(
@@ -106,38 +116,137 @@ fun PremiumSurfaceCard(
 }
 
 /**
- * Hero feature panel using multi-stop GPU-safe gradient fill and rounded 28dp silhouette.
+ * Deep single-hue editorial panel supporting an optional monochrome-tinted background photo
+ * with a directional legibility scrim (no software blur).
  */
 @Composable
-fun PremiumHeroPanel(
+fun EditorialPhotoCard(
+    @DrawableRes backgroundImageRes: Int? = null,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(AppRadii.xl),
-    brush: Brush? = null,
+    scrimMode: EditorialScrimMode = EditorialScrimMode.LEFT_TO_RIGHT,
+    imageAlignment: Alignment = Alignment.CenterEnd,
+    imageAlpha: Float = 0.56f,
     borderColor: Color? = null,
+    onClick: (() -> Unit)? = null,
     contentPadding: Dp = 20.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
-    val resolvedBrush = brush ?: palette.heroBrush
-    val resolvedBorder = borderColor ?: palette.primary.copy(alpha = 0.34f)
+    val resolvedBorder = borderColor ?: Color.White.copy(alpha = if (palette.isDark) 0.14f else 0.10f)
+    val desaturateFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
+    val scrimBrush = remember(palette.editorialSurface, palette.editorialSurfaceDeep, scrimMode) {
+        when (scrimMode) {
+            EditorialScrimMode.LEFT_TO_RIGHT -> Brush.horizontalGradient(
+                colorStops = arrayOf(
+                    0.0f to palette.editorialSurfaceDeep.copy(alpha = 0.96f),
+                    0.48f to palette.editorialSurface.copy(alpha = 0.80f),
+                    0.82f to palette.editorialSurface.copy(alpha = 0.44f),
+                    1.0f to palette.editorialSurfaceDeep.copy(alpha = 0.34f)
+                )
+            )
+            EditorialScrimMode.BOTTOM_HEAVY -> Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to palette.editorialSurface.copy(alpha = 0.38f),
+                    0.48f to palette.editorialSurface.copy(alpha = 0.68f),
+                    1.0f to palette.editorialSurfaceDeep.copy(alpha = 0.96f)
+                )
+            )
+            EditorialScrimMode.CENTER_SOFT -> Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0.0f to palette.editorialSurfaceDeep.copy(alpha = 0.82f),
+                    0.5f to palette.editorialSurface.copy(alpha = 0.72f),
+                    1.0f to palette.editorialSurfaceDeep.copy(alpha = 0.92f)
+                )
+            )
+        }
+    }
+
+    val interactiveModifier = if (onClick != null) {
+        modifier
+            .clip(shape)
+            .clickable(onClick = onClick)
+    } else {
+        modifier.clip(shape)
+    }
 
     Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(resolvedBrush)
+        modifier = interactiveModifier
+            .background(palette.editorialSurface)
             .border(1.dp, resolvedBorder, shape)
-            .padding(contentPadding)
     ) {
+        if (backgroundImageRes != null) {
+            Image(
+                painter = painterResource(id = backgroundImageRes),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = imageAlignment,
+                colorFilter = desaturateFilter,
+                alpha = imageAlpha,
+                modifier = Modifier.matchParentSize()
+            )
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(scrimBrush)
+            )
+        }
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
             content = content
         )
     }
 }
 
 /**
- * Primary action button with subtle gradient fill, GPU-only press feedback, and accessible 48dp+ height.
+ * Hero feature panel backed by a deep editorial surface and optional tinted academic photo.
+ */
+@Composable
+fun PremiumHeroPanel(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(AppRadii.xl),
+    brush: Brush? = null,
+    @DrawableRes backgroundImageRes: Int? = null,
+    scrimMode: EditorialScrimMode = EditorialScrimMode.LEFT_TO_RIGHT,
+    borderColor: Color? = null,
+    contentPadding: Dp = 20.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    if (brush != null && backgroundImageRes == null) {
+        val palette = LocalTimeThemePalette.current
+        val resolvedBorder = borderColor ?: palette.cardBorder
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(brush)
+                .border(1.dp, resolvedBorder, shape)
+                .padding(contentPadding)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                content = content
+            )
+        }
+    } else {
+        EditorialPhotoCard(
+            backgroundImageRes = backgroundImageRes,
+            modifier = modifier.fillMaxWidth(),
+            shape = shape,
+            scrimMode = scrimMode,
+            borderColor = borderColor,
+            contentPadding = contentPadding,
+            content = content
+        )
+    }
+}
+
+/**
+ * Primary action button with crisp solid fill, GPU-only press feedback, and accessible 48dp+ height.
  */
 @Composable
 fun GradientPrimaryButton(
@@ -145,6 +254,8 @@ fun GradientPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     shape: Shape = RoundedCornerShape(AppRadii.md),
+    containerColor: Color? = null,
+    contentColor: Color = Color.White,
     contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
     content: @Composable RowScope.() -> Unit
 ) {
@@ -157,17 +268,7 @@ fun GradientPrimaryButton(
         animationSpec = tween(durationMillis = 100),
         label = "cta_press"
     )
-
-    val fillBrush = if (enabled) {
-        palette.ctaBrush
-    } else {
-        Brush.horizontalGradient(
-            listOf(
-                palette.surfaceVariant.copy(alpha = 0.7f),
-                palette.surfaceVariant.copy(alpha = 0.7f)
-            )
-        )
-    }
+    val resolvedContainer = containerColor ?: palette.primary
 
     Button(
         onClick = onClick,
@@ -175,9 +276,9 @@ fun GradientPrimaryButton(
         interactionSource = interactionSource,
         shape = shape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = Color.Transparent,
-            contentColor = Color.White,
-            disabledContainerColor = Color.Transparent,
+            containerColor = resolvedContainer,
+            contentColor = contentColor,
+            disabledContainerColor = palette.surfaceVariant.copy(alpha = 0.75f),
             disabledContentColor = palette.textSecondary
         ),
         contentPadding = contentPadding,
@@ -188,8 +289,6 @@ fun GradientPrimaryButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(shape)
-            .background(fillBrush)
     ) {
         content()
     }
@@ -203,8 +302,10 @@ fun StatusPill(
     text: String,
     accentColor: Color,
     modifier: Modifier = Modifier,
-    filled: Boolean = false
+    filled: Boolean = false,
+    contentColor: Color? = null
 ) {
+    val resolvedTextColor = contentColor ?: if (filled) Color.White else accentColor
     Surface(
         color = if (filled) accentColor else accentColor.copy(alpha = 0.14f),
         shape = RoundedCornerShape(AppRadii.sm),
@@ -215,7 +316,7 @@ fun StatusPill(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = if (filled) Color.White else accentColor,
+            color = resolvedTextColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
@@ -224,7 +325,7 @@ fun StatusPill(
 }
 
 /**
- * Editorial section header combining Space Grotesk display title with optional trailing CTA.
+ * Editorial section header combining clean display title with optional trailing CTA.
  */
 @Composable
 fun SectionHeaderRow(
@@ -256,7 +357,7 @@ fun SectionHeaderRow(
                 Text(
                     text = actionLabel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = palette.primary,
+                    color = palette.accentText,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -285,17 +386,17 @@ fun PremiumEmptyStateCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(58.dp)
+                    .size(56.dp)
                     .clip(CircleShape)
-                    .background(palette.primary.copy(alpha = 0.14f))
-                    .border(1.dp, palette.primary.copy(alpha = 0.28f), CircleShape),
+                    .background(palette.primaryContainer)
+                    .border(1.dp, palette.accentText.copy(alpha = 0.22f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = palette.primary,
-                    modifier = Modifier.size(28.dp)
+                    tint = palette.accentText,
+                    modifier = Modifier.size(26.dp)
                 )
             }
             Spacer(modifier = Modifier.height(14.dp))
@@ -321,7 +422,7 @@ fun PremiumEmptyStateCard(
                     modifier = Modifier
                         .widthIn(min = 180.dp)
                         .let { base ->
-                            if (ctaTestTag != null) base.then(androidx.compose.ui.Modifier.testTag(ctaTestTag))
+                            if (ctaTestTag != null) base.then(Modifier.testTag(ctaTestTag))
                             else base
                         }
                 ) {
@@ -339,13 +440,13 @@ fun PremiumEmptyStateCard(
 
 @Composable
 fun premiumOutlinedFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = LocalTimeThemePalette.current.primary,
+    focusedBorderColor = LocalTimeThemePalette.current.accentText,
     unfocusedBorderColor = LocalTimeThemePalette.current.cardBorder,
-    focusedLabelColor = LocalTimeThemePalette.current.primary,
+    focusedLabelColor = LocalTimeThemePalette.current.accentText,
     unfocusedLabelColor = LocalTimeThemePalette.current.textSecondary,
     focusedTextColor = LocalTimeThemePalette.current.textPrimary,
     unfocusedTextColor = LocalTimeThemePalette.current.textPrimary,
-    cursorColor = LocalTimeThemePalette.current.primary
+    cursorColor = LocalTimeThemePalette.current.accentText
 )
 
 /**
@@ -364,10 +465,10 @@ fun ThemeStyleSelectorRow(
     val normalizedSelected = ThemeStyle.parse(selectedStyle)
 
     val options = buildList {
-        add(Triple(ThemeStyle.GENTS, gentsLabel, Color(0xFF2563EB)))
-        add(Triple(ThemeStyle.LADIES, ladiesLabel, Color(0xFFDB2777)))
+        add(Triple(ThemeStyle.GENTS, gentsLabel, Color(0xFF0D2448)))
+        add(Triple(ThemeStyle.LADIES, ladiesLabel, Color(0xFF6D1D4E)))
         if (classicLabel != null) {
-            add(Triple(ThemeStyle.CLASSIC, classicLabel, Color(0xFF7B61FF)))
+            add(Triple(ThemeStyle.CLASSIC, classicLabel, Color(0xFF243070)))
         }
     }
 
@@ -383,7 +484,7 @@ fun ThemeStyleSelectorRow(
                 shape = shape,
                 border = BorderStroke(
                     width = if (isSelected) 1.5.dp else 1.dp,
-                    color = if (isSelected) palette.primary else palette.cardBorder.copy(alpha = 0.55f)
+                    color = if (isSelected) palette.accentText else palette.cardBorder
                 ),
                 modifier = Modifier
                     .weight(1f)
@@ -407,7 +508,7 @@ fun ThemeStyleSelectorRow(
                                 .clip(CircleShape)
                                 .border(
                                     width = 1.5.dp,
-                                    color = if (isSelected) palette.primary else accentSwatch.copy(alpha = 0.6f),
+                                    color = if (isSelected) palette.accentText else accentSwatch.copy(alpha = 0.7f),
                                     shape = CircleShape
                                 )
                         )
@@ -433,4 +534,3 @@ fun ThemeStyleSelectorRow(
         }
     }
 }
-

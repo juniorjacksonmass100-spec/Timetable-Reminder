@@ -97,7 +97,7 @@ object AppReleaseCatalog {
             versionCode = 16,
             versionName = "1.15",
             title = "IFM DraftTHREE Verification & BCS Year 2 Module Names",
-            changesSummary = "Verified all 7 IFM DraftTHREE department timetables, added full module titles (including Optional tags) for BCS Year 2, and aligned BSc SP 1B with the official DraftTHREE PDF.",
+            changesSummary = "Verified all 7 IFM DraftTHREE department timetables, added full module titles (including Optional tags) for BCS Year 2, and aligned BSc SP 1B with the published DraftTHREE schedule.",
             releasedAt = "27 Nov 2026"
         ),
         AppReleaseNote(

@@ -139,18 +139,10 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(currentIntent) {
                 val action = currentIntent?.action
                 when (action) {
-                    com.example.receiver.NotificationActionReceiver.ACTION_FOCUS_PAUSE -> {
-                        viewModel.pauseFocusTimer()
-                        currentIntent?.action = null
-                        latestIntentState = null
-                    }
-                    com.example.receiver.NotificationActionReceiver.ACTION_FOCUS_RESUME -> {
-                        viewModel.startFocusTimer()
-                        currentIntent?.action = null
-                        latestIntentState = null
-                    }
+                    com.example.receiver.NotificationActionReceiver.ACTION_FOCUS_PAUSE,
+                    com.example.receiver.NotificationActionReceiver.ACTION_FOCUS_RESUME,
                     com.example.receiver.NotificationActionReceiver.ACTION_FOCUS_STOP -> {
-                        viewModel.stopFocusTimer()
+                        viewModel.refreshFocusStateFromPrefs()
                         currentIntent?.action = null
                         latestIntentState = null
                     }

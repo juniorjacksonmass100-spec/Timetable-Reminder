@@ -35,6 +35,20 @@ object FocusSessionPrefs {
         return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
     }
 
+    fun registerListener(
+        context: Context,
+        listener: SharedPreferences.OnSharedPreferenceChangeListener
+    ) {
+        getPrefs(context.applicationContext).registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterListener(
+        context: Context,
+        listener: SharedPreferences.OnSharedPreferenceChangeListener
+    ) {
+        getPrefs(context.applicationContext).unregisterOnSharedPreferenceChangeListener(listener)
+    }
+
     fun saveRunningSession(
         context: Context,
         durationMinutes: Int,

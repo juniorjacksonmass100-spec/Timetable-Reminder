@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.ScheduleStateHelper
 import com.example.data.model.RoutineItem
 import com.example.data.model.RoutineLogEntity
@@ -30,6 +31,7 @@ import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.components.DailyStreakBannerCard
+import com.example.ui.components.EditorialScrimMode
 import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.PremiumHeroPanel
 import com.example.ui.components.PremiumSurfaceCard
@@ -122,7 +124,11 @@ fun ProgressScreen(
 
             // Overall Readiness Hero
             item {
-                PremiumHeroPanel(contentPadding = 20.dp) {
+                PremiumHeroPanel(
+                    backgroundImageRes = R.drawable.img_card_notebook_pen,
+                    scrimMode = EditorialScrimMode.LEFT_TO_RIGHT,
+                    contentPadding = 20.dp
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
@@ -131,15 +137,15 @@ fun ProgressScreen(
                             modifier = Modifier
                                 .size(82.dp)
                                 .clip(CircleShape)
-                                .background(palette.ctaBrush)
-                                .border(2.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                                .background(palette.editorialSurfaceDeep.copy(alpha = 0.74f))
+                                .border(3.dp, palette.editorialAccent, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "$overallReadinessPct%",
                                 style = MaterialTheme.typography.headlineSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                                color = palette.onEditorialPrimary
                             )
                         }
 
@@ -150,18 +156,18 @@ fun ProgressScreen(
                                 text = strings.progressSemesterReadiness,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary
+                                color = palette.onEditorialPrimary
                             )
                             Text(
                                 text = strings.progressReadinessDesc,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = palette.textSecondary,
+                                color = palette.onEditorialSecondary,
                                 lineHeight = 18.sp
                             )
                             if (timetables.isNotEmpty()) {
                                 StatusPill(
                                     text = strings.progressCoursesSummary(distinctCoursesCount, timetables.size),
-                                    accentColor = palette.primary
+                                    accentColor = palette.editorialAccent
                                 )
                             }
                         }
