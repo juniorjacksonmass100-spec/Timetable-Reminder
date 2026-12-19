@@ -39,6 +39,7 @@ import com.example.media.ReminderMediaManager
 import com.example.notification.NotificationHelper
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.PremiumEmptyStateCard
@@ -71,6 +72,7 @@ fun RemindersScreen(
     var activeTab by remember { mutableStateOf("UPCOMING") }
     var showAddEditDialog by remember { mutableStateOf(false) }
     var editingReminder by remember { mutableStateOf<ReminderItem?>(null) }
+    var reminderPendingDelete by remember { mutableStateOf<ReminderItem?>(null) }
 
     LaunchedEffect(pendingFocusId, reminders) {
         val targetId = pendingFocusId ?: return@LaunchedEffect
@@ -212,7 +214,7 @@ fun RemindersScreen(
                                                     editingReminder = reminder
                                                     showAddEditDialog = true
                                                 },
-                                                onDelete = { viewModel.deleteReminder(reminder) },
+                                                onDelete = { reminderPendingDelete = reminder },
                                                 onPlaySound = { viewModel.playSoundPreview(reminder.soundKey) }
                                             )
                                         }
@@ -231,7 +233,7 @@ fun RemindersScreen(
                                         editingReminder = reminder
                                         showAddEditDialog = true
                                     },
-                                    onDelete = { viewModel.deleteReminder(reminder) },
+                                    onDelete = { reminderPendingDelete = reminder },
                                     onPlaySound = { viewModel.playSoundPreview(reminder.soundKey) }
                                 )
                             }
@@ -267,6 +269,20 @@ fun RemindersScreen(
                 showAddEditDialog = false
                 editingReminder = null
             }
+        )
+    }
+
+    val pendingDelete = reminderPendingDelete
+    if (pendingDelete != null) {
+        ConfirmDeleteDialog(
+            title = strings.reminderDeleteTitle,
+            body = strings.reminderDeleteBody(pendingDelete.title),
+            confirmTestTag = "reminder_delete_confirm_button",
+            onConfirm = {
+                viewModel.deleteReminder(pendingDelete)
+                reminderPendingDelete = null
+            },
+            onDismiss = { reminderPendingDelete = null }
         )
     }
 }
@@ -467,6 +483,8 @@ private fun AddEditReminderDialog(
             null
         }
     }
+
+    var confirmRemovePhoto by remember { mutableStateOf(false) }
 
     val audioPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -839,7 +857,7 @@ private fun AddEditReminderDialog(
                                 modifier = Modifier.fillMaxSize()
                             )
                             TextButton(
-                                onClick = { customPhotoPath = "" },
+                                onClick = { confirmRemovePhoto = true },
                                 colors = ButtonDefaults.textButtonColors(
                                     containerColor = Color.Black.copy(alpha = 0.58f),
                                     contentColor = Color.White
@@ -1004,6 +1022,19 @@ private fun AddEditReminderDialog(
                     Text(strings.cancel, color = palette.textSecondary)
                 }
             }
+        )
+    }
+
+    if (confirmRemovePhoto) {
+        ConfirmDeleteDialog(
+            title = strings.photoRemoveConfirmTitle,
+            body = strings.photoRemoveConfirmBody,
+            confirmLabel = strings.remindersRemovePhoto,
+            onConfirm = {
+                customPhotoPath = ""
+                confirmRemovePhoto = false
+            },
+            onDismiss = { confirmRemovePhoto = false }
         )
     }
 }

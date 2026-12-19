@@ -29,6 +29,7 @@ import com.example.data.model.TimetableItem
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.PremiumEmptyStateCard
 import com.example.ui.components.PremiumSurfaceCard
@@ -86,6 +87,7 @@ fun AssignmentsScreen(
 
     var showDialog by remember { mutableStateOf(false) }
     var editingAssignment by remember { mutableStateOf<AssignmentEntity?>(null) }
+    var assignmentPendingDelete by remember { mutableStateOf<AssignmentEntity?>(null) }
     var selectedCategoryFilter by remember { mutableStateOf("ALL") } // ALL, ASSIGNMENT, EXAM
 
     LaunchedEffect(initialFilterRequest) {
@@ -239,7 +241,7 @@ fun AssignmentsScreen(
                                                     editingAssignment = item
                                                     showDialog = true
                                                 },
-                                                onDelete = { viewModel.deleteAssignment(item) },
+                                                onDelete = { assignmentPendingDelete = item },
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
@@ -256,7 +258,7 @@ fun AssignmentsScreen(
                                             editingAssignment = item
                                             showDialog = true
                                         },
-                                        onDelete = { viewModel.deleteAssignment(item) }
+                                        onDelete = { assignmentPendingDelete = item }
                                     )
                                 }
                             }
@@ -288,7 +290,7 @@ fun AssignmentsScreen(
                                                     editingAssignment = item
                                                     showDialog = true
                                                 },
-                                                onDelete = { viewModel.deleteAssignment(item) },
+                                                onDelete = { assignmentPendingDelete = item },
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
@@ -305,7 +307,7 @@ fun AssignmentsScreen(
                                             editingAssignment = item
                                             showDialog = true
                                         },
-                                        onDelete = { viewModel.deleteAssignment(item) }
+                                        onDelete = { assignmentPendingDelete = item }
                                     )
                                 }
                             }
@@ -383,6 +385,20 @@ fun AssignmentsScreen(
                 }
                 showDialog = false
             }
+        )
+    }
+
+    val pendingDelete = assignmentPendingDelete
+    if (pendingDelete != null) {
+        ConfirmDeleteDialog(
+            title = strings.assignmentDeleteTitle,
+            body = strings.assignmentDeleteBody(pendingDelete.title),
+            confirmTestTag = "assignment_delete_confirm_button",
+            onConfirm = {
+                viewModel.deleteAssignment(pendingDelete)
+                assignmentPendingDelete = null
+            },
+            onDismiss = { assignmentPendingDelete = null }
         )
     }
 }

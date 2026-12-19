@@ -27,6 +27,7 @@ import com.example.cloud.WorkspaceCloudSync
 import com.example.data.model.LibraryDocumentEntity
 import com.example.media.LibraryPdfManager
 import com.example.media.PdfImportResult
+import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
@@ -60,6 +61,7 @@ fun AdminLibraryTab(
     var course by remember { mutableStateOf("ALL") }
     var yearLevel by remember { mutableIntStateOf(0) }
     var courseCode by remember { mutableStateOf("") }
+    var docPendingDelete by remember { mutableStateOf<CloudLibraryDocumentRow?>(null) }
 
     val pdfPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -290,16 +292,7 @@ fun AdminLibraryTab(
                             )
                         }
                         IconButton(
-                            onClick = {
-                                scope.launch {
-                                    WorkspaceCloudSync.adminDeleteLibraryDocument(adminToken, doc.id, doc.storagePath)
-                                        .onSuccess {
-                                            onStatusMessage("Removed '${doc.title}'.")
-                                            loadDocs()
-                                        }
-                                        .onFailure { onStatusMessage(it.message ?: "Delete failed.") }
-                                }
-                            }
+                            onClick = { docPendingDelete = doc }
                         ) {
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete PDF", tint = MaterialTheme.colorScheme.error)
                         }
@@ -307,5 +300,26 @@ fun AdminLibraryTab(
                 }
             }
         }
+    }
+
+    val pendingDelete = docPendingDelete
+    if (pendingDelete != null) {
+        ConfirmDeleteDialog(
+            title = "Delete Shared PDF?",
+            body = "Remove \"${pendingDelete.title}\" from the shared student library catalog?",
+            confirmTestTag = "admin_library_delete_confirm_button",
+            onConfirm = {
+                docPendingDelete = null
+                scope.launch {
+                    WorkspaceCloudSync.adminDeleteLibraryDocument(adminToken, pendingDelete.id, pendingDelete.storagePath)
+                        .onSuccess {
+                            onStatusMessage("Removed '${pendingDelete.title}'.")
+                            loadDocs()
+                        }
+                        .onFailure { onStatusMessage(it.message ?: "Delete failed.") }
+                }
+            },
+            onDismiss = { docPendingDelete = null }
+        )
     }
 }

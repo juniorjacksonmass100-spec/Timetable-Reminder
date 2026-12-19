@@ -34,6 +34,7 @@ import com.example.data.model.ProgramEntity
 import androidx.compose.foundation.BorderStroke
 import com.example.ui.MainViewModel
 import com.example.ui.components.CascadingProgramSelector
+import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.ProgramSelection
 import com.example.ui.components.premiumOutlinedFieldColors
 import com.example.ui.theme.AppRadii
@@ -105,6 +106,7 @@ fun AdminPortalDialog(
     var selectedGroup by remember { mutableStateOf("ALL") }
     var cloudRows by remember { mutableStateOf<List<CloudTimetableRow>>(emptyList()) }
     var rowToEdit by remember { mutableStateOf<CloudTimetableRow?>(null) }
+    var rowPendingDelete by remember { mutableStateOf<CloudTimetableRow?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isBusy by remember { mutableStateOf(false) }
 
@@ -637,24 +639,7 @@ fun AdminPortalDialog(
                                                     Icon(Icons.Default.Edit, contentDescription = "Edit Session", tint = palette.primary)
                                                 }
                                                 IconButton(
-                                                    onClick = {
-                                                        scope.launch {
-                                                            isBusy = true
-                                                            val delRes = CloudSyncClient.adminDeleteTimetableRow(
-                                                                accessToken = adminToken,
-                                                                rowId = row.id,
-                                                                streamForVersionBump = row.stream
-                                                            )
-                                                            if (delRes.isSuccess) {
-                                                                statusMessage = "Deleted session & synced ${row.stream}."
-                                                                loadStreamRows()
-                                                                viewModel.checkForUpdates(manual = false)
-                                                            } else {
-                                                                statusMessage = delRes.exceptionOrNull()?.message
-                                                            }
-                                                            isBusy = false
-                                                        }
-                                                    }
+                                                    onClick = { rowPendingDelete = row }
                                                 ) {
                                                     Icon(Icons.Default.Delete, contentDescription = "Delete Session", tint = Color(0xFFD63031))
                                                 }
@@ -989,6 +974,35 @@ fun AdminPortalDialog(
                     isBusy = false
                 }
             }
+        )
+    }
+
+    val deleteTarget = rowPendingDelete
+    if (deleteTarget != null) {
+        ConfirmDeleteDialog(
+            title = "Delete Timetable Session?",
+            body = "Remove \"${deleteTarget.courseName}\" (${deleteTarget.stream}) from the published schedule?",
+            confirmTestTag = "admin_session_delete_confirm_button",
+            onConfirm = {
+                rowPendingDelete = null
+                scope.launch {
+                    isBusy = true
+                    val delRes = CloudSyncClient.adminDeleteTimetableRow(
+                        accessToken = adminToken,
+                        rowId = deleteTarget.id,
+                        streamForVersionBump = deleteTarget.stream
+                    )
+                    if (delRes.isSuccess) {
+                        statusMessage = "Deleted session & synced ${deleteTarget.stream}."
+                        loadStreamRows()
+                        viewModel.checkForUpdates(manual = false)
+                    } else {
+                        statusMessage = delRes.exceptionOrNull()?.message
+                    }
+                    isBusy = false
+                }
+            },
+            onDismiss = { rowPendingDelete = null }
         )
     }
 }

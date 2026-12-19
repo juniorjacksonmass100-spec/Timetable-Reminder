@@ -515,6 +515,16 @@ interface AppStrings {
     val timetableAddClass: String
     val timetableDeleteConfirmTitle: String
     val timetableDeleteConfirmBody: (String) -> String
+    val reminderDeleteTitle: String
+    val reminderDeleteBody: (String) -> String
+    val assignmentDeleteTitle: String
+    val assignmentDeleteBody: (String) -> String
+    val routineDeleteTitle: String
+    val routineDeleteBody: (String) -> String
+    val photoRemoveConfirmTitle: String
+    val photoRemoveConfirmBody: String
+    val pinRemoveConfirmTitle: String
+    val pinRemoveConfirmBody: String
     val timetableNoClassesDay: String
     val timetableCourseCodeLabel: String
     val timetableCourseNameLabel: String
@@ -1408,6 +1418,22 @@ object EnglishStrings : AppStrings {
     override val timetableDeleteConfirmBody: (String) -> String = { name ->
         "Remove \"$name\" from your timetable? You can restore published classes anytime with Restore Published."
     }
+    override val reminderDeleteTitle = "Delete Reminder?"
+    override val reminderDeleteBody: (String) -> String = { name ->
+        "Are you sure you want to delete \"$name\"? Its alarm will be cancelled."
+    }
+    override val assignmentDeleteTitle = "Delete Assignment / Exam?"
+    override val assignmentDeleteBody: (String) -> String = { name ->
+        "Are you sure you want to delete \"$name\"? Scheduled alerts for it will be removed."
+    }
+    override val routineDeleteTitle = "Delete Routine?"
+    override val routineDeleteBody: (String) -> String = { name ->
+        "Are you sure you want to delete \"$name\"? Its recurring alarms will be turned off."
+    }
+    override val photoRemoveConfirmTitle = "Remove Photo?"
+    override val photoRemoveConfirmBody = "Are you sure you want to remove this attached photo?"
+    override val pinRemoveConfirmTitle = "Remove Diary PIN?"
+    override val pinRemoveConfirmBody = "Anyone with access to this phone will be able to open your diary unless Device Lock is enabled."
     override val timetableNoClassesDay = "No classes scheduled for this day."
     override val timetableCourseCodeLabel = "Course Code"
     override val timetableCourseNameLabel = "Course Name"
@@ -2353,6 +2379,22 @@ object SwahiliStrings : AppStrings {
     override val timetableDeleteConfirmBody: (String) -> String = { name ->
         "Je, ufute \"$name\" kwenye ratiba yako? Unaweza kurejesha vipindi vilivyochapishwa muda wowote kupitia kitufe cha Rejesha Ratiba."
     }
+    override val reminderDeleteTitle = "Futa Kikumbusho?"
+    override val reminderDeleteBody: (String) -> String = { name ->
+        "Una uhakika unataka kufuta \"$name\"? Kengele yake itasitishwa."
+    }
+    override val assignmentDeleteTitle = "Futa Kazi / Mtihani?"
+    override val assignmentDeleteBody: (String) -> String = { name ->
+        "Una uhakika unataka kufuta \"$name\"? Tahadhari zake zitaondolewa."
+    }
+    override val routineDeleteTitle = "Futa Ratiba ya Kawaida?"
+    override val routineDeleteBody: (String) -> String = { name ->
+        "Una uhakika unataka kufuta \"$name\"? Kengele zake za kujirudia zitazimwa."
+    }
+    override val photoRemoveConfirmTitle = "Ondoa Picha?"
+    override val photoRemoveConfirmBody = "Una uhakika unataka kuondoa picha hii iliyoambatanishwa?"
+    override val pinRemoveConfirmTitle = "Ondoa PIN ya Shajara?"
+    override val pinRemoveConfirmBody = "Mtu yeyote mwenye simu hii ataweza kufungua shajara yako ikiwa Kufuli ya Simu haijawashwa."
     override val timetableNoClassesDay = "Hakuna vipindi vilivyopangwa siku hii."
     override val timetableCourseCodeLabel = "Msimbo wa Somo"
     override val timetableCourseNameLabel = "Jina la Somo"

@@ -25,6 +25,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -49,6 +51,7 @@ import com.example.media.ReminderMediaManager
 import com.example.security.DiaryLockManager
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalTimeThemePalette
@@ -326,20 +329,19 @@ fun DiaryScreen(
                         .fillMaxWidth()
                         .padding(vertical = 24.dp)
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                        Box(
-                            modifier = Modifier
-                                .width(6.dp)
-                                .fillMaxHeight()
-                                .background(journal.spineAccent)
-                        )
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .drawBehind {
+                                drawRect(
+                                    color = journal.spineAccent,
+                                    size = Size(6.dp.toPx(), size.height)
+                                )
+                            }
+                            .padding(start = 30.dp, end = 24.dp, top = 24.dp, bottom = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
                             Box(
                                 modifier = Modifier
                                     .size(64.dp)
@@ -422,7 +424,9 @@ fun DiaryScreen(
                                             strings.diaryTitle,
                                             strings.diaryUnlockBody
                                         )
-                                        if (intent != null) deviceUnlockLauncher.launch(intent)
+                                        if (intent != null) {
+                                            runCatching { deviceUnlockLauncher.launch(intent) }
+                                        }
                                     },
                                     border = BorderStroke(1.dp, journal.sheetBorder),
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = journal.inkPrimary),
@@ -438,7 +442,6 @@ fun DiaryScreen(
                                 }
                             }
                         }
-                    }
                 }
             } else {
                 LazyColumn(
@@ -456,38 +459,36 @@ fun DiaryScreen(
                                     .fillMaxWidth()
                                     .padding(vertical = 20.dp)
                             ) {
-                                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .width(5.dp)
-                                            .fillMaxHeight()
-                                            .background(journal.spineAccent.copy(alpha = 0.7f))
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .drawBehind {
+                                            drawRect(
+                                                color = journal.spineAccent.copy(alpha = 0.7f),
+                                                size = Size(5.dp.toPx(), size.height)
+                                            )
+                                        }
+                                        .padding(start = 31.dp, end = 26.dp, top = 26.dp, bottom = 26.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoStories,
+                                        contentDescription = null,
+                                        tint = journal.spineAccent,
+                                        modifier = Modifier.size(44.dp)
                                     )
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .padding(26.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AutoStories,
-                                            contentDescription = null,
-                                            tint = journal.spineAccent,
-                                            modifier = Modifier.size(44.dp)
-                                        )
-                                        Text(
-                                            text = strings.diaryEmptyTitle,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
-                                            fontWeight = FontWeight.Bold,
-                                            color = journal.inkPrimary
-                                        )
-                                        Text(
-                                            text = strings.diaryEmptyBody,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = journal.inkSecondary
-                                        )
-                                    }
+                                    Text(
+                                        text = strings.diaryEmptyTitle,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
+                                        fontWeight = FontWeight.Bold,
+                                        color = journal.inkPrimary
+                                    )
+                                    Text(
+                                        text = strings.diaryEmptyBody,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = journal.inkSecondary
+                                    )
                                 }
                             }
                         }
@@ -564,33 +565,19 @@ fun DiaryScreen(
 
     val toDelete = entryPendingDelete
     if (toDelete != null) {
-        AlertDialog(
-            onDismissRequest = { entryPendingDelete = null },
+        ConfirmDeleteDialog(
+            title = strings.diaryDeleteTitle,
+            body = strings.diaryDeleteBody,
             containerColor = journal.sheetBg,
-            title = {
-                Text(
-                    strings.diaryDeleteTitle,
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
-                    color = journal.inkPrimary
-                )
+            titleColor = journal.inkPrimary,
+            bodyColor = journal.inkSecondary,
+            fontFamily = FontFamily.Serif,
+            confirmTestTag = "diary_delete_confirm_button",
+            onConfirm = {
+                viewModel.deleteDiaryEntry(toDelete)
+                entryPendingDelete = null
             },
-            text = { Text(strings.diaryDeleteBody, color = journal.inkSecondary) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteDiaryEntry(toDelete)
-                        entryPendingDelete = null
-                    }
-                ) {
-                    Text(strings.delete, color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { entryPendingDelete = null }) {
-                    Text(strings.cancel, color = journal.inkSecondary)
-                }
-            }
+            onDismiss = { entryPendingDelete = null }
         )
     }
 }
@@ -623,21 +610,18 @@ private fun DiaryEntryCard(
             .fillMaxWidth()
             .testTag("diary_entry_${entry.id}")
     ) {
-        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            // Left notebook spine accent bar
-            Box(
-                modifier = Modifier
-                    .width(5.dp)
-                    .fillMaxHeight()
-                    .background(journal.spineAccent.copy(alpha = 0.85f))
-            )
-
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawRect(
+                        color = journal.spineAccent.copy(alpha = 0.85f),
+                        size = Size(5.dp.toPx(), size.height)
+                    )
+                }
+                .padding(start = 19.dp, end = 8.dp, top = 12.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
                 // Date stamp & mood seal row
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -712,7 +696,7 @@ private fun DiaryEntryCard(
 
                 // Polaroid-style photo attachment frame
                 val bmp = thumb
-                if (bmp != null) {
+                if (bmp != null && !bmp.isRecycled) {
                     Surface(
                         color = journal.polaroidBg,
                         border = BorderStroke(1.dp, journal.sheetBorder),
@@ -733,7 +717,6 @@ private fun DiaryEntryCard(
                         )
                     }
                 }
-            }
         }
     }
 }
@@ -753,6 +736,7 @@ private fun DiaryEditorDialog(
     var body by remember(initial?.id) { mutableStateOf(initial?.body.orEmpty()) }
     var mood by remember(initial?.id) { mutableStateOf(initial?.moodTag ?: DiaryEntryEntity.MOOD_CALM) }
     var photoPath by remember(initial?.id) { mutableStateOf(initial?.photoPath.orEmpty()) }
+    var confirmRemovePhoto by remember { mutableStateOf(false) }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -778,20 +762,19 @@ private fun DiaryEditorDialog(
                 .padding(horizontal = 16.dp, vertical = 24.dp)
                 .widthIn(max = 620.dp)
         ) {
-            Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                Box(
-                    modifier = Modifier
-                        .width(6.dp)
-                        .fillMaxHeight()
-                        .background(journal.spineAccent)
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        drawRect(
+                            color = journal.spineAccent,
+                            size = Size(6.dp.toPx(), size.height)
+                        )
+                    }
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 18.dp, top = 18.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = if (initial == null) strings.diaryNewEntry else strings.diaryEditEntry,
@@ -874,10 +857,7 @@ private fun DiaryEditorDialog(
                         }
                         if (photoPath.isNotBlank()) {
                             TextButton(
-                                onClick = {
-                                    DiaryLockManager.deleteOwnedDiaryPhoto(context, photoPath)
-                                    photoPath = ""
-                                },
+                                onClick = { confirmRemovePhoto = true },
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
                                 Text(strings.diaryRemovePhoto, color = MaterialTheme.colorScheme.error)
@@ -917,9 +897,27 @@ private fun DiaryEditorDialog(
                             Text(strings.save)
                         }
                     }
-                }
             }
         }
+    }
+
+    if (confirmRemovePhoto) {
+        ConfirmDeleteDialog(
+            title = strings.photoRemoveConfirmTitle,
+            body = strings.photoRemoveConfirmBody,
+            confirmLabel = strings.diaryRemovePhoto,
+            containerColor = journal.sheetBg,
+            titleColor = journal.inkPrimary,
+            bodyColor = journal.inkSecondary,
+            fontFamily = FontFamily.Serif,
+            onConfirm = {
+                // Only clear the draft path here; Repository.saveDiaryEntry cleans up the old owned file on save
+                // so tapping Cancel never destroys the existing photo.
+                photoPath = ""
+                confirmRemovePhoto = false
+            },
+            onDismiss = { confirmRemovePhoto = false }
+        )
     }
 }
 
@@ -937,6 +935,7 @@ private fun DiaryLockSettingsDialog(
     val deviceLockAvailable = remember { DiaryLockManager.isDeviceLockAvailable(context) }
     var newPin by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var confirmRemovePin by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -995,10 +994,7 @@ private fun DiaryLockSettingsDialog(
                     }
                     if (pinEnabled) {
                         OutlinedButton(
-                            onClick = {
-                                DiaryLockManager.clearPin(context)
-                                onChanged(false, deviceLockEnabled)
-                            },
+                            onClick = { confirmRemovePin = true },
                             border = BorderStroke(1.dp, journal.sheetBorder),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = journal.inkPrimary),
                             modifier = Modifier.heightIn(min = 48.dp)
@@ -1038,4 +1034,22 @@ private fun DiaryLockSettingsDialog(
             }
         }
     )
+
+    if (confirmRemovePin) {
+        ConfirmDeleteDialog(
+            title = strings.pinRemoveConfirmTitle,
+            body = strings.pinRemoveConfirmBody,
+            confirmLabel = strings.diaryRemovePin,
+            containerColor = journal.sheetBg,
+            titleColor = journal.inkPrimary,
+            bodyColor = journal.inkSecondary,
+            fontFamily = FontFamily.Serif,
+            onConfirm = {
+                DiaryLockManager.clearPin(context)
+                onChanged(false, deviceLockEnabled)
+                confirmRemovePin = false
+            },
+            onDismiss = { confirmRemovePin = false }
+        )
+    }
 }

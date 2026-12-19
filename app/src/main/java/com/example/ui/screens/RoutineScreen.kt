@@ -31,6 +31,7 @@ import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.PremiumEmptyStateCard
 import com.example.ui.components.PremiumSurfaceCard
@@ -58,6 +59,7 @@ fun RoutineScreen(
     var filterTodayOnly by remember { mutableStateOf(true) }
     var showAddEditDialog by remember { mutableStateOf(false) }
     var editingRoutine by remember { mutableStateOf<RoutineItem?>(null) }
+    var routinePendingDelete by remember { mutableStateOf<RoutineItem?>(null) }
 
     val todayIso = remember {
         ScheduleStateHelper.calendarDayToIsoDay(Calendar.getInstance().get(Calendar.DAY_OF_WEEK))
@@ -267,7 +269,7 @@ fun RoutineScreen(
                                                     editingRoutine = item
                                                     showAddEditDialog = true
                                                 },
-                                                onDelete = { viewModel.deleteRoutine(item) },
+                                                onDelete = { routinePendingDelete = item },
                                                 onPlaySound = { viewModel.playSoundPreview(item.soundKey) }
                                             )
                                         }
@@ -287,7 +289,7 @@ fun RoutineScreen(
                                         editingRoutine = item
                                         showAddEditDialog = true
                                     },
-                                    onDelete = { viewModel.deleteRoutine(item) },
+                                    onDelete = { routinePendingDelete = item },
                                     onPlaySound = { viewModel.playSoundPreview(item.soundKey) }
                                 )
                             }
@@ -316,6 +318,20 @@ fun RoutineScreen(
                 showAddEditDialog = false
                 editingRoutine = null
             }
+        )
+    }
+
+    val pendingDelete = routinePendingDelete
+    if (pendingDelete != null) {
+        ConfirmDeleteDialog(
+            title = strings.routineDeleteTitle,
+            body = strings.routineDeleteBody(pendingDelete.title),
+            confirmTestTag = "routine_delete_confirm_button",
+            onConfirm = {
+                viewModel.deleteRoutine(pendingDelete)
+                routinePendingDelete = null
+            },
+            onDismiss = { routinePendingDelete = null }
         )
     }
 }
