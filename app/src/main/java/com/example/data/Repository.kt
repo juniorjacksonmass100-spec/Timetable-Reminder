@@ -357,6 +357,35 @@ class Repository(private val dao: AppDao, private val context: Context) {
     }
 
     /**
+     * Updates the signed-in user's password, refreshing the access token once if needed.
+     */
+    suspend fun changePassword(newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
+        var current = dao.getUserProfileSync() ?: return@withContext Result.failure(
+            Exception("No active account found.")
+        )
+        var token = current.accessToken
+        if (token.isBlank() && current.refreshToken.isNotBlank()) {
+            val refreshed = CloudSyncClient.refreshSession(current.refreshToken)
+            if (refreshed != null) {
+                token = refreshed.first
+                current = current.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
+                dao.saveUserProfile(current)
+            }
+        }
+        var res = CloudSyncClient.updateMyPassword(token, newPassword)
+        if (res.isFailure && current.refreshToken.isNotBlank()) {
+            val refreshed = CloudSyncClient.refreshSession(current.refreshToken)
+            if (refreshed != null) {
+                token = refreshed.first
+                current = current.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
+                dao.saveUserProfile(current)
+                res = CloudSyncClient.updateMyPassword(token, newPassword)
+            }
+        }
+        res
+    }
+
+    /**
      * Permanently deletes the signed-in student's cloud account (`delete_my_account` RPC)
      * and wipes all local scheduled alarms, notifications, files, preferences, and Room records.
      */

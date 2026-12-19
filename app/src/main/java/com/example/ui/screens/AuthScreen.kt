@@ -49,6 +49,7 @@ import com.example.ui.AuthUiState
 import com.example.ui.MainViewModel
 import com.example.ui.components.CascadingProgramSelector
 import com.example.ui.components.DeveloperContactCard
+import com.example.ui.components.ForgotPasswordDialog
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.PremiumSurfaceCard
 import com.example.ui.components.ProgramSelection
@@ -85,6 +86,7 @@ fun AuthScreen(
     var termsAccepted by remember { mutableStateOf(false) }
     var termsErrorHighlight by remember { mutableStateOf(false) }
     var showTermsSheet by remember { mutableStateOf(false) }
+    var showForgotPasswordDialog by remember { mutableStateOf(false) }
     var selectedThemeStyle by remember(profile.themeStyle) {
         val parsed = ThemeStyle.parse(profile.themeStyle)
         mutableStateOf(if (parsed == ThemeStyle.CLASSIC) ThemeStyle.GENTS.key else parsed.key)
@@ -366,7 +368,27 @@ fun AuthScreen(
                         .testTag("auth_input_password")
                 )
 
-                Spacer(modifier = Modifier.height(14.dp))
+                if (!isCreateAccountMode) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = { showForgotPasswordDialog = true },
+                            enabled = !isLoading,
+                            modifier = Modifier.testTag("auth_forgot_password_button")
+                        ) {
+                            Text(
+                                text = if (isSw) "Umesahau neno la siri?" else "Forgot password?",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.primary
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(if (!isCreateAccountMode) 4.dp else 14.dp))
 
                 Text(
                     text = strings.themeStyleTitle,
@@ -655,6 +677,13 @@ fun AuthScreen(
                 showTermsSheet = false
             },
             onDismiss = { showTermsSheet = false }
+        )
+    }
+
+    if (showForgotPasswordDialog) {
+        ForgotPasswordDialog(
+            initialIdentifier = loginIdentifier,
+            onDismiss = { showForgotPasswordDialog = false }
         )
     }
 }

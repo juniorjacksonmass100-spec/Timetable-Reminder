@@ -46,6 +46,7 @@ import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.components.AnonymousFeedbackDialog
 import com.example.ui.components.CascadingProgramSelector
+import com.example.ui.components.ChangePasswordDialog
 import com.example.ui.components.DeveloperContactCard
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.LocalBottomNavPadding
@@ -88,6 +89,7 @@ fun SettingsScreen(
     var showSwitchGroupDialog by remember { mutableStateOf(false) }
     var showTermsSheet by remember { mutableStateOf(false) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var reliability by remember { mutableStateOf(AlarmScheduler.getReliabilityStatus(context)) }
     var fullScreenAlarmAllowed by remember { mutableStateOf(NotificationHelper.canUseFullScreenIntent(context)) }
@@ -1041,6 +1043,32 @@ fun SettingsScreen(
                             )
                         }
 
+                        if (profile.isLoggedIn) {
+                            OutlinedButton(
+                                onClick = { showChangePasswordDialog = true },
+                                shape = RoundedCornerShape(AppRadii.md),
+                                border = BorderStroke(1.dp, palette.cardBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("button_change_password")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Password,
+                                    contentDescription = null,
+                                    tint = palette.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isSw) "Badili Neno la Siri" else "Change Password",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textPrimary
+                                )
+                            }
+                        }
+
                         OutlinedButton(
                             onClick = { viewModel.signOut() },
                             shape = RoundedCornerShape(AppRadii.md),
@@ -1203,6 +1231,25 @@ fun SettingsScreen(
             showAcceptButton = false,
             onAcceptAndClose = { showTermsSheet = false },
             onDismiss = { showTermsSheet = false }
+        )
+    }
+
+    if (showChangePasswordDialog) {
+        ChangePasswordDialog(
+            onSubmit = { newPwd ->
+                val deferred = kotlinx.coroutines.CompletableDeferred<Result<Unit>>()
+                viewModel.changePassword(newPwd) { deferred.complete(it) }
+                deferred.await()
+            },
+            onSuccessClose = {
+                showChangePasswordDialog = false
+                Toast.makeText(
+                    context,
+                    if (isSw) "Neno la siri limebadilishwa!" else "Password updated successfully!",
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onDismiss = { showChangePasswordDialog = false }
         )
     }
 

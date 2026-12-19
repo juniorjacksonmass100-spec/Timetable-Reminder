@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.cloud.CloudLibraryDocumentRow
 import com.example.cloud.WorkspaceCloudSync
+import com.example.data.UniversityTimetablesCatalog
 import com.example.data.model.LibraryDocumentEntity
+import com.example.data.model.ProgramEntity
 import com.example.media.LibraryPdfManager
 import com.example.media.PdfImportResult
 import com.example.ui.components.ConfirmDeleteDialog
@@ -38,9 +40,11 @@ import java.io.File
  * Admin portal tab for uploading, tagging, listing, and removing shared study PDFs.
  * Stores binaries in Supabase Storage bucket `library-pdfs` and metadata in `public.library_documents`.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminLibraryTab(
     adminToken: String,
+    programs: List<ProgramEntity> = emptyList(),
     onStatusMessage: (String) -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
@@ -60,8 +64,99 @@ fun AdminLibraryTab(
     var university by remember { mutableStateOf("ALL") }
     var course by remember { mutableStateOf("ALL") }
     var yearLevel by remember { mutableIntStateOf(0) }
-    var courseCode by remember { mutableStateOf("") }
+    var courseCode by remember { mutableStateOf("ALL") }
+    var useCustomModuleCode by remember { mutableStateOf(false) }
+    var customModuleCode by remember { mutableStateOf("") }
     var docPendingDelete by remember { mutableStateOf<CloudLibraryDocumentRow?>(null) }
+
+    var uniMenuExpanded by remember { mutableStateOf(false) }
+    var courseMenuExpanded by remember { mutableStateOf(false) }
+    var yearMenuExpanded by remember { mutableStateOf(false) }
+    var moduleMenuExpanded by remember { mutableStateOf(false) }
+
+    val catalogEntries = remember(context) {
+        runCatching { UniversityTimetablesCatalog.getAllEntries(context) }.getOrDefault(emptyList())
+    }
+
+    val universityOptions = remember(programs) {
+        val codes = programs
+            .map { UniversityTimetablesCatalog.getUniversityAbbreviation(it.university) }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
+        listOf("ALL" to "ALL — All Universities") + codes.map { code ->
+            val full = UniversityTimetablesCatalog.getUniversityFullName(code)
+            code to if (full.isNotBlank() && !full.equals(code, ignoreCase = true)) "$code — $full" else code
+        }
+    }
+
+    val courseOptions = remember(programs, university) {
+        val matchingPrograms = if (university == "ALL") programs else programs.filter {
+            UniversityTimetablesCatalog.getUniversityAbbreviation(it.university).equals(university, ignoreCase = true)
+        }
+        val map = linkedMapOf<String, String>()
+        matchingPrograms.sortedBy { it.course.uppercase() }.forEach { prog ->
+            val code = prog.course.trim().uppercase()
+            if (code.isNotBlank() && !map.containsKey(code)) {
+                val label = if (prog.courseName.isNotBlank() && !prog.courseName.equals(code, ignoreCase = true)) {
+                    "$code — ${prog.courseName}"
+                } else code
+                map[code] = label
+            }
+        }
+        listOf("ALL" to "ALL — All Courses") + map.entries.map { it.key to it.value }
+    }
+
+    val yearOptions = remember(programs, university, course) {
+        val matching = programs.filter { prog ->
+            val uniMatch = university == "ALL" ||
+                UniversityTimetablesCatalog.getUniversityAbbreviation(prog.university).equals(university, ignoreCase = true)
+            val courseMatch = course == "ALL" || prog.course.trim().equals(course, ignoreCase = true)
+            uniMatch && courseMatch
+        }
+        val years = matching.map { it.yearLevel }.filter { it in 1..6 }.distinct().sorted()
+            .ifEmpty { (1..6).toList() }
+        listOf(0 to "ALL — All Years") + years.map { it to "Year $it" }
+    }
+
+    val moduleOptions = remember(programs, catalogEntries, items, university, course, yearLevel) {
+        val matchingStreams = programs.filter { prog ->
+            val uniMatch = university == "ALL" ||
+                UniversityTimetablesCatalog.getUniversityAbbreviation(prog.university).equals(university, ignoreCase = true)
+            val courseMatch = course == "ALL" || prog.course.trim().equals(course, ignoreCase = true)
+            val yearMatch = yearLevel == 0 || prog.yearLevel == yearLevel
+            uniMatch && courseMatch && yearMatch
+        }.map { it.stream.trim().uppercase() }.toSet()
+
+        val nameByCode = linkedMapOf<String, String>()
+        catalogEntries.forEach { entry ->
+            val streamMatches = (university == "ALL" && course == "ALL" && yearLevel == 0) ||
+                matchingStreams.contains(entry.stream.trim().uppercase())
+            if (!streamMatches) return@forEach
+            val code = LibraryOrganizationHelper.normalizeModuleCode(entry.courseCode)
+            if (code.isBlank()) return@forEach
+            val cleanedName = entry.courseName.trim().replace(Regex("""^\[[^\]]+\]\s*"""), "").trim()
+            if (!nameByCode.containsKey(code)) {
+                nameByCode[code] = if (cleanedName.isNotBlank() && !cleanedName.equals(code, ignoreCase = true)) {
+                    cleanedName
+                } else ""
+            }
+        }
+        items.forEach { doc ->
+            val uniMatch = university == "ALL" || doc.university.equals("ALL", true) || doc.university.equals(university, true)
+            val courseMatch = course == "ALL" || doc.course.equals("ALL", true) || doc.course.equals(course, true)
+            if (uniMatch && courseMatch) {
+                val code = LibraryOrganizationHelper.normalizeModuleCode(doc.courseCode)
+                if (code.isNotBlank() && !nameByCode.containsKey(code)) {
+                    nameByCode[code] = ""
+                }
+            }
+        }
+        val sorted = nameByCode.entries.sortedBy { it.key }.map { (code, name) ->
+            code to LibraryOrganizationHelper.formatModuleLabel(code, if (name.isNotBlank()) mapOf(code to name) else emptyMap())
+        }
+        listOf("ALL" to "ALL — General / Any Module") + sorted
+    }
 
     val pdfPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -146,38 +241,179 @@ fun AdminLibraryTab(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Cascading dropdown pickers for University, Course, Year, and Module
+                    ExposedDropdownMenuBox(
+                        expanded = uniMenuExpanded,
+                        onExpandedChange = { uniMenuExpanded = it }
+                    ) {
                         OutlinedTextField(
-                            value = university,
-                            onValueChange = { university = it.uppercase().take(16) },
-                            label = { Text("University / ALL") },
+                            value = universityOptions.firstOrNull { it.first == university }?.second ?: university,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("University") },
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = uniMenuExpanded) },
                             singleLine = true,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .menuAnchor()
+                                .testTag("admin_library_university_dropdown")
                         )
-                        OutlinedTextField(
-                            value = course,
-                            onValueChange = { course = it.uppercase().take(16) },
-                            label = { Text("Course / ALL") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
+                        ExposedDropdownMenu(
+                            expanded = uniMenuExpanded,
+                            onDismissRequest = { uniMenuExpanded = false }
+                        ) {
+                            universityOptions.forEach { (code, label) ->
+                                DropdownMenuItem(
+                                    text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    onClick = {
+                                        university = code
+                                        course = "ALL"
+                                        yearLevel = 0
+                                        courseCode = "ALL"
+                                        uniMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
                     }
+
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = courseCode,
-                            onValueChange = { courseCode = it.uppercase().take(16) },
-                            label = { Text("Module code") },
-                            singleLine = true,
+                        ExposedDropdownMenuBox(
+                            expanded = courseMenuExpanded,
+                            onExpandedChange = { courseMenuExpanded = it },
+                            modifier = Modifier.weight(1.3f)
+                        ) {
+                            OutlinedTextField(
+                                value = if (course == "ALL") "ALL" else course,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Course") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = courseMenuExpanded) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor()
+                                    .testTag("admin_library_course_dropdown")
+                            )
+                            ExposedDropdownMenu(
+                                expanded = courseMenuExpanded,
+                                onDismissRequest = { courseMenuExpanded = false }
+                            ) {
+                                courseOptions.forEach { (code, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                        onClick = {
+                                            course = code
+                                            yearLevel = 0
+                                            courseCode = "ALL"
+                                            courseMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        ExposedDropdownMenuBox(
+                            expanded = yearMenuExpanded,
+                            onExpandedChange = { yearMenuExpanded = it },
                             modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = if (yearLevel == 0) "" else yearLevel.toString(),
-                            onValueChange = { yearLevel = it.filter(Char::isDigit).toIntOrNull()?.coerceIn(0, 6) ?: 0 },
-                            label = { Text("Year (0=All)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
+                        ) {
+                            OutlinedTextField(
+                                value = if (yearLevel == 0) "ALL" else "Year $yearLevel",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Year") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = yearMenuExpanded) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor()
+                                    .testTag("admin_library_year_dropdown")
+                            )
+                            ExposedDropdownMenu(
+                                expanded = yearMenuExpanded,
+                                onDismissRequest = { yearMenuExpanded = false }
+                            ) {
+                                yearOptions.forEach { (yr, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            yearLevel = yr
+                                            courseCode = "ALL"
+                                            yearMenuExpanded = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
                     }
+
+                    if (!useCustomModuleCode) {
+                        ExposedDropdownMenuBox(
+                            expanded = moduleMenuExpanded,
+                            onExpandedChange = { moduleMenuExpanded = it }
+                        ) {
+                            OutlinedTextField(
+                                value = moduleOptions.firstOrNull { it.first == courseCode }?.second ?: courseCode,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Module / Subject") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = moduleMenuExpanded) },
+                                singleLine = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuAnchor()
+                                    .testTag("admin_library_module_dropdown")
+                            )
+                            ExposedDropdownMenu(
+                                expanded = moduleMenuExpanded,
+                                onDismissRequest = { moduleMenuExpanded = false }
+                            ) {
+                                moduleOptions.forEach { (code, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                                        onClick = {
+                                            courseCode = code
+                                            moduleMenuExpanded = false
+                                        }
+                                    )
+                                }
+                                HorizontalDivider()
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            "+ Enter custom module code...",
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.primary
+                                        )
+                                    },
+                                    onClick = {
+                                        useCustomModuleCode = true
+                                        moduleMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = customModuleCode,
+                                onValueChange = { customModuleCode = it.uppercase().take(20) },
+                                label = { Text("Custom Module Code") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = {
+                                useCustomModuleCode = false
+                                customModuleCode = ""
+                            }) {
+                                Text("List")
+                            }
+                        }
+                    }
+
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(LibraryDocumentEntity.ALL_CATEGORIES) { cat ->
                             FilterChip(
@@ -200,6 +436,11 @@ fun AdminLibraryTab(
                                     }
                                     is PdfImportResult.Success -> {
                                         val tmpFile = File(importRes.filePath)
+                                        val effectiveModuleCode = if (useCustomModuleCode) {
+                                            customModuleCode.trim().uppercase()
+                                        } else {
+                                            if (courseCode == "ALL") "" else courseCode
+                                        }
                                         val uploadRes = WorkspaceCloudSync.adminUploadLibraryPdf(
                                             adminToken = adminToken,
                                             localFile = tmpFile,
@@ -210,7 +451,7 @@ fun AdminLibraryTab(
                                             campus = "ALL",
                                             course = course.ifBlank { "ALL" },
                                             yearLevel = yearLevel,
-                                            courseCode = courseCode
+                                            courseCode = effectiveModuleCode
                                         )
                                         LibraryPdfManager.deleteOwnedPdfFile(context, importRes.filePath)
                                         uploadRes.onSuccess {
@@ -219,7 +460,9 @@ fun AdminLibraryTab(
                                             pickedName = ""
                                             title = ""
                                             description = ""
-                                            courseCode = ""
+                                            courseCode = "ALL"
+                                            customModuleCode = ""
+                                            useCustomModuleCode = false
                                             loadDocs()
                                         }.onFailure { err ->
                                             onStatusMessage(err.message ?: "Upload failed.")

@@ -3,6 +3,14 @@
 -- Run once in the Supabase SQL Editor.
 -- ============================================================================
 
+-- 0. Ensure required columns exist (safe/idempotent for older live databases).
+ALTER TABLE public.timetables
+    ADD COLUMN IF NOT EXISTS is_legacy_notice BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.timetables
+    ADD COLUMN IF NOT EXISTS session_date DATE;
+ALTER TABLE public.timetables
+    ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
 -- 1. Harden Admin UPDATE / DELETE RLS policies so NULL is_legacy_notice
 --    can never silently block admin edits or deletions.
 DROP POLICY IF EXISTS "Admin update timetables" ON public.timetables;

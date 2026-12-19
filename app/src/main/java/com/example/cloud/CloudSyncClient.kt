@@ -256,6 +256,18 @@ data class CloudFeedbackMessageRow(
     val createdAtMillis: Long
 )
 
+data class CloudPasswordResetRequestRow(
+    val id: String,
+    val phoneNumber: String,
+    val fullNameHint: String,
+    val universityHint: String,
+    val note: String,
+    val status: String,
+    val adminNote: String,
+    val createdAtMillis: Long,
+    val resolvedAtMillis: Long?
+)
+
 object CloudSyncClient {
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -1184,7 +1196,7 @@ object CloudSyncClient {
         if (accessToken.isBlank()) return@withContext Result.failure(Exception("Admin session missing. Please sign in again."))
         try {
             val encStream = URLEncoder.encode(stream.trim(), "UTF-8")
-            val url = "$baseUrl/rest/v1/timetables?stream=eq.$encStream&is_legacy_notice=eq.false&order=group_name.asc,day_of_week.asc,start_time.asc"
+            val url = "$baseUrl/rest/v1/timetables?stream=eq.$encStream&order=group_name.asc,day_of_week.asc,start_time.asc"
             val req = Request.Builder()
                 .url(url)
                 .addHeader("apikey", apiKey)
@@ -1194,7 +1206,7 @@ object CloudSyncClient {
             client.newCall(req).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (resp.isSuccessful) {
-                    Result.success(parseTimetableArray(body))
+                    Result.success(parseTimetableArray(body).filterNot { it.isLegacyNotice })
                 } else {
                     val msg = when (resp.code) {
                         401 -> "Admin session expired. Please sign in again."
@@ -1221,7 +1233,7 @@ object CloudSyncClient {
                     "\"${s.replace("\"", "")}\""
                 }
                 val encFilter = URLEncoder.encode("($encodedList)", "UTF-8")
-                val url = "$baseUrl/rest/v1/timetables?stream=in.$encFilter&is_legacy_notice=eq.false&order=stream.asc,group_name.asc,day_of_week.asc,start_time.asc"
+                val url = "$baseUrl/rest/v1/timetables?stream=in.$encFilter&order=stream.asc,group_name.asc,day_of_week.asc,start_time.asc"
                 val req = Request.Builder()
                     .url(url)
                     .addHeader("apikey", apiKey)
@@ -1230,7 +1242,7 @@ object CloudSyncClient {
                     .build()
                 client.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful) {
-                        allRows.addAll(parseTimetableArray(resp.body?.string().orEmpty()))
+                        allRows.addAll(parseTimetableArray(resp.body?.string().orEmpty()).filterNot { it.isLegacyNotice })
                     }
                 }
             }
@@ -1273,7 +1285,6 @@ object CloudSyncClient {
         if (!isConfigured()) return@withContext Result.failure(Exception("Service not configured"))
         try {
             val obj = entryToJson(entry, sessionDate)
-            obj.put("is_legacy_notice", false)
             val req = Request.Builder()
                 .url("$baseUrl/rest/v1/timetables")
                 .addHeader("apikey", apiKey)
@@ -2547,6 +2558,282 @@ object CloudSyncClient {
                     val friendly = parseFriendlyError(
                         resp.body?.string().orEmpty(),
                         "Could not update feedback status (${resp.code})."
+                    )
+                    return@withContext Result.failure(Exception(friendly))
+                }
+                Result.success(Unit)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // --- Password Recovery, Change Password & Admin-Assisted Phone Resets ---
+
+    /**
+     * Triggers Supabase's built-in email password recovery flow (`POST /auth/v1/recover`).
+     * Works for real Gmail/email accounts only (synthetic phone alias emails have no inbox).
+     */
+    suspend fun requestEmailPasswordReset(
+        email: String,
+        redirectTo: String? = "studysync://reset-password"
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!isConfigured()) {
+            return@withContext Result.failure(Exception("Cloud service is not configured yet."))
+        }
+        val cleanEmail = email.trim()
+        if (cleanEmail.length < 5 || !cleanEmail.contains("@") || !cleanEmail.contains(".")) {
+            return@withContext Result.failure(Exception("Please enter a valid email address."))
+        }
+        if (PhoneAuthHelper.isSyntheticPhoneEmail(cleanEmail)) {
+            return@withContext Result.failure(
+                Exception("Phone-number accounts do not have an email inbox. Use the Phone Number tab to request an admin reset.")
+            )
+        }
+        try {
+            val payload = JSONObject().apply {
+                put("email", cleanEmail)
+            }
+            val query = if (!redirectTo.isNullOrBlank()) {
+                "?redirect_to=" + URLEncoder.encode(redirectTo, "UTF-8")
+            } else ""
+            val req = Request.Builder()
+                .url("$baseUrl/auth/v1/recover$query")
+                .addHeader("apikey", apiKey)
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val friendly = parseFriendlyError(
+                        resp.body?.string().orEmpty(),
+                        "Could not send reset email (${resp.code}). Please try again."
+                    )
+                    return@withContext Result.failure(Exception(friendly))
+                }
+                Result.success(Unit)
+            }
+        } catch (_: Exception) {
+            Result.failure(Exception("Connection failed. Please check your internet and try again."))
+        }
+    }
+
+    /**
+     * Updates the currently signed-in (or recovery-token) user's password via `PUT /auth/v1/user`.
+     */
+    suspend fun updateMyPassword(
+        accessToken: String,
+        newPassword: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!isConfigured()) {
+            return@withContext Result.failure(Exception("Cloud service is not configured yet."))
+        }
+        if (accessToken.isBlank()) {
+            return@withContext Result.failure(Exception("Your session expired. Please sign in again."))
+        }
+        if (newPassword.length < 6) {
+            return@withContext Result.failure(Exception("New password must be at least 6 characters."))
+        }
+        try {
+            val payload = JSONObject().apply {
+                put("password", newPassword)
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/auth/v1/user")
+                .addHeader("apikey", apiKey)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("Content-Type", "application/json")
+                .put(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val friendly = parseFriendlyError(
+                        resp.body?.string().orEmpty(),
+                        "Could not update password (${resp.code})."
+                    )
+                    return@withContext Result.failure(Exception(friendly))
+                }
+                Result.success(Unit)
+            }
+        } catch (_: Exception) {
+            Result.failure(Exception("Connection failed. Please check your internet and try again."))
+        }
+    }
+
+    /**
+     * Submits a phone-number password reset request to `public.password_reset_requests`
+     * via the rate-limited SECURITY DEFINER RPC `submit_password_reset_request`.
+     */
+    suspend fun submitPhonePasswordResetRequest(
+        phoneNumber: String,
+        fullNameHint: String,
+        universityHint: String,
+        note: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!isConfigured()) {
+            return@withContext Result.failure(Exception("Cloud service is not configured yet."))
+        }
+        val normalized = PhoneAuthHelper.normalizePhoneNumber(phoneNumber)
+            ?: return@withContext Result.failure(
+                Exception("Please enter a valid phone number (e.g. 0712 345 678 or +255712345678).")
+            )
+        try {
+            val payload = JSONObject().apply {
+                put("p_phone_number", normalized)
+                put("p_full_name_hint", fullNameHint.trim().take(120))
+                put("p_university_hint", universityHint.trim().take(60))
+                put("p_note", note.trim().take(500))
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/rest/v1/rpc/submit_password_reset_request")
+                .addHeader("apikey", apiKey)
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val bodyStr = resp.body?.string().orEmpty()
+                    val friendly = if (bodyStr.contains("submit_password_reset_request", ignoreCase = true) || resp.code == 404) {
+                        "Reset request table is not set up yet. Please run supabase_v1_38_password_reset_requests.sql or contact admin on WhatsApp."
+                    } else {
+                        parseFriendlyError(bodyStr, "Could not submit reset request (${resp.code}).")
+                    }
+                    return@withContext Result.failure(Exception(friendly))
+                }
+                Result.success(Unit)
+            }
+        } catch (_: Exception) {
+            Result.failure(Exception("Connection failed. Please check your internet and try again."))
+        }
+    }
+
+    suspend fun adminFetchPasswordResetRequests(
+        accessToken: String
+    ): Result<List<CloudPasswordResetRequestRow>> = withContext(Dispatchers.IO) {
+        if (!isConfigured() || accessToken.isBlank()) {
+            return@withContext Result.failure(Exception("Admin session is not active."))
+        }
+        try {
+            val req = Request.Builder()
+                .url("$baseUrl/rest/v1/password_reset_requests?select=*&order=created_at_millis.desc&limit=200")
+                .addHeader("apikey", apiKey)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val bodyStr = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val friendly = if (bodyStr.contains("password_reset_requests", ignoreCase = true) || resp.code == 404) {
+                        "Run supabase_v1_38_password_reset_requests.sql in Supabase SQL Editor first."
+                    } else {
+                        parseFriendlyError(bodyStr, "Could not load reset requests (${resp.code}).")
+                    }
+                    return@withContext Result.failure(Exception(friendly))
+                }
+                val arr = JSONArray(bodyStr)
+                val list = ArrayList<CloudPasswordResetRequestRow>(arr.length())
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val resolvedAt = if (obj.isNull("resolved_at_millis")) null else obj.optLong("resolved_at_millis")
+                    list.add(
+                        CloudPasswordResetRequestRow(
+                            id = obj.optString("id"),
+                            phoneNumber = obj.optString("phone_number"),
+                            fullNameHint = obj.optString("full_name_hint", ""),
+                            universityHint = obj.optString("university_hint", ""),
+                            note = obj.optString("note", ""),
+                            status = obj.optString("status", "PENDING").uppercase(),
+                            adminNote = obj.optString("admin_note", ""),
+                            createdAtMillis = obj.optLong("created_at_millis", 0L),
+                            resolvedAtMillis = resolvedAt
+                        )
+                    )
+                }
+                Result.success(list)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Calls the `admin-reset-password` Supabase Edge Function so the service role key
+     * stays strictly server-side while setting a student's temporary password.
+     */
+    suspend fun adminResolvePasswordResetViaEdgeFunction(
+        accessToken: String,
+        requestId: String,
+        phoneNumber: String,
+        newPassword: String,
+        adminNote: String = ""
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!isConfigured() || accessToken.isBlank()) {
+            return@withContext Result.failure(Exception("Admin session is not active."))
+        }
+        try {
+            val payload = JSONObject().apply {
+                put("request_id", requestId)
+                put("phone_number", phoneNumber)
+                put("new_password", newPassword)
+                put("admin_note", adminNote.trim())
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/functions/v1/admin-reset-password")
+                .addHeader("apikey", apiKey)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("Content-Type", "application/json")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val bodyStr = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val friendly = if (resp.code == 404) {
+                        "Edge Function 'admin-reset-password' is not deployed yet. Deploy supabase/functions/admin-reset-password first, or reset manually in Supabase Auth."
+                    } else {
+                        val errJson = runCatching { JSONObject(bodyStr).optString("error") }.getOrDefault("")
+                        errJson.ifBlank {
+                            parseFriendlyError(bodyStr, "Could not reset password (${resp.code}).")
+                        }
+                    }
+                    return@withContext Result.failure(Exception(friendly))
+                }
+                Result.success(Unit)
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun adminUpdatePasswordResetStatus(
+        accessToken: String,
+        requestId: String,
+        status: String,
+        adminNote: String = ""
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!isConfigured() || accessToken.isBlank()) {
+            return@withContext Result.failure(Exception("Admin session is not active."))
+        }
+        try {
+            val encId = URLEncoder.encode(requestId, "UTF-8")
+            val payload = JSONObject().apply {
+                put("status", status.uppercase())
+                put("admin_note", adminNote.trim())
+                if (status.uppercase() != "PENDING") {
+                    put("resolved_at_millis", System.currentTimeMillis())
+                }
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/rest/v1/password_reset_requests?id=eq.$encId")
+                .addHeader("apikey", apiKey)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("Content-Type", "application/json")
+                .patch(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val friendly = parseFriendlyError(
+                        resp.body?.string().orEmpty(),
+                        "Could not update request status (${resp.code})."
                     )
                     return@withContext Result.failure(Exception(friendly))
                 }

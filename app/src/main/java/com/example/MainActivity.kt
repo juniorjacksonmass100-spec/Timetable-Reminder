@@ -35,6 +35,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.cloud.CloudSyncClient
 import com.example.cloud.TimetableSyncWorker
 import com.example.data.AppReleaseCatalog
 import com.example.data.FreeVenuesFinder
@@ -49,6 +50,7 @@ import com.example.ui.MainViewModel
 import com.example.ui.components.AdaptiveNavigationShell
 import com.example.ui.components.AppUpdatesDialog
 import com.example.ui.components.CampusNewsBottomSheet
+import com.example.ui.components.ChangePasswordDialog
 import com.example.ui.components.DailyStreakCelebrationDialog
 import com.example.ui.components.DailyWelcomeOverlay
 import com.example.ui.components.DailyWelcomePrefs
@@ -102,6 +104,7 @@ class MainActivity : ComponentActivity() {
             val profile by viewModel.userProfile.collectAsState()
             val currentScreen by viewModel.currentScreen.collectAsState()
             val showAdminPortal by viewModel.showAdminPortal.collectAsState()
+            val adminOpenResetsTab by viewModel.adminOpenResetsTab.collectAsState()
             val availableUpdate by viewModel.availableUpdate.collectAsState()
             val latestUpdateCandidate by viewModel.latestUpdateCandidate.collectAsState()
             val appReleases by viewModel.appReleases.collectAsState()
@@ -130,6 +133,9 @@ class MainActivity : ComponentActivity() {
             var externalPdfToOpen by remember { mutableStateOf<LibraryDocumentEntity?>(null) }
             var lastHandledPdfUri by remember { mutableStateOf<String?>(null) }
 
+            // Password recovery deep link token (from Gmail reset link studysync://reset-password#access_token=...)
+            var recoveryAccessToken by remember { mutableStateOf<String?>(null) }
+
             // Full-screen daily welcome overlay (once per calendar day)
             var showDailyWelcome by remember {
                 mutableStateOf(DailyWelcomePrefs.shouldShowToday(this@MainActivity))
@@ -137,6 +143,13 @@ class MainActivity : ComponentActivity() {
 
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshDailyStates()
+                viewModel.checkAdminPasswordResetAlerts(this@MainActivity)
+            }
+
+            LaunchedEffect(profile.isLoggedIn, profile.role, profile.accessToken) {
+                if (profile.isLoggedIn && profile.role == "admin" && profile.accessToken.isNotBlank()) {
+                    viewModel.checkAdminPasswordResetAlerts(this@MainActivity)
+                }
             }
 
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -196,6 +209,38 @@ class MainActivity : ComponentActivity() {
                 if (currentIntent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_SMART_PLAN, false) == true) {
                     viewModel.navigateTo(AppScreen.SMART_PLAN)
                     currentIntent.removeExtra(NotificationHelper.EXTRA_OPEN_SMART_PLAN)
+                    latestIntentState = null
+                }
+
+                if (currentIntent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_ADMIN_RESETS, false) == true) {
+                    viewModel.openAdminPortal(openResetsTab = true)
+                    currentIntent.removeExtra(NotificationHelper.EXTRA_OPEN_ADMIN_RESETS)
+                    latestIntentState = null
+                }
+
+                // Handle Gmail password recovery deep link (studysync://reset-password#access_token=...)
+                val recoveryUri = currentIntent?.data
+                if (currentIntent?.action == Intent.ACTION_VIEW &&
+                    recoveryUri != null &&
+                    recoveryUri.scheme.equals("studysync", ignoreCase = true) &&
+                    recoveryUri.host.equals("reset-password", ignoreCase = true)
+                ) {
+                    val rawParams = (recoveryUri.fragment ?: recoveryUri.query).orEmpty()
+                    val tokenParam = rawParams.split("&")
+                        .firstOrNull { it.startsWith("access_token=") }
+                        ?.substringAfter("access_token=")
+                        ?.takeIf { it.isNotBlank() }
+                    if (tokenParam != null) {
+                        recoveryAccessToken = Uri.decode(tokenParam)
+                    } else {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Reset link expired or incomplete. Please request a new reset email.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    currentIntent.action = null
+                    currentIntent.data = null
                     latestIntentState = null
                 }
 
@@ -401,7 +446,27 @@ class MainActivity : ComponentActivity() {
                         if (showAdminPortal) {
                             AdminPortalDialog(
                                 viewModel = viewModel,
+                                openResetsInitially = adminOpenResetsTab,
                                 onDismiss = { viewModel.closeAdminPortal() }
+                            )
+                        }
+
+                        val activeRecoveryToken = recoveryAccessToken
+                        if (activeRecoveryToken != null) {
+                            ChangePasswordDialog(
+                                titleOverride = if (isSw) "Weka Neno la Siri Jipya" else "Set New Password",
+                                onSubmit = { newPwd ->
+                                    CloudSyncClient.updateMyPassword(activeRecoveryToken, newPwd)
+                                },
+                                onSuccessClose = {
+                                    recoveryAccessToken = null
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        if (isSw) "Neno la siri limewekwa! Sasa unaweza kuingia." else "Password updated! You can now sign in.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                },
+                                onDismiss = { recoveryAccessToken = null }
                             )
                         }
 

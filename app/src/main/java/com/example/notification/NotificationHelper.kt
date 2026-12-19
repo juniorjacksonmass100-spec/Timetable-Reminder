@@ -25,6 +25,7 @@ object NotificationHelper {
     const val CHANNEL_ANNOUNCEMENTS = "studysync_announcements_channel"
     const val CHANNEL_FOCUS = "studysync_focus_channel"
     const val CHANNEL_SMART_PLAN = "studysync_smart_plan_channel"
+    const val CHANNEL_ADMIN_ALERTS = "studysync_admin_alerts_channel"
 
     const val EXTRA_CHECKIN_COURSE_CODE = "extra_checkin_course_code"
     const val EXTRA_CHECKIN_COURSE_NAME = "extra_checkin_course_name"
@@ -33,7 +34,12 @@ object NotificationHelper {
     const val EXTRA_OPEN_ASSIGNMENTS = "extra_open_assignments"
     const val EXTRA_OPEN_REMINDERS = "extra_open_reminders"
     const val EXTRA_OPEN_SMART_PLAN = "extra_open_smart_plan"
+    const val EXTRA_OPEN_ADMIN_RESETS = "extra_open_admin_resets"
     const val EXTRA_ASSIGNMENT_ID = "extra_assignment_id"
+
+    private const val NOTIFICATION_ID_ADMIN_RESETS = 9410
+    private const val ADMIN_ALERT_PREFS = "studysync_admin_alert_prefs"
+    private const val KEY_LAST_RESET_ALERT_MS = "last_reset_alert_millis"
 
     fun canUseFullScreenIntent(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -136,6 +142,16 @@ object NotificationHelper {
                 enableVibration(false)
             }
 
+            val adminAlertsChannel = NotificationChannel(
+                CHANNEL_ADMIN_ALERTS,
+                "Admin Password Reset Requests",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Alerts for administrators when a student submits a password reset request."
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 250, 120, 250)
+            }
+
             manager.createNotificationChannel(academicChannel)
             manager.createNotificationChannel(academicSilentChannel)
             manager.createNotificationChannel(routineChannel)
@@ -143,6 +159,7 @@ object NotificationHelper {
             manager.createNotificationChannel(announcementChannel)
             manager.createNotificationChannel(focusChannel)
             manager.createNotificationChannel(smartPlanChannel)
+            manager.createNotificationChannel(adminAlertsChannel)
         }
     }
 
@@ -574,6 +591,55 @@ object NotificationHelper {
         try {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.notify(notificationId, notification)
+        } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Checks whether a newer pending reset timestamp arrived and notifies the admin once.
+     */
+    fun notifyAdminIfNewResetRequest(
+        context: Context,
+        pendingCount: Int,
+        latestCreatedAtMillis: Long,
+        latestRequesterLabel: String
+    ) {
+        if (pendingCount <= 0 || latestCreatedAtMillis <= 0L) return
+        val prefs = context.getSharedPreferences(ADMIN_ALERT_PREFS, Context.MODE_PRIVATE)
+        val lastSeen = prefs.getLong(KEY_LAST_RESET_ALERT_MS, 0L)
+        if (latestCreatedAtMillis <= lastSeen) return
+        prefs.edit().putLong(KEY_LAST_RESET_ALERT_MS, latestCreatedAtMillis).apply()
+
+        createNotificationChannels(context)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_ADMIN_RESETS, true)
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            NOTIFICATION_ID_ADMIN_RESETS,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val title = if (pendingCount == 1) {
+            "Password reset request"
+        } else {
+            "$pendingCount pending password resets"
+        }
+        val body = "Latest: $latestRequesterLabel. Tap to open Admin Console → Resets."
+        val notification = NotificationCompat.Builder(context, CHANNEL_ADMIN_ALERTS)
+            .setSmallIcon(R.drawable.ic_notif_studysync)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(NOTIFICATION_ID_ADMIN_RESETS, notification)
         } catch (_: Exception) {
         }
     }

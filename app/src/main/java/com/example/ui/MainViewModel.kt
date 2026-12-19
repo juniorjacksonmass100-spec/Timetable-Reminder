@@ -145,6 +145,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _showAdminPortal = MutableStateFlow(false)
     val showAdminPortal: StateFlow<Boolean> = _showAdminPortal.asStateFlow()
 
+    private val _adminOpenResetsTab = MutableStateFlow(false)
+    val adminOpenResetsTab: StateFlow<Boolean> = _adminOpenResetsTab.asStateFlow()
+
     private val _pendingLectureCheckIn = MutableStateFlow<PendingLectureCheckIn?>(null)
     val pendingLectureCheckIn: StateFlow<PendingLectureCheckIn?> = _pendingLectureCheckIn.asStateFlow()
 
@@ -841,13 +844,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Hidden Admin Portal ---
-    fun openAdminPortal() {
+    fun openAdminPortal(openResetsTab: Boolean = false) {
+        _adminOpenResetsTab.value = openResetsTab
         _showAdminPortal.value = true
     }
 
     fun closeAdminPortal() {
         _showAdminPortal.value = false
+        _adminOpenResetsTab.value = false
         checkForUpdates(manual = false)
+    }
+
+    fun changePassword(newPassword: String, onResult: (Result<Unit>) -> Unit) {
+        viewModelScope.launch {
+            onResult(repository.changePassword(newPassword))
+        }
+    }
+
+    fun checkAdminPasswordResetAlerts(context: android.content.Context) {
+        val current = userProfile.value
+        if (!current.isLoggedIn || current.role != "admin" || current.accessToken.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            CloudSyncClient.adminFetchPasswordResetRequests(current.accessToken)
+                .onSuccess { rows ->
+                    val pending = rows.filter { it.status == "PENDING" }
+                    val latest = pending.maxByOrNull { it.createdAtMillis } ?: return@onSuccess
+                    val label = latest.fullNameHint.ifBlank { latest.phoneNumber }
+                        .let { if (latest.fullNameHint.isNotBlank()) "$it (${latest.phoneNumber})" else it }
+                    com.example.notification.NotificationHelper.notifyAdminIfNewResetRequest(
+                        context = context.applicationContext,
+                        pendingCount = pending.size,
+                        latestCreatedAtMillis = latest.createdAtMillis,
+                        latestRequesterLabel = label
+                    )
+                }
+        }
     }
 
     fun markAnnouncementRead(id: String) {

@@ -49,6 +49,7 @@ private const val ADMIN_PIN = "2552"
 
 private enum class AdminTab(val label: String) {
     USERS("Users"),
+    RESETS("Resets"),
     REVIEWS("Reviews"),
     BULK_EDIT("Bulk"),
     SESSIONS("Sessions"),
@@ -61,6 +62,7 @@ private enum class AdminTab(val label: String) {
 @Composable
 fun AdminPortalDialog(
     viewModel: MainViewModel,
+    openResetsInitially: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
@@ -79,11 +81,14 @@ fun AdminPortalDialog(
     var adminEmail by remember { mutableStateOf(profile.email) }
     var adminPassword by remember { mutableStateOf("") }
 
-    var activeTab by remember { mutableStateOf(AdminTab.USERS) }
+    var activeTab by remember(openResetsInitially) {
+        mutableStateOf(if (openResetsInitially) AdminTab.RESETS else AdminTab.USERS)
+    }
     val adminUsersRefreshTick by viewModel.adminUsersRefreshTick.collectAsState()
     var activeUsers by remember { mutableStateOf<List<CloudActiveUserRow>>(emptyList()) }
     var isLoadingUsers by remember { mutableStateOf(false) }
     var usersLoadError by remember { mutableStateOf<String?>(null) }
+    var pendingResetCount by remember { mutableIntStateOf(0) }
 
     val currentReviewMonthKey = remember { ReviewOutreachHelper.currentEastAfricaMonthKey() }
     var phoneReviewQueue by remember { mutableStateOf<List<CloudPhoneReviewUser>>(emptyList()) }
@@ -186,6 +191,8 @@ fun AdminPortalDialog(
         if (pinUnlocked && adminToken.isNotBlank()) {
             loadActiveUsers()
             loadPhoneReviewQueue()
+            CloudSyncClient.adminFetchPasswordResetRequests(adminToken)
+                .onSuccess { rows -> pendingResetCount = rows.count { it.status == "PENDING" } }
         }
     }
 
@@ -376,6 +383,7 @@ fun AdminPortalDialog(
                             val selected = activeTab == tab
                             val labelText = when (tab) {
                                 AdminTab.USERS -> if (activeUsers.isNotEmpty()) "${tab.label} (${activeUsers.size})" else tab.label
+                                AdminTab.RESETS -> if (pendingResetCount > 0) "${tab.label} ($pendingResetCount)" else tab.label
                                 AdminTab.REVIEWS -> if (pendingReviewCount > 0) "${tab.label} ($pendingReviewCount)" else tab.label
                                 else -> tab.label
                             }
@@ -406,6 +414,14 @@ fun AdminPortalDialog(
                                     isLoading = isLoadingUsers,
                                     loadError = usersLoadError,
                                     onRefresh = { loadActiveUsers() }
+                                )
+                            }
+
+                            AdminTab.RESETS -> {
+                                AdminResetsTab(
+                                    adminToken = adminToken,
+                                    onPendingCountChanged = { pendingResetCount = it },
+                                    onStatusMessage = { statusMessage = it }
                                 )
                             }
 
@@ -942,6 +958,7 @@ fun AdminPortalDialog(
                             AdminTab.LIBRARY -> {
                                 AdminLibraryTab(
                                     adminToken = adminToken,
+                                    programs = programs,
                                     onStatusMessage = { statusMessage = it }
                                 )
                             }
