@@ -1575,6 +1575,22 @@ class Repository(private val dao: AppDao, private val context: Context) {
         dao.setLibraryDocumentBookmarked(docId, bookmarked)
     }
 
+    suspend fun updateLibraryDocumentMetadata(
+        docId: String,
+        title: String,
+        category: String,
+        courseCode: String
+    ) = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank()) return@withContext
+        dao.updateLibraryDocumentMetadata(
+            id = docId,
+            title = cleanTitle,
+            category = category.trim().ifBlank { LibraryDocumentEntity.CATEGORY_NOTES },
+            courseCode = courseCode.trim().uppercase()
+        )
+    }
+
     suspend fun deleteLibraryDocument(doc: LibraryDocumentEntity) = withContext(Dispatchers.IO) {
         LibraryPdfManager.deleteOwnedPdfFile(context, doc.localFilePath)
         dao.deleteLibraryDocumentById(doc.id)

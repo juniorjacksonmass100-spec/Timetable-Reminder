@@ -918,30 +918,172 @@ fun DashboardScreen(
                 }
             }
 
-            // 4. Greeting Banner (editorial tinted photo card, kept separate from avatar header)
-            item(key = "greeting") {
+            // 4. Primary Smart Plan Hero Card (replaces Greeting Banner while keeping a subtle greeting tag)
+            item(key = "smart_plan_hero") {
+                val topHint = smartSnapshot.suggestions.firstOrNull()
+                val nextWindow = smartSnapshot.freeStudyWindows.firstOrNull()
                 EditorialPhotoCard(
                     backgroundImageRes = R.drawable.img_card_study_desk,
                     scrimMode = EditorialScrimMode.LEFT_TO_RIGHT,
                     shape = RoundedCornerShape(AppRadii.lg),
                     contentPadding = 18.dp,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.navigateTo(AppScreen.SMART_PLAN) }
+                        .testTag("dashboard_smart_plan_hero")
                 ) {
-                    Text(
-                        text = TimeThemeEngine.getCategoryLabel(category, strings.languageCode).uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.1.sp,
-                        color = palette.editorialAccent
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = strings.navSmartPlan,
+                                tint = palette.editorialAccent,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "${TimeThemeEngine.getCategoryLabel(category, strings.languageCode).uppercase()} · ${strings.navSmartPlan.uppercase()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                                color = palette.editorialAccent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            onClick = { viewModel.navigateTo(AppScreen.ACHIEVEMENTS) },
+                            color = Color.Black.copy(alpha = 0.28f),
+                            border = BorderStroke(1.dp, palette.editorialAccent.copy(alpha = 0.55f)),
+                            shape = RoundedCornerShape(AppRadii.full),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("dashboard_xp_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.EmojiEvents,
+                                    contentDescription = strings.navAchievements,
+                                    tint = palette.editorialAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "${achievementOverview.totalXp} XP",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = greetingMessage,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.onEditorialPrimary,
-                        lineHeight = 23.sp
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.onEditorialPrimary.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = topHint?.title ?: smartSnapshot.nextActivityHeadline,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.onEditorialPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = topHint?.detail ?: smartSnapshot.nextActivitySubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.onEditorialPrimary.copy(alpha = 0.88f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (nextWindow != null) {
+                            Surface(
+                                onClick = { viewModel.navigateTo(AppScreen.FOCUS) },
+                                color = Color.White.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                                shape = RoundedCornerShape(AppRadii.full),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("dashboard_smart_window_chip")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Timer,
+                                        contentDescription = strings.smartStudyWindowsTitle,
+                                        tint = palette.editorialAccent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "${nextWindow.startTime}–${nextWindow.endTime} · ${nextWindow.durationMinutes}m",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        Surface(
+                            onClick = {
+                                if (topHint != null) viewModel.openSmartRoute(topHint.targetRoute)
+                                else viewModel.navigateTo(AppScreen.SMART_PLAN)
+                            },
+                            color = palette.editorialAccent,
+                            shape = RoundedCornerShape(AppRadii.full),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("dashboard_smart_plan_cta")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = if (topHint != null) strings.smartOpen else strings.navSmartPlan,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF1A140B)
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ArrowForward,
+                                    contentDescription = strings.navSmartPlan,
+                                    tint = Color(0xFF1A140B),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1070,91 +1212,6 @@ fun DashboardScreen(
                     reducedMotion = profile.reducedMotion,
                     onClick = { viewModel.navigateTo(AppScreen.FOCUS) }
                 )
-            }
-
-            // 7b. Compact Smart Companion & XP Card
-            item(key = "smart_companion_card") {
-                val topHint = smartSnapshot.suggestions.firstOrNull()
-                Surface(
-                    onClick = { viewModel.navigateTo(AppScreen.SMART_PLAN) },
-                    color = palette.surface,
-                    shape = RoundedCornerShape(AppRadii.lg),
-                    border = BorderStroke(1.dp, palette.cardBorder),
-                    shadowElevation = if (palette.isDark) 0.dp else 1.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("dashboard_smart_companion_card")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(palette.primaryContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = strings.navSmartPlan,
-                                tint = palette.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = topHint?.title ?: strings.smartNextActivityLabel,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = topHint?.detail ?: smartSnapshot.nextActivityHeadline,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Surface(
-                            onClick = { viewModel.navigateTo(AppScreen.ACHIEVEMENTS) },
-                            color = AppStatusColors.Warning.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(999.dp),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("dashboard_xp_chip")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.EmojiEvents,
-                                    contentDescription = strings.navAchievements,
-                                    tint = AppStatusColors.Warning,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "${achievementOverview.totalXp} XP",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AppStatusColors.Warning
-                                )
-                            }
-                        }
-                    }
-                }
             }
 
             // 8. Scheduled Test Countdown Banner

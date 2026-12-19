@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,15 +27,90 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.cloud.CloudLibraryDocumentRow
 import com.example.data.model.LibraryDocumentEntity
+import com.example.data.model.TimetableItem
 import com.example.i18n.LocalAppStrings
 import com.example.media.LibraryPdfManager
+import com.example.media.ReminderMediaManager
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.PdfViewerDialog
 import com.example.ui.components.ScreenBackHeader
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
+
+/**
+ * Pure helper to derive normalized course module labels from the student's timetable,
+ * saved local documents, and shared cloud library catalog.
+ */
+object LibraryOrganizationHelper {
+    const val ALL_MODULES = "ALL"
+
+    fun normalizeModuleCode(raw: String): String =
+        raw.trim().uppercase().replace(Regex("\\s+"), " ")
+
+    fun extractModuleCodes(
+        timetables: List<TimetableItem>,
+        localDocs: List<LibraryDocumentEntity>,
+        cloudDocs: List<CloudLibraryDocumentRow>
+    ): List<String> {
+        val ordered = linkedSetOf<String>()
+        timetables
+            .map { normalizeModuleCode(it.courseCode.ifBlank { it.courseName }) }
+            .filter { it.isNotBlank() }
+            .sorted()
+            .forEach { ordered.add(it) }
+        localDocs
+            .map { normalizeModuleCode(it.courseCode) }
+            .filter { it.isNotBlank() }
+            .sorted()
+            .forEach { ordered.add(it) }
+        cloudDocs
+            .map { normalizeModuleCode(it.courseCode) }
+            .filter { it.isNotBlank() }
+            .sorted()
+            .forEach { ordered.add(it) }
+        return ordered.toList()
+    }
+
+    fun filterModuleDocs(
+        localDocs: List<LibraryDocumentEntity>,
+        selectedModule: String,
+        selectedCategory: String,
+        query: String
+    ): List<LibraryDocumentEntity> {
+        val normMod = normalizeModuleCode(selectedModule)
+        val q = query.trim().lowercase()
+        return localDocs.filter { doc ->
+            val hasModule = normalizeModuleCode(doc.courseCode).isNotBlank()
+            val modOk = hasModule && (normMod == ALL_MODULES || normalizeModuleCode(doc.courseCode) == normMod)
+            val catOk = selectedCategory == "ALL" || doc.category.equals(selectedCategory, ignoreCase = true)
+            val qOk = q.isEmpty() ||
+                doc.title.lowercase().contains(q) ||
+                doc.courseCode.lowercase().contains(q) ||
+                doc.description.lowercase().contains(q)
+            modOk && catOk && qOk
+        }
+    }
+
+    fun filterPersonalDocs(
+        localDocs: List<LibraryDocumentEntity>,
+        selectedCategory: String,
+        query: String
+    ): List<LibraryDocumentEntity> {
+        val q = query.trim().lowercase()
+        return localDocs.filter { doc ->
+            val isPersonal = normalizeModuleCode(doc.courseCode).isBlank() &&
+                doc.source == LibraryDocumentEntity.SOURCE_LOCAL
+            val catOk = selectedCategory == "ALL" || doc.category.equals(selectedCategory, ignoreCase = true)
+            val qOk = q.isEmpty() ||
+                doc.title.lowercase().contains(q) ||
+                doc.description.lowercase().contains(q)
+            isPersonal && catOk && qOk
+        }
+    }
+}
 
 @Composable
 fun LibraryScreen(
@@ -43,37 +120,49 @@ fun LibraryScreen(
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
     val context = LocalContext.current
+    val bottomNavPadding = LocalBottomNavPadding.current
 
+    val timetables by viewModel.allTimetables.collectAsStateWithLifecycle()
     val localDocs by viewModel.allLibraryDocuments.collectAsStateWithLifecycle()
     val cloudCatalog by viewModel.cloudLibraryCatalog.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncingLibrary.collectAsStateWithLifecycle()
     val downloadingIds by viewModel.downloadingDocIds.collectAsStateWithLifecycle()
     val catalogOffline by viewModel.libraryCatalogOffline.collectAsStateWithLifecycle()
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0 = My PDFs, 1 = Admin Uploads
+    // 0 = Course Modules, 1 = Personal Library, 2 = Admin Catalog (shared downloads)
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedModule by remember { mutableStateOf(LibraryOrganizationHelper.ALL_MODULES) }
     var selectedCategory by remember { mutableStateOf("ALL") }
     var searchQuery by remember { mutableStateOf("") }
+
     var activeViewerDoc by remember { mutableStateOf<LibraryDocumentEntity?>(null) }
     var docPendingDelete by remember { mutableStateOf<LibraryDocumentEntity?>(null) }
+    var docPendingEdit by remember { mutableStateOf<LibraryDocumentEntity?>(null) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
 
-    // Pending import details dialog state
+    // Pending import metadata dialog state
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     var pendingTitle by remember { mutableStateOf("") }
-    var pendingCourseCode by remember { mutableStateOf("") }
     var pendingCategory by remember { mutableStateOf(LibraryDocumentEntity.CATEGORY_NOTES) }
+    var pendingCourseCode by remember { mutableStateOf("") }
     var isImporting by remember { mutableStateOf(false) }
+
+    val moduleCodes = remember(timetables, localDocs, cloudCatalog) {
+        LibraryOrganizationHelper.extractModuleCodes(timetables, localDocs, cloudCatalog)
+    }
 
     val pdfPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            pendingImportUri = uri
-            pendingTitle = LibraryPdfManager.cleanTitleFromFilename(
-                LibraryPdfManager.resolveDisplayName(context, uri)
-            )
-            pendingCourseCode = ""
+            val rawName = ReminderMediaManager.getDisplayName(context, uri, "Study Document.pdf")
+            pendingTitle = rawName.substringBeforeLast('.').ifBlank { "Study Document" }
             pendingCategory = LibraryDocumentEntity.CATEGORY_NOTES
+            pendingCourseCode = when {
+                selectedTab == 0 && selectedModule != LibraryOrganizationHelper.ALL_MODULES -> selectedModule
+                else -> ""
+            }
+            pendingImportUri = uri
         }
     }
 
@@ -81,29 +170,38 @@ fun LibraryScreen(
         viewModel.refreshAdminLibraryCatalog()
     }
 
-    val filteredLocal = remember(localDocs, selectedCategory, searchQuery) {
-        val q = searchQuery.trim().lowercase()
-        localDocs.filter { doc ->
-            val catOk = selectedCategory == "ALL" || doc.category.equals(selectedCategory, ignoreCase = true)
-            val qOk = q.isEmpty() ||
-                doc.title.lowercase().contains(q) ||
-                doc.courseCode.lowercase().contains(q) ||
-                doc.description.lowercase().contains(q)
-            catOk && qOk
+    val localById = remember(localDocs) { localDocs.associateBy { it.id } }
+
+    val moduleDocsCount = remember(localDocs) {
+        localDocs.count { LibraryOrganizationHelper.normalizeModuleCode(it.courseCode).isNotBlank() }
+    }
+    val personalDocsCount = remember(localDocs) {
+        localDocs.count {
+            LibraryOrganizationHelper.normalizeModuleCode(it.courseCode).isBlank() &&
+                it.source == LibraryDocumentEntity.SOURCE_LOCAL
         }
     }
 
-    val localById = remember(localDocs) { localDocs.associateBy { it.id } }
+    val filteredModuleDocs = remember(localDocs, selectedModule, selectedCategory, searchQuery) {
+        LibraryOrganizationHelper.filterModuleDocs(localDocs, selectedModule, selectedCategory, searchQuery)
+    }
 
-    val filteredCloud = remember(cloudCatalog, selectedCategory, searchQuery) {
+    val filteredPersonalDocs = remember(localDocs, selectedCategory, searchQuery) {
+        LibraryOrganizationHelper.filterPersonalDocs(localDocs, selectedCategory, searchQuery)
+    }
+
+    val filteredCloud = remember(cloudCatalog, selectedModule, selectedCategory, searchQuery) {
+        val normMod = LibraryOrganizationHelper.normalizeModuleCode(selectedModule)
         val q = searchQuery.trim().lowercase()
         cloudCatalog.filter { row ->
+            val modOk = normMod == LibraryOrganizationHelper.ALL_MODULES ||
+                LibraryOrganizationHelper.normalizeModuleCode(row.courseCode) == normMod
             val catOk = selectedCategory == "ALL" || row.category.equals(selectedCategory, ignoreCase = true)
             val qOk = q.isEmpty() ||
                 row.title.lowercase().contains(q) ||
                 row.courseCode.lowercase().contains(q) ||
                 row.description.lowercase().contains(q)
-            catOk && qOk
+            modOk && catOk && qOk
         }
     }
 
@@ -133,55 +231,125 @@ fun LibraryScreen(
             ScreenBackHeader(
                 title = strings.libraryTitle,
                 subtitle = strings.librarySubtitle,
-                onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
+                onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) },
+                trailingContent = {
+                    Surface(
+                        color = if (selectedTab == 2) palette.primary else palette.surface,
+                        shape = RoundedCornerShape(AppRadii.full),
+                        border = BorderStroke(1.dp, if (selectedTab == 2) palette.primary else palette.cardBorder)
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (selectedTab == 2) {
+                                    selectedTab = 0
+                                } else {
+                                    selectedTab = 2
+                                    viewModel.refreshAdminLibraryCatalog()
+                                }
+                            },
+                            modifier = Modifier.testTag("library_tab_admin")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDownload,
+                                contentDescription = strings.librarySharedCatalogLabel,
+                                tint = if (selectedTab == 2) Color.White else palette.primary
+                            )
+                        }
+                    }
+                }
             )
 
-            // Segmented tabs: My PDFs | Admin Uploads
+            // Primary Tabs: Course Modules | Personal Library
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp),
+                    .padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.School,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
                     label = {
                         Text(
-                            "${strings.libraryTabMyPdfs} (${localDocs.size})",
+                            "${strings.libraryTabModules} ($moduleDocsCount)",
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = palette.primary,
-                        selectedLabelColor = Color.White
+                        selectedLabelColor = Color.White,
+                        selectedLeadingIconColor = Color.White
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("library_tab_local")
+                        .heightIn(min = 48.dp)
+                        .testTag("library_tab_modules")
                 )
                 FilterChip(
                     selected = selectedTab == 1,
-                    onClick = {
-                        selectedTab = 1
-                        viewModel.refreshAdminLibraryCatalog()
+                    onClick = { selectedTab = 1 },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Folder,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
                     },
                     label = {
                         Text(
-                            "${strings.libraryTabAdminUploads} (${cloudCatalog.size})",
+                            "${strings.libraryTabPersonal} ($personalDocsCount)",
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = palette.primary,
-                        selectedLabelColor = Color.White
+                        selectedLabelColor = Color.White,
+                        selectedLeadingIconColor = Color.White
                     ),
                     modifier = Modifier
                         .weight(1f)
-                        .testTag("library_tab_admin")
+                        .heightIn(min = 48.dp)
+                        .testTag("library_tab_personal")
                 )
+            }
+
+            if (selectedTab == 2) {
+                Surface(
+                    color = palette.primaryContainer,
+                    shape = RoundedCornerShape(AppRadii.sm),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Rounded.CloudQueue, contentDescription = null, tint = palette.primary, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "${strings.librarySharedCatalogLabel} (${cloudCatalog.size})",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.primary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { selectedTab = 0 }) {
+                            Text(strings.back, fontSize = 12.sp)
+                        }
+                    }
+                }
             }
 
             // Search bar
@@ -204,6 +372,37 @@ fun LibraryScreen(
                     .padding(top = 8.dp)
                     .testTag("library_search_input")
             )
+
+            // Course Module filter chips (visible on Course Modules & Shared Catalog tabs)
+            if ((selectedTab == 0 || selectedTab == 2) && moduleCodes.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val chips = listOf(LibraryOrganizationHelper.ALL_MODULES) + moduleCodes
+                    items(chips, key = { "mod_$it" }) { mod ->
+                        val isAll = mod == LibraryOrganizationHelper.ALL_MODULES
+                        FilterChip(
+                            selected = selectedModule == mod,
+                            onClick = { selectedModule = mod },
+                            label = {
+                                Text(
+                                    text = if (isAll) strings.libraryAllModules else mod,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selectedModule == mod) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = palette.primaryContainer,
+                                selectedLabelColor = palette.primary
+                            ),
+                            modifier = Modifier.testTag("library_module_${mod.lowercase().replace(" ", "_")}")
+                        )
+                    }
+                }
+            }
 
             // Category filter chips
             LazyRow(
@@ -248,7 +447,7 @@ fun LibraryScreen(
                 }
             }
 
-            if (selectedTab == 1 && catalogOffline) {
+            if (selectedTab == 2 && catalogOffline) {
                 Surface(
                     color = AppStatusColors.Warning.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(AppRadii.sm),
@@ -280,83 +479,129 @@ fun LibraryScreen(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 96.dp)
+                contentPadding = PaddingValues(bottom = 112.dp + bottomNavPadding)
             ) {
-                if (selectedTab == 0) {
-                    if (filteredLocal.isEmpty()) {
-                        item {
-                            LibraryEmptyStateCard(
-                                title = strings.libraryEmptyLocalTitle,
-                                body = strings.libraryEmptyLocalBody,
-                                buttonLabel = strings.libraryImportPdf,
-                                onAction = { pdfPickerLauncher.launch(arrayOf("application/pdf")) }
-                            )
-                        }
-                    } else {
-                        items(filteredLocal, key = { it.id }) { doc ->
-                            LocalLibraryDocCard(
-                                doc = doc,
-                                categoryText = categoryLabel(doc.category),
-                                onOpen = { activeViewerDoc = doc },
-                                onToggleBookmark = {
-                                    viewModel.toggleLibraryBookmark(doc.id, !doc.isBookmarked)
-                                },
-                                onDelete = { docPendingDelete = doc }
-                            )
-                        }
-                    }
-                } else {
-                    if (isSyncing && filteredCloud.isEmpty()) {
-                        item {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 40.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                CircularProgressIndicator(color = palette.primary)
+                when (selectedTab) {
+                    0 -> {
+                        if (filteredModuleDocs.isEmpty()) {
+                            item {
+                                LibraryEmptyStateCard(
+                                    title = strings.libraryEmptyModuleTitle,
+                                    body = strings.libraryEmptyModuleBody,
+                                    buttonLabel = strings.libraryImportPdf,
+                                    onAction = { pdfPickerLauncher.launch(arrayOf("application/pdf")) }
+                                )
+                            }
+                            if (filteredCloud.isNotEmpty()) {
+                                item {
+                                    TextButton(
+                                        onClick = {
+                                            selectedTab = 2
+                                            viewModel.refreshAdminLibraryCatalog()
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("${strings.librarySharedCatalogLabel} (${filteredCloud.size})")
+                                    }
+                                }
+                            }
+                        } else {
+                            items(filteredModuleDocs, key = { it.id }) { doc ->
+                                LocalLibraryDocCard(
+                                    doc = doc,
+                                    categoryText = categoryLabel(doc.category),
+                                    onOpen = { activeViewerDoc = doc },
+                                    onEditMove = { docPendingEdit = doc },
+                                    onToggleBookmark = {
+                                        viewModel.toggleLibraryBookmark(doc.id, !doc.isBookmarked)
+                                    },
+                                    onDelete = { docPendingDelete = doc }
+                                )
                             }
                         }
-                    } else if (filteredCloud.isEmpty()) {
-                        item {
-                            LibraryEmptyStateCard(
-                                title = strings.libraryEmptyAdminTitle,
-                                body = strings.libraryEmptyAdminBody,
-                                buttonLabel = null,
-                                onAction = null
-                            )
+                    }
+
+                    1 -> {
+                        if (filteredPersonalDocs.isEmpty()) {
+                            item {
+                                LibraryEmptyStateCard(
+                                    title = strings.libraryEmptyLocalTitle,
+                                    body = strings.libraryEmptyLocalBody,
+                                    buttonLabel = strings.libraryImportPdf,
+                                    onAction = { pdfPickerLauncher.launch(arrayOf("application/pdf")) }
+                                )
+                            }
+                        } else {
+                            items(filteredPersonalDocs, key = { it.id }) { doc ->
+                                LocalLibraryDocCard(
+                                    doc = doc,
+                                    categoryText = categoryLabel(doc.category),
+                                    onOpen = { activeViewerDoc = doc },
+                                    onEditMove = { docPendingEdit = doc },
+                                    onToggleBookmark = {
+                                        viewModel.toggleLibraryBookmark(doc.id, !doc.isBookmarked)
+                                    },
+                                    onDelete = { docPendingDelete = doc }
+                                )
+                            }
                         }
-                    } else {
-                        items(filteredCloud, key = { it.id }) { row ->
-                            val saved = localById[row.id]
-                            val isSaved = saved?.isDownloadedLocally == true
-                            val isDownloading = downloadingIds.contains(row.id)
-                            CloudLibraryDocCard(
-                                row = row,
-                                categoryText = categoryLabel(row.category),
-                                isSavedOffline = isSaved,
-                                isDownloading = isDownloading,
-                                onDownloadOrOpen = {
-                                    if (saved != null && isSaved) {
-                                        activeViewerDoc = saved
-                                    } else {
-                                        viewModel.downloadAdminLibraryDoc(row) { res ->
-                                            res.onSuccess { doc ->
-                                                activeViewerDoc = doc
-                                            }.onFailure { err ->
-                                                statusBanner = err.message ?: "Download failed."
+                    }
+
+                    else -> {
+                        if (isSyncing && filteredCloud.isEmpty()) {
+                            item {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 40.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(color = palette.primary)
+                                }
+                            }
+                        } else if (filteredCloud.isEmpty()) {
+                            item {
+                                LibraryEmptyStateCard(
+                                    title = strings.libraryEmptyAdminTitle,
+                                    body = strings.libraryEmptyAdminBody,
+                                    buttonLabel = null,
+                                    onAction = null
+                                )
+                            }
+                        } else {
+                            items(filteredCloud, key = { it.id }) { row ->
+                                val saved = localById[row.id]
+                                val isSaved = saved?.isDownloadedLocally == true
+                                val isDownloading = downloadingIds.contains(row.id)
+                                CloudLibraryDocCard(
+                                    row = row,
+                                    categoryText = categoryLabel(row.category),
+                                    isSavedOffline = isSaved,
+                                    isDownloading = isDownloading,
+                                    onDownloadOrOpen = {
+                                        if (saved != null && isSaved) {
+                                            activeViewerDoc = saved
+                                        } else {
+                                            viewModel.downloadAdminLibraryDoc(row) { res ->
+                                                res.onSuccess { doc ->
+                                                    activeViewerDoc = doc
+                                                }.onFailure { err ->
+                                                    statusBanner = err.message ?: "Download failed."
+                                                }
                                             }
                                         }
                                     }
-                                }
-                            )
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Import PDF FAB
+        // Import PDF FAB lifted cleanly above the floating bottom pill bar
         ExtendedFloatingActionButton(
             onClick = { pdfPickerLauncher.launch(arrayOf("application/pdf")) },
             icon = {
@@ -369,15 +614,15 @@ fun LibraryScreen(
             text = { Text(strings.libraryImportPdf) },
             containerColor = palette.primary,
             contentColor = Color.White,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 20.dp, bottom = 20.dp)
+                .padding(end = 20.dp, bottom = 16.dp + bottomNavPadding)
                 .testTag("library_import_pdf_fab")
         )
     }
 
-    // Import metadata dialog
+    // Import metadata dialog with quick module chips
     val importUri = pendingImportUri
     if (importUri != null) {
         AlertDialog(
@@ -395,11 +640,23 @@ fun LibraryScreen(
                     )
                     OutlinedTextField(
                         value = pendingCourseCode,
-                        onValueChange = { pendingCourseCode = it.uppercase().take(16) },
+                        onValueChange = { pendingCourseCode = it.uppercase().take(24) },
                         label = { Text(strings.libraryCourseCodeLabel) },
+                        supportingText = { Text(strings.libraryCourseModuleHint, fontSize = 11.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().testTag("library_import_course_input")
                     )
+                    if (moduleCodes.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(moduleCodes, key = { "pick_$it" }) { code ->
+                                FilterChip(
+                                    selected = LibraryOrganizationHelper.normalizeModuleCode(pendingCourseCode) == code,
+                                    onClick = { pendingCourseCode = if (pendingCourseCode == code) "" else code },
+                                    label = { Text(code, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
                     Text(
                         text = strings.libraryCategoryLabel,
                         style = MaterialTheme.typography.labelMedium,
@@ -421,16 +678,17 @@ fun LibraryScreen(
                     enabled = !isImporting && pendingTitle.isNotBlank(),
                     onClick = {
                         isImporting = true
+                        val savedCourse = pendingCourseCode.trim()
                         viewModel.importLocalPdf(
                             uri = importUri,
                             titleOverride = pendingTitle,
                             category = pendingCategory,
-                            courseCode = pendingCourseCode
+                            courseCode = savedCourse
                         ) { res ->
                             isImporting = false
                             pendingImportUri = null
                             res.onSuccess {
-                                selectedTab = 0
+                                selectedTab = if (savedCourse.isNotBlank()) 0 else 1
                                 statusBanner = null
                             }.onFailure { err ->
                                 statusBanner = err.message ?: "Failed to import PDF."
@@ -447,6 +705,93 @@ fun LibraryScreen(
                     enabled = !isImporting,
                     onClick = { pendingImportUri = null }
                 ) {
+                    Text(strings.cancel)
+                }
+            }
+        )
+    }
+
+    // Edit / Move metadata dialog
+    val editingDoc = docPendingEdit
+    if (editingDoc != null) {
+        var editTitle by remember(editingDoc.id) { mutableStateOf(editingDoc.title) }
+        var editCourse by remember(editingDoc.id) { mutableStateOf(editingDoc.courseCode) }
+        var editCategory by remember(editingDoc.id) { mutableStateOf(editingDoc.category) }
+
+        AlertDialog(
+            onDismissRequest = { docPendingEdit = null },
+            containerColor = palette.surface,
+            title = { Text(strings.libraryEditMoveTitle, fontWeight = FontWeight.Bold, color = palette.textPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editTitle,
+                        onValueChange = { editTitle = it },
+                        label = { Text(strings.libraryDocTitleLabel) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("library_edit_title_input")
+                    )
+                    OutlinedTextField(
+                        value = editCourse,
+                        onValueChange = { editCourse = it.uppercase().take(24) },
+                        label = { Text(strings.libraryCourseCodeLabel) },
+                        supportingText = { Text(strings.libraryCourseModuleHint, fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("library_edit_course_input")
+                    )
+                    if (moduleCodes.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(moduleCodes, key = { "edit_pick_$it" }) { code ->
+                                FilterChip(
+                                    selected = LibraryOrganizationHelper.normalizeModuleCode(editCourse) == code,
+                                    onClick = { editCourse = code },
+                                    label = { Text(code, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+                    if (editCourse.isNotBlank() && editingDoc.source == LibraryDocumentEntity.SOURCE_LOCAL) {
+                        TextButton(onClick = { editCourse = "" }) {
+                            Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(strings.libraryMoveToPersonal, fontSize = 12.sp)
+                        }
+                    }
+                    Text(
+                        text = strings.libraryCategoryLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(LibraryDocumentEntity.ALL_CATEGORIES) { cat ->
+                            FilterChip(
+                                selected = editCategory == cat,
+                                onClick = { editCategory = cat },
+                                label = { Text(categoryLabel(cat), fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = editTitle.isNotBlank(),
+                    onClick = {
+                        viewModel.updateLibraryDocumentMetadata(
+                            docId = editingDoc.id,
+                            title = editTitle,
+                            category = editCategory,
+                            courseCode = editCourse
+                        )
+                        docPendingEdit = null
+                    },
+                    modifier = Modifier.testTag("library_edit_save_button")
+                ) {
+                    Text(strings.save)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { docPendingEdit = null }) {
                     Text(strings.cancel)
                 }
             }
@@ -496,6 +841,7 @@ private fun LocalLibraryDocCard(
     doc: LibraryDocumentEntity,
     categoryText: String,
     onOpen: () -> Unit,
+    onEditMove: () -> Unit,
     onToggleBookmark: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -510,77 +856,98 @@ private fun LocalLibraryDocCard(
             .fillMaxWidth()
             .testTag("library_doc_card_${doc.id}")
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 6.dp)
         ) {
-            Surface(
-                color = palette.primary.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(AppRadii.md),
-                modifier = Modifier.size(44.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.PictureAsPdf,
-                        contentDescription = null,
-                        tint = palette.primary
-                    )
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = doc.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.textPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    color = palette.primary.copy(alpha = 0.14f),
+                    shape = RoundedCornerShape(AppRadii.md),
+                    modifier = Modifier.size(44.dp)
                 ) {
-                    Text(
-                        text = categoryText,
-                        fontSize = 11.sp,
-                        color = palette.primary,
-                        fontWeight = FontWeight.Medium
-                    )
-                    if (doc.courseCode.isNotBlank()) {
-                        Text("• ${doc.courseCode}", fontSize = 11.sp, color = palette.textSecondary)
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.PictureAsPdf,
+                            contentDescription = null,
+                            tint = palette.primary
+                        )
                     }
-                    Text(
-                        text = "• ${LibraryPdfManager.formatFileSize(doc.fileSizeBytes)}",
-                        fontSize = 11.sp,
-                        color = palette.textSecondary
-                    )
                 }
-                if (doc.lastOpenedPage > 0) {
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = strings.libraryResumePage(doc.lastOpenedPage + 1),
-                        fontSize = 11.sp,
-                        color = AppStatusColors.Success,
-                        fontWeight = FontWeight.Medium
+                        text = doc.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = categoryText,
+                            fontSize = 11.sp,
+                            color = palette.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                        if (doc.courseCode.isNotBlank()) {
+                            Text("• ${doc.courseCode}", fontSize = 11.sp, color = palette.textSecondary)
+                        }
+                        Text(
+                            text = "• ${LibraryPdfManager.formatFileSize(doc.fileSizeBytes)}",
+                            fontSize = 11.sp,
+                            color = palette.textSecondary
+                        )
+                    }
+                    if (doc.lastOpenedPage > 0) {
+                        Text(
+                            text = strings.libraryResumePage(doc.lastOpenedPage + 1),
+                            fontSize = 11.sp,
+                            color = AppStatusColors.Success,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+                IconButton(onClick = onToggleBookmark) {
+                    Icon(
+                        imageVector = if (doc.isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = if (doc.isBookmarked) "Remove bookmark" else "Bookmark",
+                        tint = if (doc.isBookmarked) palette.primary else palette.textSecondary
                     )
                 }
             }
-            IconButton(onClick = onToggleBookmark) {
-                Icon(
-                    imageVector = if (doc.isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    contentDescription = if (doc.isBookmarked) "Remove bookmark" else "Bookmark",
-                    tint = if (doc.isBookmarked) palette.primary else palette.textSecondary
-                )
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = strings.delete,
-                    tint = palette.textSecondary
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onEditMove,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("library_edit_doc_${doc.id}")
+                ) {
+                    Icon(Icons.Rounded.DriveFileMove, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(strings.libraryEditMoveAction, fontSize = 12.sp)
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = strings.delete,
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }
@@ -666,7 +1033,7 @@ private fun CloudLibraryDocCard(
             } else {
                 IconButton(onClick = onDownloadOrOpen) {
                     Icon(
-                        imageVector = if (isSavedOffline) Icons.Rounded.MenuBook else Icons.Rounded.Download,
+                        imageVector = if (isSavedOffline) Icons.AutoMirrored.Rounded.MenuBook else Icons.Rounded.Download,
                         contentDescription = if (isSavedOffline) strings.librarySavedOffline else strings.libraryDownload,
                         tint = if (isSavedOffline) AppStatusColors.Success else palette.primary
                     )
@@ -700,7 +1067,7 @@ private fun LibraryEmptyStateCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
-                imageVector = Icons.Rounded.LibraryBooks,
+                imageVector = Icons.AutoMirrored.Rounded.LibraryBooks,
                 contentDescription = null,
                 tint = palette.primary.copy(alpha = 0.7f),
                 modifier = Modifier.size(44.dp)
@@ -718,7 +1085,10 @@ private fun LibraryEmptyStateCard(
             )
             if (buttonLabel != null && onAction != null) {
                 Spacer(Modifier.height(4.dp))
-                Button(onClick = onAction) {
+                Button(
+                    onClick = onAction,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(buttonLabel)

@@ -32,6 +32,7 @@ import com.example.data.model.PersonalGoalEntity
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.ScreenBackHeader
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
@@ -45,6 +46,7 @@ fun GoalsScreen(
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
+    val bottomNavPadding = LocalBottomNavPadding.current
 
     val goals by viewModel.allGoals.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncingGoals.collectAsStateWithLifecycle()
@@ -125,7 +127,7 @@ fun GoalsScreen(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(top = 6.dp, bottom = 96.dp)
+                contentPadding = PaddingValues(top = 6.dp, bottom = 112.dp + bottomNavPadding)
             ) {
                 if (goals.isEmpty()) {
                     item {
@@ -225,10 +227,10 @@ fun GoalsScreen(
             text = { Text(strings.goalsNew) },
             containerColor = palette.primary,
             contentColor = Color.White,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 20.dp, bottom = 20.dp)
+                .padding(end = 20.dp, bottom = 16.dp + bottomNavPadding)
                 .testTag("goals_add_fab")
         )
     }

@@ -279,34 +279,61 @@ private fun ReminderAlarmScreen(
                 )
             }
 
-            // Ambient bottom wavy sound ribbons
+            // Bold ambient layered liquid waves flowing smoothly across the lower screen
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp)
+                    .height(290.dp)
                     .align(Alignment.BottomCenter)
             ) {
                 val w = size.width
                 val h = size.height
-                listOf(
-                    Triple(0.14f, 22f, Color(0xFF4F8EF7)),
-                    Triple(0.10f, 16f, Color(0xFFFF6B81)),
-                    Triple(0.08f, 28f, Color(0xFFE5B93C))
-                ).forEachIndexed { idx, (alpha, amp, color) ->
-                    val path = Path()
-                    val baseY = h * (0.42f + idx * 0.14f)
-                    path.moveTo(0f, h)
+                val waveSpecs = listOf(
+                    // (baseYFrac, amplitudePx, freq, phaseOffset, fillAlpha, crestColor)
+                    Triple(0.30f, 34f, 1.35f) to Triple(0.0f, 0.20f, Color(0xFF3E7BF0)),
+                    Triple(0.42f, 28f, 1.85f) to Triple(1.7f, 0.22f, Color(0xFFE55D7A)),
+                    Triple(0.56f, 24f, 2.25f) to Triple(3.2f, 0.19f, Color(0xFF8C62F2)),
+                    Triple(0.70f, 20f, 1.60f) to Triple(4.6f, 0.17f, Color(0xFFE6B645))
+                )
+                waveSpecs.forEach { (geom, style) ->
+                    val (baseYFrac, amp, freq) = geom
+                    val (phaseOff, alpha, color) = style
+                    val baseY = h * baseYFrac
+                    val fillPath = Path()
+                    val crestPath = Path()
+                    fillPath.moveTo(0f, h)
                     var x = 0f
-                    val step = (w / 48f).coerceAtLeast(8f)
+                    val step = (w / 56f).coerceAtLeast(6f)
+                    var started = false
                     while (x <= w + step) {
                         val norm = x / w
-                        val y = baseY + sin((norm * 2f * PI) + waveRibbonPhase + idx * 1.4f).toFloat() * amp
-                        path.lineTo(x, y)
+                        val primaryWave = sin((norm * 2f * PI * freq) + waveRibbonPhase + phaseOff).toFloat() * amp
+                        val harmonic = sin((norm * 2f * PI * (freq * 1.9f)) - waveRibbonPhase * 1.4f + phaseOff).toFloat() * (amp * 0.28f)
+                        val y = baseY + primaryWave + harmonic
+                        fillPath.lineTo(x, y)
+                        if (!started) {
+                            crestPath.moveTo(x, y)
+                            started = true
+                        } else {
+                            crestPath.lineTo(x, y)
+                        }
                         x += step
                     }
-                    path.lineTo(w, h)
-                    path.close()
-                    drawPath(path = path, color = color.copy(alpha = alpha))
+                    fillPath.lineTo(w, h)
+                    fillPath.close()
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(color.copy(alpha = alpha), color.copy(alpha = alpha * 0.18f)),
+                            startY = baseY - amp,
+                            endY = h
+                        )
+                    )
+                    drawPath(
+                        path = crestPath,
+                        color = color.copy(alpha = (alpha * 2.1f).coerceAtMost(0.58f)),
+                        style = Stroke(width = 2.dp.toPx())
+                    )
                 }
             }
 
@@ -321,9 +348,9 @@ private fun ReminderAlarmScreen(
                 // Top Badge & Live Clock
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Surface(
-                        color = Color.White.copy(alpha = 0.14f),
+                        color = Color.White.copy(alpha = 0.16f),
                         shape = RoundedCornerShape(50.dp),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f))
                     ) {
                         Text(
                             text = strings.alarmScreenBadge,
@@ -343,50 +370,82 @@ private fun ReminderAlarmScreen(
                     )
                 }
 
-                // Center Wavy Concentric Rings + Alarm Icon & Details
+                // Center Pulsing Halo + Bold Wavy Concentric Rings + Alarm Icon & Details
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    val haloPulse = if (reducedMotion) 1f else (0.88f + 0.14f * sin(waveRibbonPhase).toFloat())
                     Box(
-                        modifier = Modifier.size(196.dp),
+                        modifier = Modifier.size(232.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val center = Offset(size.width / 2f, size.height / 2f)
                             val maxRadius = size.minDimension / 2f
-                            val minRadius = maxRadius * 0.44f
-                            for (ring in 0..2) {
-                                val progress = (wavePhase + ring / 3f) % 1f
+                            val minRadius = maxRadius * 0.36f
+
+                            // Luminous pulsing radial center halo
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0xFFFF6B81).copy(alpha = 0.42f),
+                                        Color(0xFF4F8EF7).copy(alpha = 0.20f),
+                                        Color.Transparent
+                                    ),
+                                    center = center,
+                                    radius = maxRadius * 0.92f * haloPulse
+                                ),
+                                radius = maxRadius * 0.92f * haloPulse,
+                                center = center
+                            )
+
+                            // 4 staggered expanding wave-ripple rings
+                            for (ring in 0..3) {
+                                val progress = (wavePhase + ring / 4f) % 1f
                                 val radius = minRadius + (maxRadius - minRadius) * progress
-                                val ringAlpha = (1f - progress) * 0.55f
+                                val ringAlpha = (1f - progress) * 0.72f
+                                val ringColor = if (ring % 2 == 0) Color(0xFFFF6B81) else Color(0xFF6EA8FF)
                                 drawCircle(
-                                    color = Color(0xFFFF6B81).copy(alpha = ringAlpha * 0.35f),
+                                    color = ringColor.copy(alpha = ringAlpha * 0.22f),
                                     radius = radius,
                                     center = center
                                 )
                                 drawCircle(
-                                    color = Color(0xFFFF8EA0).copy(alpha = ringAlpha),
+                                    color = ringColor.copy(alpha = ringAlpha),
                                     radius = radius,
                                     center = center,
-                                    style = Stroke(width = 3.dp.toPx())
+                                    style = Stroke(width = (3.5f - progress * 1.5f).dp.toPx())
                                 )
                             }
                         }
 
+                        // Soft glowing inner aura + alarm icon disc
                         Box(
                             modifier = Modifier
-                                .size(86.dp)
+                                .size((98f * haloPulse).dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFFFF6B81)),
+                                .background(Color(0xFFFF6B81).copy(alpha = 0.26f)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Alarm,
-                                contentDescription = strings.alarmScreenBadge,
-                                tint = Color.White,
-                                modifier = Modifier.size(44.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(86.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(Color(0xFFFF6B81), Color(0xFFE14E6E))
+                                        )
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Alarm,
+                                    contentDescription = strings.alarmScreenBadge,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(44.dp)
+                                )
+                            }
                         }
                     }
 

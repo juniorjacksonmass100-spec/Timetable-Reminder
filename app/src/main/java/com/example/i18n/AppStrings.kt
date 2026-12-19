@@ -290,6 +290,16 @@ interface AppStrings {
     val librarySubtitle: String
     val libraryTabMyPdfs: String
     val libraryTabAdminUploads: String
+    val libraryTabModules: String
+    val libraryTabPersonal: String
+    val libraryAllModules: String
+    val libraryEditMoveTitle: String
+    val libraryEditMoveAction: String
+    val libraryCourseModuleHint: String
+    val libraryMoveToPersonal: String
+    val librarySharedCatalogLabel: String
+    val libraryEmptyModuleTitle: String
+    val libraryEmptyModuleBody: String
     val libraryImportPdf: String
     val librarySearchHint: String
     val libraryEmptyLocalTitle: String
@@ -1166,6 +1176,16 @@ object EnglishStrings : AppStrings {
     override val librarySubtitle = "Your PDFs & curated study materials"
     override val libraryTabMyPdfs = "My PDFs"
     override val libraryTabAdminUploads = "Admin Uploads"
+    override val libraryTabModules = "Course Modules"
+    override val libraryTabPersonal = "Personal"
+    override val libraryAllModules = "All Modules"
+    override val libraryEditMoveTitle = "Edit or Move PDF"
+    override val libraryEditMoveAction = "Edit / Move"
+    override val libraryCourseModuleHint = "Leave blank to keep in Personal Library"
+    override val libraryMoveToPersonal = "Move to Personal Library"
+    override val librarySharedCatalogLabel = "Shared Admin Catalog"
+    override val libraryEmptyModuleTitle = "No PDFs in this module yet"
+    override val libraryEmptyModuleBody = "Import notes, slides, or past papers and tag them with a course module to keep everything neatly grouped."
     override val libraryImportPdf = "Import PDF"
     override val librarySearchHint = "Search title or course code..."
     override val libraryEmptyLocalTitle = "Your library is empty"
@@ -2100,6 +2120,16 @@ object SwahiliStrings : AppStrings {
     override val librarySubtitle = "PDF zako na nyenzo za masomo"
     override val libraryTabMyPdfs = "PDF Zangu"
     override val libraryTabAdminUploads = "Za Msimamizi"
+    override val libraryTabModules = "Masomo"
+    override val libraryTabPersonal = "Binafsi"
+    override val libraryAllModules = "Masomo Yote"
+    override val libraryEditMoveTitle = "Hariri au Hamisha PDF"
+    override val libraryEditMoveAction = "Hariri / Hamisha"
+    override val libraryCourseModuleHint = "Acha wazi kuweka kwenye Maktaba Binafsi"
+    override val libraryMoveToPersonal = "Hamisha kwenda Binafsi"
+    override val librarySharedCatalogLabel = "Katalogi ya Msimamizi"
+    override val libraryEmptyModuleTitle = "Hakuna PDF za somo hili bado"
+    override val libraryEmptyModuleBody = "Ingiza maelezo au mitihani na uweke msimbo wa somo ili kupanga vizuri."
     override val libraryImportPdf = "Ingiza PDF"
     override val librarySearchHint = "Tafuta kichwa au msimbo wa somo..."
     override val libraryEmptyLocalTitle = "Maktaba yako haina faili"

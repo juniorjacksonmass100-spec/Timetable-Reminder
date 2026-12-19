@@ -36,6 +36,7 @@ import com.example.data.model.StudyNoteEntity
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.ScreenBackHeader
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
@@ -57,6 +58,7 @@ fun NotesScreen(
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
+    val bottomNavPadding = LocalBottomNavPadding.current
 
     val notes by viewModel.allStudyNotes.collectAsStateWithLifecycle()
     val libraryDocs by viewModel.allLibraryDocuments.collectAsStateWithLifecycle()
@@ -212,7 +214,7 @@ fun NotesScreen(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 96.dp)
+                contentPadding = PaddingValues(bottom = 112.dp + bottomNavPadding)
             ) {
                 if (filteredNotes.isEmpty()) {
                     item {
@@ -300,10 +302,10 @@ fun NotesScreen(
             text = { Text(strings.notesNewNote) },
             containerColor = palette.primary,
             contentColor = Color.White,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 20.dp, bottom = 20.dp)
+                .padding(end = 20.dp, bottom = 16.dp + bottomNavPadding)
                 .testTag("notes_add_fab")
         )
     }

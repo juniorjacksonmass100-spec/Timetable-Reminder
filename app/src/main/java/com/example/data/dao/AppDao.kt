@@ -302,6 +302,9 @@ interface AppDao {
     @Query("UPDATE library_documents SET isBookmarked = :bookmarked WHERE id = :id")
     suspend fun setLibraryDocumentBookmarked(id: String, bookmarked: Boolean)
 
+    @Query("UPDATE library_documents SET title = :title, category = :category, courseCode = :courseCode WHERE id = :id")
+    suspend fun updateLibraryDocumentMetadata(id: String, title: String, category: String, courseCode: String)
+
     @Query("DELETE FROM library_documents WHERE id = :id")
     suspend fun deleteLibraryDocumentById(id: String)
 

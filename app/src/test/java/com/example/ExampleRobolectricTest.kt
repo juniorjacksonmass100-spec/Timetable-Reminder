@@ -2434,8 +2434,120 @@ class ExampleRobolectricTest {
         assertTrue(overview.totalXp >= 600)
         assertEquals("Scholar", overview.rank.nameEn)
     }
+
+    @Test
+    fun `LibraryOrganizationHelper groups course modules and separates personal PDFs`() {
+        val timetable = listOf(
+            TimetableItem(
+                id = 1L,
+                stream = "BEF 2A",
+                groupName = "ALL",
+                dayOfWeek = 1,
+                startTime = "08:00",
+                endTime = "10:00",
+                type = "Lecture",
+                courseCode = "efu 07301",
+                courseName = "Microeconomics II",
+                room = "TH_A",
+                lecturer = "Dr. A"
+            )
+        )
+        val moduleDoc = com.example.data.model.LibraryDocumentEntity(
+            id = "doc_mod_1",
+            title = "Microeconomics Past Paper",
+            category = com.example.data.model.LibraryDocumentEntity.CATEGORY_EXAM,
+            courseCode = "EFU  07301",
+            source = com.example.data.model.LibraryDocumentEntity.SOURCE_LOCAL
+        )
+        val extraModuleDoc = com.example.data.model.LibraryDocumentEntity(
+            id = "doc_mod_2",
+            title = "Econometrics Assignment",
+            category = com.example.data.model.LibraryDocumentEntity.CATEGORY_ASSIGNMENT,
+            courseCode = "afu 07305",
+            source = com.example.data.model.LibraryDocumentEntity.SOURCE_ADMIN
+        )
+        val personalDoc = com.example.data.model.LibraryDocumentEntity(
+            id = "doc_personal_1",
+            title = "Scholarship Handbook",
+            category = com.example.data.model.LibraryDocumentEntity.CATEGORY_GUIDE,
+            courseCode = "",
+            source = com.example.data.model.LibraryDocumentEntity.SOURCE_LOCAL
+        )
+        val allDocs = listOf(moduleDoc, extraModuleDoc, personalDoc)
+
+        val modules = com.example.ui.screens.LibraryOrganizationHelper.extractModuleCodes(
+            timetables = timetable,
+            localDocs = allDocs,
+            cloudDocs = emptyList()
+        )
+        assertEquals(listOf("EFU 07301", "AFU 07305"), modules)
+
+        val allModuleDocs = com.example.ui.screens.LibraryOrganizationHelper.filterModuleDocs(
+            localDocs = allDocs,
+            selectedModule = com.example.ui.screens.LibraryOrganizationHelper.ALL_MODULES,
+            selectedCategory = "ALL",
+            query = ""
+        )
+        assertEquals(listOf("doc_mod_1", "doc_mod_2"), allModuleDocs.map { it.id })
+
+        val filteredByModuleAndCat = com.example.ui.screens.LibraryOrganizationHelper.filterModuleDocs(
+            localDocs = allDocs,
+            selectedModule = "efu 07301",
+            selectedCategory = com.example.data.model.LibraryDocumentEntity.CATEGORY_EXAM,
+            query = "past"
+        )
+        assertEquals(listOf("doc_mod_1"), filteredByModuleAndCat.map { it.id })
+
+        val personalOnly = com.example.ui.screens.LibraryOrganizationHelper.filterPersonalDocs(
+            localDocs = allDocs,
+            selectedCategory = "ALL",
+            query = ""
+        )
+        assertEquals(listOf("doc_personal_1"), personalOnly.map { it.id })
+    }
+
+    @Test
+    fun `AppDao updateLibraryDocumentMetadata moves PDF between Course Modules and Personal Library`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.appDao()
+            val original = com.example.data.model.LibraryDocumentEntity(
+                id = "move_doc_1",
+                title = "Lecture 1 Slides",
+                category = com.example.data.model.LibraryDocumentEntity.CATEGORY_NOTES,
+                courseCode = "EFU 07301",
+                source = com.example.data.model.LibraryDocumentEntity.SOURCE_LOCAL
+            )
+            dao.upsertLibraryDocument(original)
+
+            // Move to Personal Library by clearing courseCode
+            dao.updateLibraryDocumentMetadata(
+                id = original.id,
+                title = "Personal Reading Copy",
+                category = com.example.data.model.LibraryDocumentEntity.CATEGORY_BOOK,
+                courseCode = ""
+            )
+            val movedToPersonal = dao.getAllLibraryDocuments().first().first { it.id == original.id }
+            assertEquals("Personal Reading Copy", movedToPersonal.title)
+            assertEquals(com.example.data.model.LibraryDocumentEntity.CATEGORY_BOOK, movedToPersonal.category)
+            assertEquals("", movedToPersonal.courseCode)
+
+            // Move back to a Course Module
+            dao.updateLibraryDocumentMetadata(
+                id = original.id,
+                title = "AFU Exam Prep",
+                category = com.example.data.model.LibraryDocumentEntity.CATEGORY_EXAM,
+                courseCode = "AFU 07305"
+            )
+            val movedToModule = dao.getAllLibraryDocuments().first().first { it.id == original.id }
+            assertEquals("AFU Exam Prep", movedToModule.title)
+            assertEquals(com.example.data.model.LibraryDocumentEntity.CATEGORY_EXAM, movedToModule.category)
+            assertEquals("AFU 07305", movedToModule.courseCode)
+        } finally {
+            db.close()
+        }
+    }
 }
-
-
-
-

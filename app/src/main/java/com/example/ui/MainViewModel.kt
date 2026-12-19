@@ -1806,6 +1806,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateLibraryDocumentMetadata(
+        docId: String,
+        title: String,
+        category: String,
+        courseCode: String
+    ) {
+        viewModelScope.launch {
+            repository.updateLibraryDocumentMetadata(docId, title, category, courseCode)
+        }
+    }
+
     fun deleteLibraryDocument(doc: LibraryDocumentEntity) {
         viewModelScope.launch {
             repository.deleteLibraryDocument(doc)
