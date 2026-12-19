@@ -25,9 +25,18 @@ import kotlinx.coroutines.launch
         LectureCheckInEntity::class,
         AnnouncementEntity::class,
         RoutineLogEntity::class,
-        FocusSessionEntity::class
+        FocusSessionEntity::class,
+        LibraryDocumentEntity::class,
+        StudyNoteEntity::class,
+        PersonalGoalEntity::class,
+        HabitItemEntity::class,
+        HabitLogEntity::class,
+        DiaryEntryEntity::class,
+        AchievementStateEntity::class,
+        XpEventEntity::class,
+        SmartPreferenceEntity::class
     ],
-    version = 12,
+    version = 16,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -239,6 +248,178 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE reminders ADD COLUMN alertMode TEXT NOT NULL DEFAULT 'FULL_SCREEN'")
+                db.execSQL("ALTER TABLE reminders ADD COLUMN customPhotoPath TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE reminders ADD COLUMN customAudioLabel TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `library_documents` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `courseCode` TEXT NOT NULL,
+                        `source` TEXT NOT NULL,
+                        `storagePath` TEXT NOT NULL,
+                        `localFilePath` TEXT NOT NULL,
+                        `fileSizeBytes` INTEGER NOT NULL,
+                        `lastOpenedPage` INTEGER NOT NULL,
+                        `lastOpenedAtMillis` INTEGER NOT NULL,
+                        `isBookmarked` INTEGER NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `study_notes` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `checklistJson` TEXT NOT NULL,
+                        `colorTag` TEXT NOT NULL,
+                        `courseCode` TEXT NOT NULL,
+                        `linkedDocId` TEXT NOT NULL,
+                        `isPinned` INTEGER NOT NULL,
+                        `isDeleted` INTEGER NOT NULL,
+                        `pendingSync` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `personal_goals` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `targetValue` REAL NOT NULL,
+                        `currentValue` REAL NOT NULL,
+                        `unitLabel` TEXT NOT NULL,
+                        `milestonesJson` TEXT NOT NULL,
+                        `deadlineMillis` INTEGER NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        `isDeleted` INTEGER NOT NULL,
+                        `pendingSync` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `habit_items` (
+                        `id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `daysCsv` TEXT NOT NULL,
+                        `preferredTime` TEXT NOT NULL,
+                        `targetPerWeek` INTEGER NOT NULL,
+                        `reminderEnabled` INTEGER NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        `isDeleted` INTEGER NOT NULL,
+                        `pendingSync` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `habit_logs` (
+                        `id` TEXT NOT NULL,
+                        `habitId` TEXT NOT NULL,
+                        `dateKey` TEXT NOT NULL,
+                        `completedAtMillis` INTEGER NOT NULL,
+                        `dayOfWeek` INTEGER NOT NULL,
+                        `hourOfDay` INTEGER NOT NULL,
+                        `isDeleted` INTEGER NOT NULL,
+                        `pendingSync` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `diary_entries` (
+                        `id` TEXT NOT NULL,
+                        `dateKey` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `moodTag` TEXT NOT NULL,
+                        `photoPath` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `achievement_states` (
+                        `badgeId` TEXT NOT NULL,
+                        `unlockedAtMillis` INTEGER NOT NULL,
+                        `progressValue` INTEGER NOT NULL,
+                        `pendingSync` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`badgeId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `xp_events` (
+                        `id` TEXT NOT NULL,
+                        `sourceType` TEXT NOT NULL,
+                        `sourceKey` TEXT NOT NULL,
+                        `xpAmount` INTEGER NOT NULL,
+                        `dateKey` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL,
+                        `pendingSync` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `smart_preferences` (
+                        `id` INTEGER NOT NULL,
+                        `smartNotificationsEnabled` INTEGER NOT NULL,
+                        `morningPlanHour` INTEGER NOT NULL,
+                        `eveningSummaryHour` INTEGER NOT NULL,
+                        `quietStartHour` INTEGER NOT NULL,
+                        `quietEndHour` INTEGER NOT NULL,
+                        `dismissedCooldownsJson` TEXT NOT NULL,
+                        `lastMorningNotifDate` TEXT NOT NULL,
+                        `lastEveningNotifDate` TEXT NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -256,7 +437,11 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_8_9,
                         MIGRATION_9_10,
                         MIGRATION_10_11,
-                        MIGRATION_11_12
+                        MIGRATION_11_12,
+                        MIGRATION_12_13,
+                        MIGRATION_13_14,
+                        MIGRATION_14_15,
+                        MIGRATION_15_16
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {

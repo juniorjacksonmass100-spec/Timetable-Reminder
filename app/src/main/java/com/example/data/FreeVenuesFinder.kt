@@ -1,11 +1,10 @@
 package com.example.data
 
 import android.content.Context
-import com.example.data.model.ProgramEntity
-import com.example.data.model.TimetableItem
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
@@ -14,64 +13,177 @@ enum class VenueCategory {
     ROOM,
     HALL,
     THEATRE,
-    LAB
+    LAB;
+
+    companion object {
+        fun fromWire(raw: String?): VenueCategory = when (raw?.trim()?.uppercase(Locale.US)) {
+            "ROOM" -> ROOM
+            "HALL" -> HALL
+            "THEATRE" -> THEATRE
+            "LAB" -> LAB
+            else -> ROOM
+        }
+    }
 }
+
+data class AllowedVenue(
+    val code: String,
+    val category: VenueCategory
+)
+
+data class FreeVenueSession(
+    val stream: String,
+    val groupName: String,
+    val dayOfWeek: Int,
+    val startTime: String,
+    val endTime: String,
+    val type: String,
+    val courseCode: String,
+    val courseName: String,
+    val room: String,
+    val sessionDate: String = ""
+)
+
+data class IfmVenuesSnapshot(
+    val schemaVersion: Int = FreeVenuesFinder.CACHE_SCHEMA_VERSION,
+    val syncedAtMillis: Long,
+    val releaseFingerprint: String,
+    val activeStreamCount: Int,
+    val venues: List<AllowedVenue>,
+    val sessions: List<FreeVenueSession>
+)
+
+data class IfmVenuesSyncState(
+    val snapshot: IfmVenuesSnapshot? = null,
+    val isSyncing: Boolean = false,
+    val syncError: String? = null,
+    val isFromOfflineCache: Boolean = false,
+    val allStreamsSuspended: Boolean = false
+)
+
+data class VenueDayOption(
+    val dateIso: String,
+    val isoDayOfWeek: Int,
+    val dayOfMonth: Int,
+    val isToday: Boolean
+)
 
 data class FreeVenueInfo(
     val roomName: String,
     val category: VenueCategory,
     val freeUntil: String?,
     val freeForMinutes: Int?,
+    val isTightWindow: Boolean,
     val nextSessionSummary: String?
-) {
-    val isTightWindow: Boolean
-        get() = freeForMinutes != null && freeForMinutes < 30
-}
+)
 
 data class OccupiedVenueInfo(
     val roomName: String,
     val category: VenueCategory,
     val busyUntil: String,
-    val courseLabel: String,
-    val stream: String
+    val busyUntilMinutes: Int,
+    val summaryLabel: String
 )
 
 data class FreeVenuesResult(
     val university: String,
+    val targetDateIso: String,
     val dayOfWeek: Int,
     val slotStartHHmm: String,
     val slotEndHHmm: String,
     val isLiveNow: Boolean,
     val nowHHmm: String,
-    val isCloudBacked: Boolean,
-    val totalKnownRooms: Int,
-    val freeVenues: List<FreeVenueInfo>,
-    val occupiedVenues: List<OccupiedVenueInfo>,
-    val hasTestScheduleApplied: Boolean = false
+    val hasSnapshot: Boolean,
+    val isScheduleExpired: Boolean = false,
+    val hasDatedSessionsApplied: Boolean = false,
+    val hasActiveLabs: Boolean = false,
+    val activeStreamCount: Int = 0,
+    val totalKnownRooms: Int = 0,
+    val freeVenues: List<FreeVenueInfo> = emptyList(),
+    val occupiedVenues: List<OccupiedVenueInfo> = emptyList()
 )
 
+private data class MergedBusyBlock(
+    val startMin: Int,
+    var endMin: Int,
+    val courses: LinkedHashSet<String>,
+    val streams: LinkedHashSet<String>
+) {
+    fun formatSummary(): String {
+        val courseList = courses.toList()
+        val streamList = streams.toList()
+        val primaryCourse = courseList.firstOrNull().orEmpty()
+        val coursePart = when {
+            primaryCourse.isEmpty() -> ""
+            courseList.size == 1 -> primaryCourse
+            else -> "$primaryCourse +${courseList.size - 1}"
+        }
+        val primaryStream = streamList.firstOrNull().orEmpty()
+        val streamPart = when {
+            primaryStream.isEmpty() -> ""
+            streamList.size == 1 -> primaryStream
+            else -> "$primaryStream +${streamList.size - 1}"
+        }
+        return when {
+            coursePart.isNotEmpty() && streamPart.isNotEmpty() -> "$coursePart ($streamPart)"
+            coursePart.isNotEmpty() -> coursePart
+            else -> streamPart
+        }
+    }
+}
+
 /**
- * IFM-focused schedule-based empty-venue finder.
- * Combines live cached Supabase IFM timetables across all IFM streams (with bundled catalog
- * fallback) + the student's active local schedule, normalizes IFM room quirks (`F/H`, trailing
- * `*`, `TH A`/`TH_A`, `IFM MK2`/`IFM_MK2`, `"Not stated"`), and supports exact-minute "Now" checks.
+ * IFM Main Campus empty-venue engine backed solely by a version-stamped Supabase snapshot.
+ * Normalizes multi-room strings (stripping both `[capacity]` and `(capacity)` plus `*`),
+ * restricts output strictly to the active IFM venue allowlist (48 active by default; labs off),
+ * separates one-off dated test/exam sessions from recurring weekly lectures, merges contiguous
+ * busy blocks, and detects expired exam-only snapshots.
  */
 object FreeVenuesFinder {
 
+    const val CACHE_SCHEMA_VERSION = 2
     private const val CACHE_FILE_NAME = "ifm_campus_venues_cache.json"
-    private const val DEFAULT_CACHE_MAX_AGE_MS = 15 * 60_000L
+
+    /**
+     * Built-in fallback matching the initial 48 active IFM Main Campus study spaces seeded in
+     * `public.ifm_venues` (27 classrooms + 9 Maktaba halls + 12 theatres/Function Hall; labs
+     * excluded by default). Used only until the Supabase `ifm_venues` table is available.
+     */
+    val DEFAULT_IFM_VENUES: List<AllowedVenue> = buildList {
+        listOf(
+            "110", "111", "112", "113", "115", "116", "117", "119", "120",
+            "210", "211", "212", "213", "214", "215", "216", "217", "219", "220",
+            "336", "337", "338", "341", "342", "343", "345", "346"
+        ).forEach { add(AllowedVenue(it, VenueCategory.ROOM)) }
+
+        (1..9).forEach { n -> add(AllowedVenue("IFM_MK$n", VenueCategory.HALL)) }
+
+        listOf(
+            "F/H", "TH_A", "TH_B", "TH_C", "TH_D", "TH_E",
+            "TH_F", "TH_G", "TH_H", "TH_J", "TH_K", "TH_L"
+        ).forEach { add(AllowedVenue(it, VenueCategory.THEATRE)) }
+    }
 
     private val IGNORED_ROOM_TOKENS = setOf(
         "", "TBA", "TO BE ANNOUNCED", "ONLINE", "VIRTUAL", "REMOTE",
         "NONE", "N/A", "-", "--", "OFF-CAMPUS", "NOT STATED", "UNASSIGNED"
     )
 
-    private val REGEX_TRAILING_CAPACITY = Regex("\\s*\\([^)]*\\)\\s*$")
+    private val REGEX_TRAILING_CAPACITY = Regex("(?:\\s*(?:\\([^)]*\\)|\\[[^\\]]*\\]))+\\s*$")
     private val REGEX_MULTI_SPACE = Regex("\\s+")
     private val REGEX_THEATRE = Regex("^TH[\\s_-]+([A-Z])$")
     private val REGEX_MK = Regex("^(?:IFM[\\s_-]+)?MK[\\s_-]*(\\d+)$")
     private val REGEX_LAB = Regex("^LAB[\\s_-]*(\\d+)$")
     private val REGEX_ROOM_NUM = Regex("^ROOM\\s+(\\d{2,4}[A-Z]?)$")
+    private val REGEX_ISO_DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+    private val REGEX_LEGACY_BRACKET_DATE = Regex(
+        "^\\[[A-Za-z]{3}\\s+([0-9]{1,2})(?:st|nd|rd|th)?\\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\\]",
+        RegexOption.IGNORE_CASE
+    )
+    private val MONTH_MAP = mapOf(
+        "jan" to 1, "feb" to 2, "mar" to 3, "apr" to 4, "may" to 5, "jun" to 6,
+        "jul" to 7, "aug" to 8, "sep" to 9, "oct" to 10, "nov" to 11, "dec" to 12
+    )
 
     fun isSupportedForUniversity(university: String?): Boolean {
         val raw = university?.trim().orEmpty()
@@ -123,7 +235,7 @@ object FreeVenuesFinder {
     }
 
     private fun canonicalizeSingleRoom(rawToken: String): String {
-        var cleaned = rawToken
+        val cleaned = rawToken
             .replace("*", "")
             .replace(REGEX_TRAILING_CAPACITY, "")
             .replace(REGEX_MULTI_SPACE, " ")
@@ -166,6 +278,31 @@ object FreeVenuesFinder {
             .distinctBy { it.uppercase(Locale.US) }
     }
 
+    /**
+     * Parses a legacy exam date prefix like `[Sat 19th Dec]` into `yyyy-MM-dd`.
+     * Used only when `session_date` is blank on a `Test` row (before the SQL backfill runs).
+     */
+    fun parseLegacyBracketDate(courseName: String, referenceYear: Int): String? {
+        val match = REGEX_LEGACY_BRACKET_DATE.find(courseName.trim()) ?: return null
+        val day = match.groupValues[1].toIntOrNull() ?: return null
+        val month = MONTH_MAP[match.groupValues[2].lowercase(Locale.US)] ?: return null
+        if (day !in 1..31) return null
+        if (month == 2 && day > 29) return null
+        if (month in setOf(4, 6, 9, 11) && day > 30) return null
+        return String.format(Locale.US, "%04d-%02d-%02d", referenceYear, month, day)
+    }
+
+    fun resolveSessionDate(session: FreeVenueSession, referenceYear: Int): String? {
+        val explicit = session.sessionDate.trim().take(10)
+        if (REGEX_ISO_DATE.matches(explicit)) return explicit
+        if (session.type.equals("Test", ignoreCase = true) ||
+            session.type.equals("Exam", ignoreCase = true)
+        ) {
+            return parseLegacyBracketDate(session.courseName, referenceYear)
+        }
+        return null
+    }
+
     fun currentMinutesOfDay(calendar: Calendar = Calendar.getInstance()): Int {
         return calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
     }
@@ -174,25 +311,69 @@ object FreeVenuesFinder {
         return formatMinutes(currentMinutesOfDay(calendar))
     }
 
-    fun defaultTimeWindow(calendar: Calendar = Calendar.getInstance()): Pair<String, String> {
-        val hour = calendar.get(Calendar.HOUR_OF_DAY).coerceIn(7, 20)
-        val start = String.format(Locale.US, "%02d:00", hour)
-        val end = String.format(Locale.US, "%02d:00", (hour + 2).coerceAtMost(22))
-        return start to end
+    fun upcomingDays(count: Int = 7, calendar: Calendar = Calendar.getInstance()): List<VenueDayOption> {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val cal = (calendar.clone() as Calendar)
+        val list = ArrayList<VenueDayOption>(count)
+        for (offset in 0 until count) {
+            val isoDay = ScheduleStateHelper.calendarDayToIsoDay(cal.get(Calendar.DAY_OF_WEEK))
+            list.add(
+                VenueDayOption(
+                    dateIso = fmt.format(cal.time),
+                    isoDayOfWeek = isoDay,
+                    dayOfMonth = cal.get(Calendar.DAY_OF_MONTH),
+                    isToday = offset == 0
+                )
+            )
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return list
     }
 
-    fun loadCachedIfmTimetables(context: Context): Pair<Long, List<TimetableItem>> {
+    fun defaultPlanningSlot(
+        isToday: Boolean,
+        nowMinutes: Int = currentMinutesOfDay()
+    ): Pair<String, String> {
+        if (!isToday) return "08:00" to "10:00"
+        val hour = nowMinutes / 60
+        return when {
+            hour < 10 -> "08:00" to "10:00"
+            hour < 12 -> "10:00" to "12:00"
+            hour < 14 -> "12:00" to "14:00"
+            hour < 16 -> "14:00" to "16:00"
+            hour < 18 -> "16:00" to "18:00"
+            hour < 20 -> "18:00" to "20:00"
+            else -> "08:00" to "10:00"
+        }
+    }
+
+    fun loadCachedSnapshot(context: Context): IfmVenuesSnapshot? {
         val file = File(context.applicationContext.filesDir, CACHE_FILE_NAME)
-        if (!file.exists()) return 0L to emptyList()
+        if (!file.exists()) return null
         return runCatching {
             val root = JSONObject(file.readText())
+            if (root.optInt("schemaVersion", 0) != CACHE_SCHEMA_VERSION) {
+                file.delete()
+                return null
+            }
             val syncedAt = root.optLong("syncedAtMillis", 0L)
-            val arr = root.optJSONArray("items") ?: JSONArray()
-            val list = ArrayList<TimetableItem>(arr.length())
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                list.add(
-                    TimetableItem(
+            val fingerprint = root.optString("releaseFingerprint", "")
+            val streamCount = root.optInt("activeStreamCount", 0)
+            val venuesArr = root.optJSONArray("venues") ?: JSONArray()
+            val venues = ArrayList<AllowedVenue>(venuesArr.length())
+            for (i in 0 until venuesArr.length()) {
+                val vo = venuesArr.getJSONObject(i)
+                val code = vo.optString("c", "").trim()
+                if (code.isNotEmpty()) {
+                    venues.add(AllowedVenue(code, VenueCategory.fromWire(vo.optString("k", "ROOM"))))
+                }
+            }
+            val sessionsArr = root.optJSONArray("sessions") ?: JSONArray()
+            val sessions = ArrayList<FreeVenueSession>(sessionsArr.length())
+            for (i in 0 until sessionsArr.length()) {
+                val o = sessionsArr.getJSONObject(i)
+                sessions.add(
+                    FreeVenueSession(
                         stream = o.optString("s", ""),
                         groupName = o.optString("g", "ALL"),
                         dayOfWeek = o.optInt("d", 1),
@@ -202,22 +383,35 @@ object FreeVenuesFinder {
                         courseCode = o.optString("cc", ""),
                         courseName = o.optString("cn", ""),
                         room = o.optString("rm", ""),
-                        lecturer = o.optString("lk", ""),
-                        colorHex = "#6C5CE7",
-                        isEnabled = true,
-                        isOfficialSynced = true
+                        sessionDate = o.optString("sd", "")
                     )
                 )
             }
-            syncedAt to list
-        }.getOrDefault(0L to emptyList())
+            IfmVenuesSnapshot(
+                schemaVersion = CACHE_SCHEMA_VERSION,
+                syncedAtMillis = syncedAt,
+                releaseFingerprint = fingerprint,
+                activeStreamCount = streamCount,
+                venues = venues.ifEmpty { DEFAULT_IFM_VENUES },
+                sessions = sessions
+            )
+        }.onFailure {
+            runCatching { file.delete() }
+        }.getOrNull()
     }
 
-    fun saveCachedIfmTimetables(context: Context, items: List<TimetableItem>, syncedAtMillis: Long = System.currentTimeMillis()) {
+    fun saveCachedSnapshot(context: Context, snapshot: IfmVenuesSnapshot) {
         runCatching {
-            val arr = JSONArray()
-            items.forEach { item ->
-                arr.put(JSONObject().apply {
+            val venuesArr = JSONArray()
+            snapshot.venues.forEach { v ->
+                venuesArr.put(JSONObject().apply {
+                    put("c", v.code)
+                    put("k", v.category.name)
+                })
+            }
+            val sessionsArr = JSONArray()
+            snapshot.sessions.forEach { item ->
+                sessionsArr.put(JSONObject().apply {
                     put("s", item.stream)
                     put("g", item.groupName)
                     put("d", item.dayOfWeek)
@@ -227,240 +421,165 @@ object FreeVenuesFinder {
                     put("cc", item.courseCode)
                     put("cn", item.courseName)
                     put("rm", item.room)
-                    put("lk", item.lecturer)
+                    if (item.sessionDate.isNotBlank()) put("sd", item.sessionDate)
                 })
             }
             val root = JSONObject().apply {
-                put("syncedAtMillis", syncedAtMillis)
-                put("items", arr)
+                put("schemaVersion", CACHE_SCHEMA_VERSION)
+                put("syncedAtMillis", snapshot.syncedAtMillis)
+                put("releaseFingerprint", snapshot.releaseFingerprint)
+                put("activeStreamCount", snapshot.activeStreamCount)
+                put("venues", venuesArr)
+                put("sessions", sessionsArr)
             }
-            File(context.applicationContext.filesDir, CACHE_FILE_NAME).writeText(root.toString())
+            val target = File(context.applicationContext.filesDir, CACHE_FILE_NAME)
+            val tmp = File(context.applicationContext.filesDir, "$CACHE_FILE_NAME.tmp")
+            tmp.writeText(root.toString())
+            if (!tmp.renameTo(target)) {
+                target.writeText(root.toString())
+                tmp.delete()
+            }
         }
     }
 
     fun clearCachedIfmTimetables(context: Context) {
         runCatching {
-            val file = File(context.applicationContext.filesDir, CACHE_FILE_NAME)
-            if (file.exists()) {
-                file.delete()
-            }
+            File(context.applicationContext.filesDir, CACHE_FILE_NAME).delete()
+            File(context.applicationContext.filesDir, "$CACHE_FILE_NAME.tmp").delete()
         }
     }
 
-    fun isCacheStale(syncedAtMillis: Long, nowMillis: Long = System.currentTimeMillis()): Boolean {
-        return syncedAtMillis <= 0L || (nowMillis - syncedAtMillis) > DEFAULT_CACHE_MAX_AGE_MS
-    }
-
-    fun findFreeVenues(
-        context: Context,
-        programs: List<ProgramEntity>,
-        localTimetables: List<TimetableItem>,
-        cloudIfmTimetables: List<TimetableItem> = emptyList(),
+    fun computeFreeVenues(
         university: String,
+        snapshot: IfmVenuesSnapshot?,
+        targetDateIso: String,
         dayOfWeek: Int,
         slotStartHHmm: String,
         slotEndHHmm: String,
         isLiveNow: Boolean = false,
-        nowMinutesOverride: Int? = null,
-        targetDateKeyOverride: String? = null
-    ): FreeVenuesResult {
-        if (!isSupportedForUniversity(university)) {
-            return FreeVenuesResult(
-                university = UniversityTimetablesCatalog.getUniversityAbbreviation(university),
-                dayOfWeek = dayOfWeek,
-                slotStartHHmm = slotStartHHmm,
-                slotEndHHmm = slotEndHHmm,
-                isLiveNow = isLiveNow,
-                nowHHmm = formatMinutes(nowMinutesOverride ?: currentMinutesOfDay()),
-                isCloudBacked = false,
-                totalKnownRooms = 0,
-                freeVenues = emptyList(),
-                occupiedVenues = emptyList(),
-                hasTestScheduleApplied = false
-            )
-        }
-        val catalogPrograms = runCatching { UniversityTimetablesCatalog.getPrograms(context) }.getOrDefault(emptyList())
-        val catalogEntries = runCatching { UniversityTimetablesCatalog.getAllEntries(context) }.getOrDefault(emptyList())
-        val effectiveCloud = cloudIfmTimetables.ifEmpty { loadCachedIfmTimetables(context).second }
-        val targetDateKey = targetDateKeyOverride
-            ?: IfmTestTimetableCatalog.isoDateForUpcomingDayOfWeek(dayOfWeek)
-        val testOccupancies = runCatching {
-            IfmTestTimetableCatalog.getCampusTestSessionsForDate(context, targetDateKey)
-        }.getOrDefault(emptyList())
-        return computeFreeVenues(
-            programs = (catalogPrograms + programs).distinctBy { it.stream },
-            catalogEntries = catalogEntries,
-            cloudIfmTimetables = effectiveCloud,
-            localTimetables = localTimetables,
-            university = university,
-            dayOfWeek = dayOfWeek,
-            slotStartHHmm = slotStartHHmm,
-            slotEndHHmm = slotEndHHmm,
-            isLiveNow = isLiveNow,
-            nowMinutesOverride = nowMinutesOverride,
-            testOccupancies = testOccupancies
-        )
-    }
-
-    internal fun computeFreeVenues(
-        programs: List<ProgramEntity>,
-        catalogEntries: List<CatalogTimetableEntry>,
-        localTimetables: List<TimetableItem>,
-        university: String,
-        dayOfWeek: Int,
-        slotStartHHmm: String,
-        slotEndHHmm: String,
-        cloudIfmTimetables: List<TimetableItem> = emptyList(),
-        isLiveNow: Boolean = false,
-        nowMinutesOverride: Int? = null,
-        testOccupancies: List<IfmTestTimetableCatalog.TestRoomOccupancy> = emptyList()
+        nowMinutesOverride: Int? = null
     ): FreeVenuesResult {
         val uniNormalized = UniversityTimetablesCatalog.getUniversityAbbreviation(university)
         val nowMins = (nowMinutesOverride ?: currentMinutesOfDay()).coerceIn(0, 23 * 60 + 59)
-
-        if (!isSupportedForUniversity(uniNormalized)) {
-            return FreeVenuesResult(
-                university = uniNormalized,
-                dayOfWeek = dayOfWeek,
-                slotStartHHmm = slotStartHHmm,
-                slotEndHHmm = slotEndHHmm,
-                isLiveNow = isLiveNow,
-                nowHHmm = formatMinutes(nowMins),
-                isCloudBacked = false,
-                totalKnownRooms = 0,
-                freeVenues = emptyList(),
-                occupiedVenues = emptyList(),
-                hasTestScheduleApplied = false
-            )
-        }
-
         val slotStart = parseMinutes(slotStartHHmm) ?: (8 * 60)
         val slotEnd = (parseMinutes(slotEndHHmm) ?: (slotStart + 120)).coerceAtLeast(slotStart + 30)
 
-        val ifmStreams = programs
-            .filter {
-                UniversityTimetablesCatalog.getUniversityAbbreviation(it.university)
-                    .equals("IFM", ignoreCase = true)
-            }
-            .map { it.stream.trim() }
-            .toSet()
-
-        val localStreams = localTimetables
-            .filter { it.isEnabled && (ifmStreams.isEmpty() || it.stream in ifmStreams) }
-            .map { it.stream.trim() }
-            .toSet()
-
-        val cloudStreams = cloudIfmTimetables
-            .filter { it.isEnabled && (ifmStreams.isEmpty() || it.stream in ifmStreams) }
-            .map { it.stream.trim() }
-            .toSet()
-
-        val combinedSessions = buildList {
-            catalogEntries.forEach { entry ->
-                val belongsToIfm = entry.stream in ifmStreams ||
-                    (ifmStreams.isEmpty() && localStreams.isEmpty() && cloudStreams.isEmpty())
-                if (belongsToIfm && entry.stream !in localStreams && entry.stream !in cloudStreams) {
-                    add(entry.toTimetableItem())
-                }
-            }
-            cloudIfmTimetables.forEach { item ->
-                if (item.isEnabled && (ifmStreams.isEmpty() || item.stream in ifmStreams) && item.stream !in localStreams) {
-                    add(item)
-                }
-            }
-            localTimetables.forEach { item ->
-                if (item.isEnabled && (ifmStreams.isEmpty() || item.stream in ifmStreams)) {
-                    add(item)
-                }
-            }
+        if (!isSupportedForUniversity(uniNormalized) || snapshot == null) {
+            return FreeVenuesResult(
+                university = uniNormalized,
+                targetDateIso = targetDateIso,
+                dayOfWeek = dayOfWeek,
+                slotStartHHmm = formatMinutes(slotStart),
+                slotEndHHmm = formatMinutes(slotEnd),
+                isLiveNow = isLiveNow,
+                nowHHmm = formatMinutes(nowMins),
+                hasSnapshot = false
+            )
         }
 
-        val roomDisplayNames = LinkedHashMap<String, String>()
-        val sessionsByRoom = LinkedHashMap<String, MutableList<TimetableItem>>()
+        val activeVenues = snapshot.venues
+            .distinctBy { it.code.trim().uppercase(Locale.US) }
+            .ifEmpty { DEFAULT_IFM_VENUES }
+        val allowedByKey = LinkedHashMap<String, AllowedVenue>(activeVenues.size)
+        for (venue in activeVenues) {
+            allowedByKey[venue.code.trim().uppercase(Locale.US)] = venue
+        }
+        val hasActiveLabs = activeVenues.any { it.category == VenueCategory.LAB }
 
-        for (session in combinedSessions) {
+        val referenceYear = targetDateIso.take(4).toIntOrNull()
+            ?: Calendar.getInstance().get(Calendar.YEAR)
+
+        var hasAnyRecurring = false
+        var latestDatedSession: String? = null
+        var hasDatedSessionsApplied = false
+        val sessionsByRoom = LinkedHashMap<String, MutableList<FreeVenueSession>>()
+
+        for (session in snapshot.sessions) {
+            val resolvedDate = resolveSessionDate(session, referenceYear)
+            if (resolvedDate != null) {
+                if (latestDatedSession == null || resolvedDate > latestDatedSession) {
+                    latestDatedSession = resolvedDate
+                }
+                if (resolvedDate != targetDateIso) continue
+                hasDatedSessionsApplied = true
+            } else {
+                hasAnyRecurring = true
+                if (session.dayOfWeek != dayOfWeek) continue
+            }
+
             val rooms = normalizeRooms(session.room)
             for (room in rooms) {
                 val key = room.uppercase(Locale.US)
-                roomDisplayNames.putIfAbsent(key, room)
-                if (session.dayOfWeek == dayOfWeek) {
-                    sessionsByRoom.getOrPut(key) { mutableListOf() }.add(session)
-                }
+                if (key !in allowedByKey) continue
+                sessionsByRoom.getOrPut(key) { mutableListOf() }.add(session)
             }
         }
 
-        for (occ in testOccupancies) {
-            val key = occ.roomName.uppercase(Locale.US)
-            roomDisplayNames.putIfAbsent(key, occ.roomName)
-            sessionsByRoom.getOrPut(key) { mutableListOf() }.add(
-                TimetableItem(
-                    stream = occ.stream,
-                    groupName = "ALL",
-                    dayOfWeek = dayOfWeek,
-                    startTime = occ.startTime,
-                    endTime = occ.endTime,
-                    type = "Test",
-                    courseCode = occ.courseLabel,
-                    courseName = occ.courseLabel,
-                    room = occ.roomName,
-                    lecturer = "",
-                    colorHex = "#E17055",
-                    isEnabled = true,
-                    isOfficialSynced = true
-                )
+        val isScheduleExpired = snapshot.sessions.isNotEmpty() &&
+            !hasAnyRecurring &&
+            latestDatedSession != null &&
+            latestDatedSession < targetDateIso
+
+        if (isScheduleExpired) {
+            return FreeVenuesResult(
+                university = uniNormalized,
+                targetDateIso = targetDateIso,
+                dayOfWeek = dayOfWeek,
+                slotStartHHmm = formatMinutes(slotStart),
+                slotEndHHmm = formatMinutes(slotEnd),
+                isLiveNow = isLiveNow,
+                nowHHmm = formatMinutes(nowMins),
+                hasSnapshot = true,
+                isScheduleExpired = true,
+                hasDatedSessionsApplied = false,
+                hasActiveLabs = hasActiveLabs,
+                activeStreamCount = snapshot.activeStreamCount,
+                totalKnownRooms = allowedByKey.size
             )
         }
 
         val freeList = mutableListOf<FreeVenueInfo>()
         val occupiedList = mutableListOf<OccupiedVenueInfo>()
 
-        for ((key, displayName) in roomDisplayNames) {
-            val category = classifyVenue(displayName)
-            val daySessions = sessionsByRoom[key].orEmpty()
-                .sortedBy { parseMinutes(it.startTime) ?: 0 }
-
-            val overlapping = if (isLiveNow) {
-                daySessions.firstOrNull { session ->
-                    val s = parseMinutes(session.startTime) ?: return@firstOrNull false
-                    val e = parseMinutes(session.endTime) ?: return@firstOrNull false
-                    s <= nowMins && e > nowMins
-                }
-            } else {
-                daySessions.firstOrNull { session ->
-                    val s = parseMinutes(session.startTime) ?: return@firstOrNull false
-                    val e = parseMinutes(session.endTime) ?: return@firstOrNull false
-                    s < slotEnd && e > slotStart
+        for ((key, venue) in allowedByKey) {
+            val mergedBlocks = mergeBusyBlocks(sessionsByRoom[key].orEmpty())
+            val overlapping = mergedBlocks.firstOrNull { block ->
+                if (isLiveNow) {
+                    block.startMin <= nowMins && block.endMin > nowMins
+                } else {
+                    block.startMin < slotEnd && block.endMin > slotStart
                 }
             }
 
             if (overlapping != null) {
-                val label = overlapping.courseCode.ifBlank { overlapping.courseName }
                 occupiedList.add(
                     OccupiedVenueInfo(
-                        roomName = displayName,
-                        category = category,
-                        busyUntil = overlapping.endTime,
-                        courseLabel = label,
-                        stream = overlapping.stream
+                        roomName = venue.code,
+                        category = venue.category,
+                        busyUntil = formatMinutes(overlapping.endMin),
+                        busyUntilMinutes = overlapping.endMin,
+                        summaryLabel = overlapping.formatSummary()
                     )
                 )
             } else {
-                val referenceMin = if (isLiveNow) nowMins else slotEnd
-                val nextLater = daySessions.firstOrNull { session ->
-                    val s = parseMinutes(session.startTime) ?: return@firstOrNull false
-                    if (isLiveNow) s > nowMins else s >= slotEnd
+                val nextBlock = mergedBlocks.firstOrNull { block ->
+                    if (isLiveNow) block.startMin > nowMins else block.startMin >= slotEnd
                 }
-                val nextStartMin = nextLater?.let { parseMinutes(it.startTime) }
-                val freeMinutes = nextStartMin?.let { (it - referenceMin).coerceAtLeast(0) }
+                val freeUntil = nextBlock?.let { formatMinutes(it.startMin) }
+                val freeMinutes = if (isLiveNow) {
+                    nextBlock?.let { (it.startMin - nowMins).coerceAtLeast(1) }
+                } else {
+                    nextBlock?.let { (it.startMin - slotStart).coerceAtLeast(slotEnd - slotStart) }
+                }
+                val tight = isLiveNow && freeMinutes != null && freeMinutes < 30
                 freeList.add(
                     FreeVenueInfo(
-                        roomName = displayName,
-                        category = category,
-                        freeUntil = nextLater?.startTime,
+                        roomName = venue.code,
+                        category = venue.category,
+                        freeUntil = freeUntil,
                         freeForMinutes = freeMinutes,
-                        nextSessionSummary = nextLater?.let {
-                            "${it.courseCode.ifBlank { it.courseName }} (${it.stream})"
-                        }
+                        isTightWindow = tight,
+                        nextSessionSummary = nextBlock?.formatSummary()
                     )
                 )
             }
@@ -468,21 +587,62 @@ object FreeVenuesFinder {
 
         return FreeVenuesResult(
             university = uniNormalized,
+            targetDateIso = targetDateIso,
             dayOfWeek = dayOfWeek,
             slotStartHHmm = formatMinutes(slotStart),
             slotEndHHmm = formatMinutes(slotEnd),
             isLiveNow = isLiveNow,
             nowHHmm = formatMinutes(nowMins),
-            isCloudBacked = cloudStreams.isNotEmpty(),
-            totalKnownRooms = roomDisplayNames.size,
+            hasSnapshot = true,
+            isScheduleExpired = false,
+            hasDatedSessionsApplied = hasDatedSessionsApplied,
+            hasActiveLabs = hasActiveLabs,
+            activeStreamCount = snapshot.activeStreamCount,
+            totalKnownRooms = allowedByKey.size,
             freeVenues = freeList.sortedWith(
                 compareBy<FreeVenueInfo> { it.isTightWindow }
                     .thenByDescending { it.freeUntil == null }
                     .thenByDescending { it.freeForMinutes ?: Int.MAX_VALUE }
                     .thenBy { it.roomName }
             ),
-            occupiedVenues = occupiedList.sortedBy { it.roomName },
-            hasTestScheduleApplied = testOccupancies.isNotEmpty()
+            occupiedVenues = occupiedList.sortedWith(
+                compareBy<OccupiedVenueInfo> { it.busyUntilMinutes }
+                    .thenBy { it.roomName }
+            )
         )
+    }
+
+    private fun mergeBusyBlocks(sessions: List<FreeVenueSession>): List<MergedBusyBlock> {
+        if (sessions.isEmpty()) return emptyList()
+        data class Timed(val start: Int, val end: Int, val session: FreeVenueSession)
+        val timed = sessions.mapNotNull { s ->
+            val st = parseMinutes(s.startTime) ?: return@mapNotNull null
+            val en = parseMinutes(s.endTime) ?: return@mapNotNull null
+            if (en <= st) return@mapNotNull null
+            Timed(st, en, s)
+        }.sortedWith(compareBy<Timed> { it.start }.thenBy { it.end })
+        if (timed.isEmpty()) return emptyList()
+
+        val merged = mutableListOf<MergedBusyBlock>()
+        for (item in timed) {
+            val course = item.session.courseCode.ifBlank { item.session.courseName }.trim()
+            val stream = item.session.stream.trim()
+            val last = merged.lastOrNull()
+            if (last != null && item.start <= last.endMin) {
+                if (item.end > last.endMin) last.endMin = item.end
+                if (course.isNotEmpty()) last.courses.add(course)
+                if (stream.isNotEmpty()) last.streams.add(stream)
+            } else {
+                merged.add(
+                    MergedBusyBlock(
+                        startMin = item.start,
+                        endMin = item.end,
+                        courses = LinkedHashSet<String>().apply { if (course.isNotEmpty()) add(course) },
+                        streams = LinkedHashSet<String>().apply { if (stream.isNotEmpty()) add(stream) }
+                    )
+                )
+            }
+        }
+        return merged
     }
 }

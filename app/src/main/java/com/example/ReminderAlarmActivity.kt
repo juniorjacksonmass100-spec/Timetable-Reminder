@@ -3,6 +3,7 @@ package com.example
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -10,12 +11,15 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -30,12 +34,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.audio.SoundPlayer
@@ -44,15 +53,20 @@ import com.example.data.Repository
 import com.example.i18n.LanguagePrefs
 import com.example.i18n.LocalAppStrings
 import com.example.i18n.stringsFor
+import com.example.media.ReminderMediaManager
 import com.example.ui.theme.StudySyncTheme
 import com.example.ui.theme.TimeThemeEngine
 import com.example.ui.theme.getThemePaletteForTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.sin
 
 class ReminderAlarmActivity : ComponentActivity() {
 
@@ -67,6 +81,8 @@ class ReminderAlarmActivity : ComponentActivity() {
         val message = intent.getStringExtra(EXTRA_MESSAGE).orEmpty()
         val category = intent.getStringExtra(EXTRA_CATEGORY).orEmpty()
         val priority = intent.getStringExtra(EXTRA_PRIORITY).orEmpty()
+        val customPhotoPath = intent.getStringExtra(EXTRA_CUSTOM_PHOTO_PATH).orEmpty()
+        val reducedMotion = intent.getBooleanExtra(EXTRA_REDUCED_MOTION, false)
 
         val lang = LanguagePrefs.getLanguage(this)
         val strings = stringsFor(lang)
@@ -74,12 +90,14 @@ class ReminderAlarmActivity : ComponentActivity() {
 
         setContent {
             CompositionLocalProvider(LocalAppStrings provides strings) {
-                StudySyncTheme(palette = palette) {
+                StudySyncTheme(palette = palette, reducedMotion = reducedMotion) {
                     ReminderAlarmScreen(
                         title = title.ifBlank { strings.remindersTitle },
                         message = message,
                         category = category,
                         priority = priority,
+                        customPhotoPath = customPhotoPath,
+                        reducedMotion = reducedMotion,
                         onSnooze = { minutes ->
                             stopAlarmAndNotification(notificationId)
                             if (reminderId > 0L) {
@@ -144,6 +162,8 @@ class ReminderAlarmActivity : ComponentActivity() {
         const val EXTRA_CATEGORY = "alarm_category"
         const val EXTRA_PRIORITY = "alarm_priority"
         const val EXTRA_SOUND_KEY = "alarm_sound_key"
+        const val EXTRA_CUSTOM_PHOTO_PATH = "alarm_custom_photo_path"
+        const val EXTRA_REDUCED_MOTION = "alarm_reduced_motion"
     }
 }
 
@@ -153,59 +173,162 @@ private fun ReminderAlarmScreen(
     message: String,
     category: String,
     priority: String,
+    customPhotoPath: String,
+    reducedMotion: Boolean,
     onSnooze: (Int) -> Unit,
     onStop: () -> Unit,
     onDismissComplete: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    val infiniteTransition = rememberInfiniteTransition(label = "alarm_pulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.16f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 650, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
-    )
-    val timeText = remember {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+    // Safely load optional custom alarm photo off the main thread
+    val photoBitmap by produceState<Bitmap?>(initialValue = null, key1 = customPhotoPath) {
+        value = if (customPhotoPath.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                ReminderMediaManager.loadAlarmPhotoBitmap(customPhotoPath)
+            }
+        } else {
+            null
+        }
+    }
+
+    // Keep current clock time and snooze wake-up times accurate if alarm stays ringing
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(20_000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+    val timeText = remember(nowMillis) {
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(nowMillis))
+    }
+
+    // Smooth continuous wave phase (paused cleanly when Reduced Motion is enabled)
+    val wavePhase = if (reducedMotion) {
+        0.25f
+    } else {
+        val transition = rememberInfiniteTransition(label = "alarm_waves")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "wave_phase"
+        )
+        animated
+    }
+
+    val waveRibbonPhase = if (reducedMotion) {
+        0f
+    } else {
+        val transition = rememberInfiniteTransition(label = "alarm_ribbon")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "ribbon_phase"
+        )
+        animated
     }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Color(0xFF100E24)
+        color = Color(0xFF0E0D1D)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF281B4A),
-                            Color(0xFF131129),
-                            Color(0xFF0A0918)
-                        )
-                    )
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Optional user-selected background photo or editorial dark backdrop
+            if (photoBitmap != null) {
+                Image(
+                    bitmap = photoBitmap!!.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
-                .systemBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 28.dp)
-        ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xB8090B14),
+                                    Color(0x9E0B0E1A),
+                                    Color(0xDE080912)
+                                )
+                            )
+                        )
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFF1A2238),
+                                    Color(0xFF101526),
+                                    Color(0xFF0A0D18)
+                                )
+                            )
+                        )
+                )
+            }
+
+            // Ambient bottom wavy sound ribbons
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(210.dp)
+                    .align(Alignment.BottomCenter)
+            ) {
+                val w = size.width
+                val h = size.height
+                listOf(
+                    Triple(0.14f, 22f, Color(0xFF4F8EF7)),
+                    Triple(0.10f, 16f, Color(0xFFFF6B81)),
+                    Triple(0.08f, 28f, Color(0xFFE5B93C))
+                ).forEachIndexed { idx, (alpha, amp, color) ->
+                    val path = Path()
+                    val baseY = h * (0.42f + idx * 0.14f)
+                    path.moveTo(0f, h)
+                    var x = 0f
+                    val step = (w / 48f).coerceAtLeast(8f)
+                    while (x <= w + step) {
+                        val norm = x / w
+                        val y = baseY + sin((norm * 2f * PI) + waveRibbonPhase + idx * 1.4f).toFloat() * amp
+                        path.lineTo(x, y)
+                        x += step
+                    }
+                    path.lineTo(w, h)
+                    path.close()
+                    drawPath(path = path, color = color.copy(alpha = alpha))
+                }
+            }
+
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top Badge & Clock
+                // Top Badge & Live Clock
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Surface(
-                        color = Color(0xFF6C5CE7).copy(alpha = 0.28f),
-                        shape = RoundedCornerShape(50.dp)
+                        color = Color.White.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(50.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
                     ) {
                         Text(
                             text = strings.alarmScreenBadge,
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFFD6CCFF),
+                            color = Color(0xFFF3E7BD),
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
                         )
@@ -213,25 +336,44 @@ private fun ReminderAlarmScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
                         text = timeText,
-                        fontSize = 54.sp,
+                        fontSize = 56.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
+                        color = Color.White,
+                        letterSpacing = 1.sp
                     )
                 }
 
-                // Center Pulsing Alarm Icon & Reminder Details
+                // Center Wavy Concentric Rings + Alarm Icon & Details
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(124.dp)
-                            .scale(pulseScale)
-                            .clip(CircleShape)
-                            .background(Color(0xFFFF6B81).copy(alpha = 0.22f)),
+                        modifier = Modifier.size(196.dp),
                         contentAlignment = Alignment.Center
                     ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val maxRadius = size.minDimension / 2f
+                            val minRadius = maxRadius * 0.44f
+                            for (ring in 0..2) {
+                                val progress = (wavePhase + ring / 3f) % 1f
+                                val radius = minRadius + (maxRadius - minRadius) * progress
+                                val ringAlpha = (1f - progress) * 0.55f
+                                drawCircle(
+                                    color = Color(0xFFFF6B81).copy(alpha = ringAlpha * 0.35f),
+                                    radius = radius,
+                                    center = center
+                                )
+                                drawCircle(
+                                    color = Color(0xFFFF8EA0).copy(alpha = ringAlpha),
+                                    radius = radius,
+                                    center = center,
+                                    style = Stroke(width = 3.dp.toPx())
+                                )
+                            }
+                        }
+
                         Box(
                             modifier = Modifier
                                 .size(86.dp)
@@ -248,32 +390,36 @@ private fun ReminderAlarmScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(26.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
                         text = title,
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     if (message.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = message,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = Color(0xFFD5D2EA),
-                            textAlign = TextAlign.Center
+                            color = Color(0xFFE0E4F2),
+                            textAlign = TextAlign.Center,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
                     if (category.isNotBlank() || priority.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (category.isNotBlank()) {
                                 Surface(
-                                    color = Color.White.copy(alpha = 0.12f),
+                                    color = Color.White.copy(alpha = 0.14f),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Text(
@@ -302,38 +448,58 @@ private fun ReminderAlarmScreen(
                     }
                 }
 
-                // Bottom Snooze + Stop + Complete Controls
+                // Bottom Snooze (showing exact duration + wake time) + Stop + Complete
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(
-                            5 to strings.alarmSnooze5,
-                            10 to strings.alarmSnooze10,
-                            15 to strings.alarmSnooze15
-                        ).forEach { (mins, label) ->
+                        listOf(5, 10, 15).forEach { mins ->
+                            val wakeTime = remember(nowMillis, mins) {
+                                ReminderMediaManager.formatSnoozeWakeTime(nowMillis, mins)
+                            }
                             OutlinedButton(
                                 onClick = { onSnooze(mins) },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.36f)),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(50.dp)
+                                    .heightIn(min = 58.dp)
                                     .testTag("alarm_snooze_${mins}m"),
                                 shape = RoundedCornerShape(14.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color.White.copy(alpha = 0.10f),
                                     contentColor = Color.White
                                 )
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Snooze,
-                                    contentDescription = label,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Snooze,
+                                            contentDescription = strings.alarmSnoozeMinutesLabel(mins),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(3.dp))
+                                        Text(
+                                            text = "+${mins}m",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Text(
+                                        text = wakeTime,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFFDDE3F5),
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
@@ -356,7 +522,7 @@ private fun ReminderAlarmScreen(
                         ) {
                             Icon(Icons.Default.AlarmOff, contentDescription = strings.alarmStop)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.alarmStop, fontWeight = FontWeight.Bold)
+                            Text(strings.alarmStop, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
 
                         Button(

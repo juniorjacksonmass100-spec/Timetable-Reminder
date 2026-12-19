@@ -282,4 +282,192 @@ interface AppDao {
 
     @Query("DELETE FROM announcements")
     suspend fun clearAllAnnouncements()
+
+    // --- Personal Library Documents ---
+    @Query("SELECT * FROM library_documents ORDER BY isBookmarked DESC, lastOpenedAtMillis DESC, createdAtMillis DESC")
+    fun getAllLibraryDocuments(): Flow<List<LibraryDocumentEntity>>
+
+    @Query("SELECT * FROM library_documents ORDER BY createdAtMillis DESC")
+    suspend fun getAllLibraryDocumentsSync(): List<LibraryDocumentEntity>
+
+    @Query("SELECT * FROM library_documents WHERE id = :id LIMIT 1")
+    suspend fun getLibraryDocumentById(id: String): LibraryDocumentEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLibraryDocument(doc: LibraryDocumentEntity)
+
+    @Query("UPDATE library_documents SET lastOpenedPage = :page, lastOpenedAtMillis = :openedAtMillis WHERE id = :id")
+    suspend fun updateLibraryDocumentProgress(id: String, page: Int, openedAtMillis: Long)
+
+    @Query("UPDATE library_documents SET isBookmarked = :bookmarked WHERE id = :id")
+    suspend fun setLibraryDocumentBookmarked(id: String, bookmarked: Boolean)
+
+    @Query("DELETE FROM library_documents WHERE id = :id")
+    suspend fun deleteLibraryDocumentById(id: String)
+
+    @Query("DELETE FROM library_documents")
+    suspend fun clearAllLibraryDocuments()
+
+    // --- Synced Academic Study Notes ---
+    @Query("SELECT * FROM study_notes WHERE isDeleted = 0 ORDER BY isPinned DESC, updatedAtMillis DESC")
+    fun getAllActiveStudyNotes(): Flow<List<StudyNoteEntity>>
+
+    @Query("SELECT * FROM study_notes ORDER BY updatedAtMillis DESC")
+    suspend fun getAllStudyNotesIncludingDeletedSync(): List<StudyNoteEntity>
+
+    @Query("SELECT * FROM study_notes WHERE id = :id LIMIT 1")
+    suspend fun getStudyNoteById(id: String): StudyNoteEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStudyNote(note: StudyNoteEntity)
+
+    @Query("UPDATE study_notes SET isDeleted = 1, pendingSync = 1, updatedAtMillis = :updatedAtMillis WHERE id = :id")
+    suspend fun softDeleteStudyNoteById(id: String, updatedAtMillis: Long)
+
+    @Query("DELETE FROM study_notes WHERE id = :id")
+    suspend fun hardDeleteStudyNoteById(id: String)
+
+    @Query("UPDATE study_notes SET isPinned = :pinned, pendingSync = 1, updatedAtMillis = :updatedAtMillis WHERE id = :id")
+    suspend fun setStudyNotePinned(id: String, pinned: Boolean, updatedAtMillis: Long)
+
+    @Query("DELETE FROM study_notes WHERE pendingSync = 0")
+    suspend fun clearSyncedStudyNotes()
+
+    @Query("DELETE FROM study_notes")
+    suspend fun clearAllStudyNotes()
+
+    // --- Phase 3: Personal Goals (synced) ---
+    @Query("SELECT * FROM personal_goals WHERE isDeleted = 0 ORDER BY isCompleted ASC, updatedAtMillis DESC")
+    fun getAllActiveGoals(): Flow<List<PersonalGoalEntity>>
+
+    @Query("SELECT * FROM personal_goals ORDER BY updatedAtMillis DESC")
+    suspend fun getAllGoalsIncludingDeletedSync(): List<PersonalGoalEntity>
+
+    @Query("SELECT * FROM personal_goals WHERE id = :id LIMIT 1")
+    suspend fun getGoalById(id: String): PersonalGoalEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGoal(goal: PersonalGoalEntity)
+
+    @Query("UPDATE personal_goals SET isDeleted = 1, pendingSync = 1, updatedAtMillis = :updatedAtMillis WHERE id = :id")
+    suspend fun softDeleteGoalById(id: String, updatedAtMillis: Long)
+
+    @Query("DELETE FROM personal_goals WHERE id = :id")
+    suspend fun hardDeleteGoalById(id: String)
+
+    @Query("DELETE FROM personal_goals WHERE pendingSync = 0")
+    suspend fun clearSyncedGoals()
+
+    @Query("DELETE FROM personal_goals")
+    suspend fun clearAllGoals()
+
+    // --- Phase 3: Habit Tracker (synced) ---
+    @Query("SELECT * FROM habit_items WHERE isDeleted = 0 AND isArchived = 0 ORDER BY preferredTime ASC, updatedAtMillis DESC")
+    fun getAllActiveHabits(): Flow<List<HabitItemEntity>>
+
+    @Query("SELECT * FROM habit_items ORDER BY updatedAtMillis DESC")
+    suspend fun getAllHabitsIncludingDeletedSync(): List<HabitItemEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHabit(habit: HabitItemEntity)
+
+    @Query("UPDATE habit_items SET isDeleted = 1, pendingSync = 1, updatedAtMillis = :updatedAtMillis WHERE id = :id")
+    suspend fun softDeleteHabitById(id: String, updatedAtMillis: Long)
+
+    @Query("DELETE FROM habit_items WHERE id = :id")
+    suspend fun hardDeleteHabitById(id: String)
+
+    @Query("DELETE FROM habit_items WHERE pendingSync = 0")
+    suspend fun clearSyncedHabits()
+
+    @Query("DELETE FROM habit_items")
+    suspend fun clearAllHabits()
+
+    // --- Phase 3: Habit Logs (synced) ---
+    @Query("SELECT * FROM habit_logs WHERE isDeleted = 0 ORDER BY completedAtMillis DESC")
+    fun getAllActiveHabitLogs(): Flow<List<HabitLogEntity>>
+
+    @Query("SELECT * FROM habit_logs ORDER BY updatedAtMillis DESC")
+    suspend fun getAllHabitLogsIncludingDeletedSync(): List<HabitLogEntity>
+
+    @Query("SELECT * FROM habit_logs WHERE habitId = :habitId AND dateKey = :dateKey AND isDeleted = 0 LIMIT 1")
+    suspend fun getActiveHabitLogForDate(habitId: String, dateKey: String): HabitLogEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertHabitLog(log: HabitLogEntity)
+
+    @Query("UPDATE habit_logs SET isDeleted = 1, pendingSync = 1, updatedAtMillis = :updatedAtMillis WHERE id = :id")
+    suspend fun softDeleteHabitLogById(id: String, updatedAtMillis: Long)
+
+    @Query("DELETE FROM habit_logs WHERE id = :id")
+    suspend fun hardDeleteHabitLogById(id: String)
+
+    @Query("DELETE FROM habit_logs WHERE pendingSync = 0")
+    suspend fun clearSyncedHabitLogs()
+
+    @Query("DELETE FROM habit_logs")
+    suspend fun clearAllHabitLogs()
+
+    // --- Phase 3: Personal Diary (strictly device-only, NEVER synced) ---
+    @Query("SELECT * FROM diary_entries ORDER BY dateKey DESC, createdAtMillis DESC")
+    fun getAllDiaryEntries(): Flow<List<DiaryEntryEntity>>
+
+    @Query("SELECT * FROM diary_entries WHERE id = :id LIMIT 1")
+    suspend fun getDiaryEntryById(id: String): DiaryEntryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDiaryEntry(entry: DiaryEntryEntity)
+
+    @Query("DELETE FROM diary_entries WHERE id = :id")
+    suspend fun deleteDiaryEntryById(id: String)
+
+    @Query("DELETE FROM diary_entries")
+    suspend fun clearAllDiaryEntries()
+
+    // --- Phase 4: Achievements & XP Events (synced) ---
+    @Query("SELECT * FROM achievement_states ORDER BY unlockedAtMillis DESC")
+    fun getAllAchievements(): Flow<List<AchievementStateEntity>>
+
+    @Query("SELECT * FROM achievement_states")
+    suspend fun getAllAchievementsSync(): List<AchievementStateEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAchievement(state: AchievementStateEntity)
+
+    @Query("DELETE FROM achievement_states WHERE pendingSync = 0")
+    suspend fun clearSyncedAchievements()
+
+    @Query("DELETE FROM achievement_states")
+    suspend fun clearAllAchievements()
+
+    @Query("SELECT * FROM xp_events ORDER BY createdAtMillis DESC")
+    fun getAllXpEvents(): Flow<List<XpEventEntity>>
+
+    @Query("SELECT * FROM xp_events ORDER BY createdAtMillis DESC")
+    suspend fun getAllXpEventsSync(): List<XpEventEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertXpEventIgnore(event: XpEventEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertXpEvent(event: XpEventEntity)
+
+    @Query("DELETE FROM xp_events WHERE pendingSync = 0")
+    suspend fun clearSyncedXpEvents()
+
+    @Query("DELETE FROM xp_events")
+    suspend fun clearAllXpEvents()
+
+    // --- Phase 4: Local Smart Companion Preferences ---
+    @Query("SELECT * FROM smart_preferences WHERE id = 1 LIMIT 1")
+    fun getSmartPreferences(): Flow<SmartPreferenceEntity?>
+
+    @Query("SELECT * FROM smart_preferences WHERE id = 1 LIMIT 1")
+    suspend fun getSmartPreferencesSync(): SmartPreferenceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveSmartPreferences(prefs: SmartPreferenceEntity)
+
+    @Query("DELETE FROM smart_preferences")
+    suspend fun clearSmartPreferences()
 }

@@ -66,7 +66,11 @@ object SoundPlayer {
         return list
     }
 
-    fun playSound(context: Context, soundKey: String) {
+    fun playSound(
+        context: Context,
+        soundKey: String,
+        onComplete: (() -> Unit)? = null
+    ) {
         stopSound()
         try {
             val mp = createMediaPlayerForKey(
@@ -75,23 +79,45 @@ object SoundPlayer {
                 usage = AudioAttributes.USAGE_NOTIFICATION,
                 contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION
             )
-            mp?.apply {
+            if (mp == null) {
+                onComplete?.invoke()
+                return
+            }
+            mp.apply {
                 setOnCompletionListener {
-                    it.release()
+                    try {
+                        it.release()
+                    } catch (_: Exception) {
+                    }
                     if (mediaPlayer == it) mediaPlayer = null
+                    onComplete?.invoke()
+                }
+                setOnErrorListener { player, _, _ ->
+                    try {
+                        player.release()
+                    } catch (_: Exception) {
+                    }
+                    if (mediaPlayer == player) mediaPlayer = null
+                    onComplete?.invoke()
+                    true
                 }
                 start()
             }
             mediaPlayer = mp
         } catch (e: Exception) {
             e.printStackTrace()
+            mediaPlayer = null
+            onComplete?.invoke()
         }
     }
 
     fun stopSound() {
         try {
             mediaPlayer?.let {
-                if (it.isPlaying) it.stop()
+                try {
+                    if (it.isPlaying) it.stop()
+                } catch (_: IllegalStateException) {
+                }
                 it.release()
             }
         } catch (e: Exception) {
@@ -249,21 +275,78 @@ object SoundPlayer {
         }
     }
 
+    private const val MAX_CUSTOM_AUDIO_BYTES = 20L * 1024L * 1024L
+    private val ALLOWED_AUDIO_EXTENSIONS = setOf("mp3", "wav", "ogg", "m4a", "aac")
+
     fun saveCustomAudio(context: Context, sourceUri: Uri, originalName: String): String? {
         return try {
             val customDir = File(context.filesDir, "custom_sounds").apply { mkdirs() }
-            val cleanName = originalName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            val destFile = File(customDir, cleanName)
+            val rawClean = originalName.replace(Regex("[^a-zA-Z0-9._-]"), "_").trim('_')
+            val ext = rawClean.substringAfterLast('.', "").lowercase()
+                .takeIf { it in ALLOWED_AUDIO_EXTENSIONS } ?: resolveAudioExtension(context, sourceUri)
+            val base = rawClean.substringBeforeLast('.', rawClean).ifBlank { "custom_tone" }.take(36)
+            val destFile = File(customDir, "${base}_${System.currentTimeMillis() % 100000}.$ext")
 
-            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            var totalBytes = 0L
+            val opened = context.contentResolver.openInputStream(sourceUri)?.use { input ->
                 FileOutputStream(destFile).use { output ->
-                    input.copyTo(output)
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        totalBytes += read
+                        if (totalBytes > MAX_CUSTOM_AUDIO_BYTES) {
+                            destFile.delete()
+                            return null
+                        }
+                        output.write(buffer, 0, read)
+                    }
                 }
+                true
+            } ?: false
+
+            if (!opened || totalBytes == 0L) {
+                destFile.delete()
+                return null
+            }
+
+            // Validate that Android MediaPlayer can actually open the copied file
+            val probe = MediaPlayer()
+            val valid = try {
+                probe.setDataSource(destFile.absolutePath)
+                probe.prepare()
+                true
+            } catch (_: Exception) {
+                false
+            } finally {
+                try {
+                    probe.release()
+                } catch (_: Exception) {
+                }
+            }
+            if (!valid) {
+                destFile.delete()
+                return null
             }
             "custom_${destFile.name}"
         } catch (e: Exception) {
             e.printStackTrace()
             null
+        }
+    }
+
+    private fun resolveAudioExtension(context: Context, uri: Uri): String {
+        val mime = try {
+            context.contentResolver.getType(uri)?.lowercase().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        return when {
+            "wav" in mime -> "wav"
+            "ogg" in mime -> "ogg"
+            "mp4" in mime || "m4a" in mime -> "m4a"
+            "aac" in mime -> "aac"
+            else -> "mp3"
         }
     }
 

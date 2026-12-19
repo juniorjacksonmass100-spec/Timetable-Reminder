@@ -33,6 +33,9 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
         val reminderId = intent.getLongExtra(EXTRA_REMINDER_ID, -1L)
         val reminderCategory = intent.getStringExtra(EXTRA_REMINDER_CATEGORY) ?: ""
         val reminderPriority = intent.getStringExtra(EXTRA_REMINDER_PRIORITY) ?: "HIGH"
+        val reminderAlertMode = intent.getStringExtra(EXTRA_REMINDER_ALERT_MODE)
+            ?: com.example.data.model.ReminderItem.ALERT_MODE_FULL_SCREEN
+        val reminderCustomPhotoPath = intent.getStringExtra(EXTRA_REMINDER_CUSTOM_PHOTO_PATH) ?: ""
         val isAssignmentReminder = intent.getBooleanExtra(EXTRA_IS_ASSIGNMENT_REMINDER, false)
         val assignmentId = intent.getLongExtra(EXTRA_ASSIGNMENT_ID, -1L)
 
@@ -83,21 +86,44 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
 
                 if (isCustomReminder && reminderId > 0L) {
                     val effectiveSound = soundKey?.ifBlank { "sound_classic_alarm" } ?: "sound_classic_alarm"
-                    SoundPlayer.startAlarmLoop(appContext, effectiveSound)
-                    val fullScreenIntent = NotificationHelper.showFullScreenReminderAlarmNotification(
-                        context = appContext,
-                        notificationId = notificationId,
-                        reminderId = reminderId,
-                        title = title,
-                        message = message.ifBlank { strings.notifReminderDueBody(reminderCategory) },
-                        category = reminderCategory,
-                        priority = reminderPriority,
-                        soundKey = effectiveSound
+                    val resolvedMessage = message.ifBlank { strings.notifReminderDueBody(reminderCategory) }
+                    val isPopUpMode = reminderAlertMode.equals(
+                        com.example.data.model.ReminderItem.ALERT_MODE_POP_UP,
+                        ignoreCase = true
                     )
-                    try {
-                        appContext.startActivity(fullScreenIntent)
-                    } catch (_: Exception) {
-                        // Full-screen intent on the high-priority notification handles lockscreen/background display
+                    if (isPopUpMode) {
+                        SoundPlayer.playSound(appContext, effectiveSound)
+                        NotificationHelper.showPopUpReminderNotification(
+                            context = appContext,
+                            notificationId = notificationId,
+                            reminderId = reminderId,
+                            title = title,
+                            message = resolvedMessage,
+                            category = reminderCategory
+                        )
+                    } else {
+                        val reducedMotion = AppDatabase.getInstance(appContext).appDao()
+                            .getUserProfileSync()?.reducedMotion == true
+                        SoundPlayer.startAlarmLoop(appContext, effectiveSound)
+                        val fullScreenIntent = NotificationHelper.showFullScreenReminderAlarmNotification(
+                            context = appContext,
+                            notificationId = notificationId,
+                            reminderId = reminderId,
+                            title = title,
+                            message = resolvedMessage,
+                            category = reminderCategory,
+                            priority = reminderPriority,
+                            soundKey = effectiveSound,
+                            customPhotoPath = reminderCustomPhotoPath,
+                            reducedMotion = reducedMotion
+                        )
+                        if (NotificationHelper.canUseFullScreenIntent(appContext)) {
+                            try {
+                                appContext.startActivity(fullScreenIntent)
+                            } catch (_: Exception) {
+                                // Full-screen intent on the high-priority notification handles lockscreen/background display
+                            }
+                        }
                     }
                     return@launch
                 }
@@ -197,6 +223,8 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
         const val EXTRA_REMINDER_ID = "extra_reminder_id"
         const val EXTRA_REMINDER_CATEGORY = "extra_reminder_category"
         const val EXTRA_REMINDER_PRIORITY = "extra_reminder_priority"
+        const val EXTRA_REMINDER_ALERT_MODE = "extra_reminder_alert_mode"
+        const val EXTRA_REMINDER_CUSTOM_PHOTO_PATH = "extra_reminder_custom_photo_path"
         const val EXTRA_IS_ASSIGNMENT_REMINDER = "extra_is_assignment_reminder"
         const val EXTRA_ASSIGNMENT_ID = "extra_assignment_id"
         const val EXTRA_IS_FOCUS_COMPLETE = "extra_is_focus_complete"

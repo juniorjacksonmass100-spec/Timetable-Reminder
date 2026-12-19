@@ -107,8 +107,7 @@ class MainActivity : ComponentActivity() {
             val focusState by viewModel.focusUiState.collectAsState()
             val timetables by viewModel.allTimetables.collectAsState()
             val programs by viewModel.allPrograms.collectAsState()
-            val ifmCampusTimetables by viewModel.ifmCampusTimetables.collectAsState()
-            val isSyncingIfmVenues by viewModel.isSyncingIfmVenues.collectAsState()
+            val ifmVenuesState by viewModel.ifmVenuesState.collectAsState()
             val isSyncing by viewModel.isSyncing.collectAsState()
             val category by viewModel.currentCategory.collectAsState()
             val currentIntent = latestIntentState
@@ -171,6 +170,18 @@ class MainActivity : ComponentActivity() {
                 if (currentIntent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_ASSIGNMENTS, false) == true) {
                     viewModel.navigateTo(AppScreen.ASSIGNMENTS)
                     currentIntent.removeExtra(NotificationHelper.EXTRA_OPEN_ASSIGNMENTS)
+                    latestIntentState = null
+                }
+
+                if (currentIntent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_REMINDERS, false) == true) {
+                    viewModel.navigateTo(AppScreen.REMINDERS)
+                    currentIntent.removeExtra(NotificationHelper.EXTRA_OPEN_REMINDERS)
+                    latestIntentState = null
+                }
+
+                if (currentIntent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_SMART_PLAN, false) == true) {
+                    viewModel.navigateTo(AppScreen.SMART_PLAN)
+                    currentIntent.removeExtra(NotificationHelper.EXTRA_OPEN_SMART_PLAN)
                     latestIntentState = null
                 }
             }
@@ -269,6 +280,13 @@ class MainActivity : ComponentActivity() {
                                                 AppScreen.REMINDERS -> RemindersScreen(viewModel = viewModel)
                                                 AppScreen.ROUTINE -> RoutineScreen(viewModel = viewModel)
                                                 AppScreen.CALENDAR -> CalendarScreen(viewModel = viewModel)
+                                                AppScreen.LIBRARY -> LibraryScreen(viewModel = viewModel)
+                                                AppScreen.NOTES -> NotesScreen(viewModel = viewModel)
+                                                AppScreen.GOALS -> GoalsScreen(viewModel = viewModel)
+                                                AppScreen.DIARY -> DiaryScreen(viewModel = viewModel)
+                                                AppScreen.HABITS -> HabitsScreen(viewModel = viewModel)
+                                                AppScreen.SMART_PLAN -> SmartPlanScreen(viewModel = viewModel)
+                                                AppScreen.ACHIEVEMENTS -> AchievementsScreen(viewModel = viewModel)
                                                 AppScreen.PROGRESS -> ProgressScreen(viewModel = viewModel)
                                                 AppScreen.PERSONALISATION -> PersonalisationScreen(viewModel = viewModel)
                                                 AppScreen.SETTINGS -> SettingsScreen(viewModel = viewModel)
@@ -307,10 +325,7 @@ class MainActivity : ComponentActivity() {
                             if (showMoreFreeVenues && isIfmUser) {
                                 FreeVenuesDialog(
                                     university = profile.university,
-                                    programs = programs,
-                                    localTimetables = timetables,
-                                    cloudIfmTimetables = ifmCampusTimetables,
-                                    isSyncing = isSyncingIfmVenues,
+                                    syncState = ifmVenuesState,
                                     isTimetableSuspended = profile.isTimetableSuspended,
                                     suspensionMessage = profile.timetableSuspensionMessage,
                                     onRefreshLive = { force -> viewModel.refreshIfmCampusVenues(force) },

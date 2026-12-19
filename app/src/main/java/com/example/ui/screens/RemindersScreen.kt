@@ -1,6 +1,12 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,6 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -26,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import com.example.data.model.ReminderItem
 import com.example.i18n.AppStrings
 import com.example.i18n.LocalAppStrings
+import com.example.media.ReminderMediaManager
+import com.example.notification.NotificationHelper
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.components.GradientPrimaryButton
@@ -38,6 +49,9 @@ import com.example.ui.components.premiumOutlinedFieldColors
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -52,10 +66,22 @@ fun RemindersScreen(
     val bottomNavPadding = LocalBottomNavPadding.current
     val isSw = strings.languageCode == "sw"
     val reminders by viewModel.allReminders.collectAsState()
+    val pendingFocusId by viewModel.pendingReminderFocusId.collectAsState()
 
     var activeTab by remember { mutableStateOf("UPCOMING") }
     var showAddEditDialog by remember { mutableStateOf(false) }
     var editingReminder by remember { mutableStateOf<ReminderItem?>(null) }
+
+    LaunchedEffect(pendingFocusId, reminders) {
+        val targetId = pendingFocusId ?: return@LaunchedEffect
+        val target = reminders.firstOrNull { it.id == targetId }
+        if (target != null) {
+            viewModel.consumePendingReminderFocusId()
+            activeTab = if (target.isCompleted) "COMPLETED" else "UPCOMING"
+            editingReminder = target
+            showAddEditDialog = true
+        }
+    }
 
     val filteredReminders = remember(reminders, activeTab) {
         when (activeTab) {
@@ -224,13 +250,20 @@ fun RemindersScreen(
                 showAddEditDialog = false
                 editingReminder = null
             },
-            onSave = { title, desc, cat, dueMillis, priority, sound, repeatRule ->
+            onSave = { title, desc, cat, dueMillis, priority, sound, repeatRule, alertMode, customPhotoPath, customAudioLabel ->
                 val target = editingReminder
                 if (target == null) {
-                    viewModel.addReminder(title, desc, cat, dueMillis, priority, sound, repeatRule)
+                    viewModel.addReminder(
+                        title, desc, cat, dueMillis, priority, sound, repeatRule,
+                        alertMode, customPhotoPath, customAudioLabel
+                    )
                 } else {
-                    viewModel.updateReminder(target, title, desc, cat, dueMillis, priority, sound, repeatRule)
+                    viewModel.updateReminder(
+                        target, title, desc, cat, dueMillis, priority, sound, repeatRule,
+                        alertMode, customPhotoPath, customAudioLabel
+                    )
                 }
+                viewModel.stopSoundPreview()
                 showAddEditDialog = false
                 editingReminder = null
             }
@@ -334,8 +367,8 @@ private fun ReminderCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     StatusPill(
-                        text = strings.remindersFullAlarmBadge,
-                        accentColor = AppStatusColors.Success
+                        text = if (item.isFullScreenAlert) strings.remindersFullAlarmBadge else strings.remindersPopUpBadge,
+                        accentColor = if (item.isFullScreenAlert) AppStatusColors.Success else palette.primary
                     )
                     if (!item.repeatRule.equals("NONE", ignoreCase = true)) {
                         StatusPill(
@@ -343,31 +376,39 @@ private fun ReminderCard(
                             accentColor = palette.primary
                         )
                     }
+                    if (item.customPhotoPath.isNotBlank()) {
+                        Icon(
+                            imageVector = Icons.Rounded.Image,
+                            contentDescription = strings.remindersAlarmPhotoLabel,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
 
-            IconButton(onClick = onPlaySound, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onPlaySound) {
                 Icon(
                     imageVector = Icons.Rounded.VolumeUp,
                     contentDescription = strings.remindersSoundLabel,
                     tint = palette.primary,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
-            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onEdit) {
                 Icon(
                     imageVector = Icons.Rounded.Edit,
                     contentDescription = strings.edit,
                     tint = palette.textSecondary,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onDelete) {
                 Icon(
                     imageVector = Icons.Rounded.Delete,
                     contentDescription = strings.delete,
                     tint = palette.textSecondary.copy(alpha = 0.7f),
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -380,12 +421,16 @@ private fun AddEditReminderDialog(
     viewModel: MainViewModel,
     existing: ReminderItem?,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, Long, String, String, String) -> Unit
+    onSave: (String, String, String, Long, String, String, String, String, String, String) -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
     val isSw = strings.languageCode == "sw"
     val locale = remember(isSw) { if (isSw) Locale("sw") else Locale.getDefault() }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val playingSound by viewModel.currentPlayingSound.collectAsState()
 
     val initialDueMillis = remember(existing) {
         existing?.dueDateTimeMillis?.takeIf { it > System.currentTimeMillis() - 60_000L }
@@ -397,14 +442,71 @@ private fun AddEditReminderDialog(
     var category by remember(existing) { mutableStateOf(existing?.category ?: "Assignment") }
     var priority by remember(existing) { mutableStateOf(existing?.priority ?: "HIGH") }
     var repeatRule by remember(existing) { mutableStateOf(existing?.repeatRule ?: "NONE") }
+    var alertMode by remember(existing) {
+        mutableStateOf(existing?.alertMode ?: ReminderItem.ALERT_MODE_FULL_SCREEN)
+    }
     var selectedSound by remember(existing) { mutableStateOf(existing?.soundKey ?: "sound_cute_notification") }
+    var customAudioLabel by remember(existing) { mutableStateOf(existing?.customAudioLabel ?: "") }
+    var customPhotoPath by remember(existing) { mutableStateOf(existing?.customPhotoPath ?: "") }
     var dueDateMillis by remember(existing) { mutableLongStateOf(initialDueMillis) }
 
     var showSoundMenu by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
+    var soundListRefreshKey by remember { mutableIntStateOf(0) }
 
-    val availableSounds = remember { viewModel.getAvailableSounds() }
+    val availableSounds = remember(soundListRefreshKey) { viewModel.getAvailableSounds() }
+    val canFullScreen = remember(alertMode) { NotificationHelper.canUseFullScreenIntent(context) }
+
+    val photoPreviewBitmap by produceState<Bitmap?>(initialValue = null, key1 = customPhotoPath) {
+        value = if (customPhotoPath.isNotBlank()) {
+            withContext(Dispatchers.IO) {
+                ReminderMediaManager.loadAlarmPhotoBitmap(customPhotoPath, maxDimension = 360)
+            }
+        } else {
+            null
+        }
+    }
+
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val imported = viewModel.importCustomReminderAudio(uri)
+                if (imported != null) {
+                    soundListRefreshKey++
+                    selectedSound = imported.soundKey
+                    customAudioLabel = imported.displayName
+                    viewModel.playSoundPreview(imported.soundKey)
+                } else {
+                    Toast.makeText(context, strings.remindersAudioImportFailed, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val savedPath = viewModel.saveAlarmPhotoFromPicker(uri)
+                if (savedPath != null) {
+                    customPhotoPath = savedPath
+                } else {
+                    Toast.makeText(context, strings.remindersPhotoFailed, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.stopSoundPreview()
+        }
+    }
+
     val scrollState = rememberScrollState()
 
     val dateDisplay = remember(dueDateMillis, locale) {
@@ -579,7 +681,65 @@ private fun AddEditReminderDialog(
                     }
                 }
 
+                Text("${strings.remindersAlertModeLabel}:", style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        ReminderItem.ALERT_MODE_FULL_SCREEN to strings.remindersAlertFullScreen,
+                        ReminderItem.ALERT_MODE_POP_UP to strings.remindersAlertPopUp
+                    ).forEach { (mode, label) ->
+                        FilterChip(
+                            selected = alertMode == mode,
+                            onClick = { alertMode = mode },
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            label = {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("chip_alert_mode_${mode.lowercase()}")
+                        )
+                    }
+                }
+
+                if (alertMode == ReminderItem.ALERT_MODE_FULL_SCREEN && !canFullScreen) {
+                    Surface(
+                        color = AppStatusColors.Warning.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(AppRadii.sm),
+                        border = BorderStroke(1.dp, AppStatusColors.Warning.copy(alpha = 0.35f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = strings.remindersFullScreenPermissionNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textPrimary
+                            )
+                            TextButton(
+                                onClick = { NotificationHelper.openFullScreenIntentSettings(context) },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("btn_enable_fullscreen_intent")
+                            ) {
+                                Text(strings.remindersEnableFullScreen, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
                 Box(modifier = Modifier.fillMaxWidth()) {
+                    val soundDisplayLabel = availableSounds.find { it.key == selectedSound }?.displayName
+                        ?: customAudioLabel.ifBlank { strings.remindersSoundLabel }
+                    val isPlayingSelected = playingSound == selectedSound
                     Surface(
                         color = palette.surfaceVariant.copy(alpha = 0.5f),
                         shape = RoundedCornerShape(AppRadii.sm),
@@ -588,27 +748,34 @@ private fun AddEditReminderDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(AppRadii.sm))
                             .clickable { showSoundMenu = true }
+                            .testTag("btn_reminder_sound_selector")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
                         ) {
                             Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = palette.primary, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(strings.remindersSoundLabel, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                                 Text(
-                                    text = availableSounds.find { it.key == selectedSound }?.displayName ?: strings.remindersSoundLabel,
+                                    text = soundDisplayLabel,
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = palette.textPrimary
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             IconButton(
                                 onClick = { viewModel.playSoundPreview(selectedSound) },
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.testTag("btn_preview_reminder_sound")
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = strings.remindersSoundLabel, tint = palette.primary)
+                                Icon(
+                                    imageVector = if (isPlayingSelected) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (isPlayingSelected) strings.remindersStopPreview else strings.remindersSoundLabel,
+                                    tint = palette.primary
+                                )
                             }
                             Icon(Icons.Rounded.ArrowDropDown, contentDescription = strings.remindersSoundLabel, tint = palette.textSecondary)
                         }
@@ -630,10 +797,79 @@ private fun AddEditReminderDialog(
                                 },
                                 onClick = {
                                     selectedSound = sound.key
+                                    customAudioLabel = if (sound.customFilePath != null) sound.displayName else ""
                                     showSoundMenu = false
                                     viewModel.playSoundPreview(sound.key)
                                 }
                             )
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                    shape = RoundedCornerShape(AppRadii.sm),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_pick_device_audio")
+                ) {
+                    Icon(Icons.Rounded.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.remindersChooseDeviceAudio, style = MaterialTheme.typography.labelMedium)
+                }
+
+                if (alertMode == ReminderItem.ALERT_MODE_FULL_SCREEN) {
+                    Text(
+                        text = strings.remindersAlarmPhotoLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textSecondary
+                    )
+                    if (photoPreviewBitmap != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(104.dp)
+                                .clip(RoundedCornerShape(AppRadii.sm))
+                        ) {
+                            Image(
+                                bitmap = photoPreviewBitmap!!.asImageBitmap(),
+                                contentDescription = strings.remindersAlarmPhotoLabel,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            TextButton(
+                                onClick = { customPhotoPath = "" },
+                                colors = ButtonDefaults.textButtonColors(
+                                    containerColor = Color.Black.copy(alpha = 0.58f),
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .testTag("btn_remove_alarm_photo")
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(strings.remindersRemovePhoto, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            shape = RoundedCornerShape(AppRadii.sm),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_pick_alarm_photo")
+                        ) {
+                            Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(strings.remindersChooseAlarmPhoto, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -650,7 +886,10 @@ private fun AddEditReminderDialog(
                             dueDateMillis,
                             priority,
                             selectedSound,
-                            repeatRule
+                            repeatRule,
+                            alertMode,
+                            customPhotoPath,
+                            customAudioLabel
                         )
                     }
                 }
@@ -659,7 +898,10 @@ private fun AddEditReminderDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = {
+                viewModel.stopSoundPreview()
+                onDismiss()
+            }) {
                 Text(strings.cancel, color = palette.textSecondary)
             }
         }

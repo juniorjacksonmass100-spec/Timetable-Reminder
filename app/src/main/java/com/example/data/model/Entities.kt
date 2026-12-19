@@ -170,8 +170,19 @@ data class ReminderItem(
     val priority: String = "HIGH",
     val isCompleted: Boolean = false,
     val soundKey: String = "sound_cute_notification",
-    val repeatRule: String = "NONE" // "NONE", "DAILY", "WEEKLY"
-)
+    val repeatRule: String = "NONE", // "NONE", "DAILY", "WEEKLY"
+    val alertMode: String = ALERT_MODE_FULL_SCREEN, // "FULL_SCREEN", "POP_UP"
+    val customPhotoPath: String = "",
+    val customAudioLabel: String = ""
+) {
+    companion object {
+        const val ALERT_MODE_FULL_SCREEN = "FULL_SCREEN"
+        const val ALERT_MODE_POP_UP = "POP_UP"
+    }
+
+    val isFullScreenAlert: Boolean
+        get() = !alertMode.equals(ALERT_MODE_POP_UP, ignoreCase = true)
+}
 
 /**
  * Academic notification settings for automatic lecture, tutorial & post-lecture scheduling.
@@ -248,4 +259,369 @@ data class FocusSessionEntity(
     val completedAtMillis: Long = System.currentTimeMillis(),
     val modeLabel: String = "25m Pomodoro"
 )
+
+/**
+ * Local or downloaded admin-curated PDF study document in the Personal Library.
+ */
+@Entity(tableName = "library_documents")
+data class LibraryDocumentEntity(
+    @PrimaryKey val id: String = "local_${java.util.UUID.randomUUID()}",
+    val title: String,
+    val description: String = "",
+    val category: String = CATEGORY_NOTES, // EXAM, ASSIGNMENT, NOTES, GUIDE, BOOK
+    val courseCode: String = "",
+    val source: String = SOURCE_LOCAL, // LOCAL, ADMIN
+    val storagePath: String = "",
+    val localFilePath: String = "",
+    val fileSizeBytes: Long = 0L,
+    val lastOpenedPage: Int = 0,
+    val lastOpenedAtMillis: Long = 0L,
+    val isBookmarked: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val SOURCE_LOCAL = "LOCAL"
+        const val SOURCE_ADMIN = "ADMIN"
+
+        const val CATEGORY_EXAM = "EXAM"
+        const val CATEGORY_ASSIGNMENT = "ASSIGNMENT"
+        const val CATEGORY_NOTES = "NOTES"
+        const val CATEGORY_GUIDE = "GUIDE"
+        const val CATEGORY_BOOK = "BOOK"
+
+        val ALL_CATEGORIES = listOf(
+            CATEGORY_EXAM,
+            CATEGORY_ASSIGNMENT,
+            CATEGORY_NOTES,
+            CATEGORY_GUIDE,
+            CATEGORY_BOOK
+        )
+    }
+
+    val isDownloadedLocally: Boolean
+        get() = localFilePath.isNotBlank() && java.io.File(localFilePath).exists()
+}
+
+/**
+ * Student academic note with optional checklist items, color tag, course code, and library PDF link.
+ * Synced to Supabase per user via RLS (`public.study_notes`).
+ */
+@Entity(tableName = "study_notes")
+data class StudyNoteEntity(
+    @PrimaryKey val id: String = java.util.UUID.randomUUID().toString(),
+    val title: String = "",
+    val body: String = "",
+    val checklistJson: String = "[]",
+    val colorTag: String = COLOR_DEFAULT,
+    val courseCode: String = "",
+    val linkedDocId: String = "",
+    val isPinned: Boolean = false,
+    val isDeleted: Boolean = false,
+    val pendingSync: Boolean = true,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val COLOR_DEFAULT = "DEFAULT"
+        const val COLOR_LAVENDER = "LAVENDER"
+        const val COLOR_SAGE = "SAGE"
+        const val COLOR_AMBER = "AMBER"
+        const val COLOR_ROSE = "ROSE"
+        const val COLOR_SKY = "SKY"
+
+        val ALL_COLOR_TAGS = listOf(
+            COLOR_DEFAULT,
+            COLOR_LAVENDER,
+            COLOR_SAGE,
+            COLOR_AMBER,
+            COLOR_ROSE,
+            COLOR_SKY
+        )
+    }
+}
+
+data class NoteChecklistItem(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val text: String,
+    val checked: Boolean = false
+)
+
+object NoteChecklistCodec {
+    fun decode(json: String): List<NoteChecklistItem> {
+        if (json.isBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(json)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val text = obj.optString("text", "").trim()
+                    if (text.isNotEmpty()) {
+                        add(
+                            NoteChecklistItem(
+                                id = obj.optString("id", "").ifBlank { "chk_$i" },
+                                text = text,
+                                checked = obj.optBoolean("checked", false)
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun encode(items: List<NoteChecklistItem>): String {
+        val arr = org.json.JSONArray()
+        items.forEach { item ->
+            val trimmed = item.text.trim()
+            if (trimmed.isNotEmpty()) {
+                arr.put(
+                    org.json.JSONObject().apply {
+                        put("id", item.id.ifBlank { java.util.UUID.randomUUID().toString() })
+                        put("text", trimmed)
+                        put("checked", item.checked)
+                    }
+                )
+            }
+        }
+        return arr.toString()
+    }
+}
+
+/**
+ * Personal goal with optional numeric target, milestones JSON, deadline, and cloud sync status.
+ * Synced to Supabase per user via RLS (`public.personal_goals`).
+ */
+@Entity(tableName = "personal_goals")
+data class PersonalGoalEntity(
+    @PrimaryKey val id: String = java.util.UUID.randomUUID().toString(),
+    val title: String,
+    val description: String = "",
+    val category: String = CATEGORY_ACADEMIC, // ACADEMIC, PERSONAL, FITNESS, SKILL, FINANCE
+    val targetValue: Double = 100.0,
+    val currentValue: Double = 0.0,
+    val unitLabel: String = "%",
+    val milestonesJson: String = "[]",
+    val deadlineMillis: Long = 0L,
+    val isCompleted: Boolean = false,
+    val isDeleted: Boolean = false,
+    val pendingSync: Boolean = true,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val CATEGORY_ACADEMIC = "ACADEMIC"
+        const val CATEGORY_PERSONAL = "PERSONAL"
+        const val CATEGORY_FITNESS = "FITNESS"
+        const val CATEGORY_SKILL = "SKILL"
+        const val CATEGORY_FINANCE = "FINANCE"
+
+        val ALL_CATEGORIES = listOf(
+            CATEGORY_ACADEMIC,
+            CATEGORY_PERSONAL,
+            CATEGORY_FITNESS,
+            CATEGORY_SKILL,
+            CATEGORY_FINANCE
+        )
+    }
+
+    /**
+     * Computes progress in `0f..1f` using milestones when present, otherwise numeric target.
+     */
+    fun progressFraction(): Float {
+        if (isCompleted) return 1f
+        val milestones = GoalMilestoneCodec.decode(milestonesJson)
+        if (milestones.isNotEmpty()) {
+            val done = milestones.count { it.completed }
+            return (done.toFloat() / milestones.size.toFloat()).coerceIn(0f, 1f)
+        }
+        return if (targetValue > 0.0) {
+            (currentValue / targetValue).toFloat().coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+    }
+}
+
+data class GoalMilestone(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val title: String,
+    val completed: Boolean = false
+)
+
+object GoalMilestoneCodec {
+    fun decode(json: String): List<GoalMilestone> {
+        if (json.isBlank()) return emptyList()
+        return runCatching {
+            val arr = org.json.JSONArray(json)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val title = obj.optString("title", "").trim()
+                    if (title.isNotEmpty()) {
+                        add(
+                            GoalMilestone(
+                                id = obj.optString("id", "").ifBlank { "ms_$i" },
+                                title = title,
+                                completed = obj.optBoolean("completed", false)
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun encode(items: List<GoalMilestone>): String {
+        val arr = org.json.JSONArray()
+        items.forEach { item ->
+            val trimmed = item.title.trim()
+            if (trimmed.isNotEmpty()) {
+                arr.put(
+                    org.json.JSONObject().apply {
+                        put("id", item.id.ifBlank { java.util.UUID.randomUUID().toString() })
+                        put("title", trimmed)
+                        put("completed", item.completed)
+                    }
+                )
+            }
+        }
+        return arr.toString()
+    }
+}
+
+/**
+ * Repeatable personal habit definition synced to Supabase (`public.habit_items`).
+ * Records scheduled weekdays and preferred time-of-day for on-device pattern learning.
+ */
+@Entity(tableName = "habit_items")
+data class HabitItemEntity(
+    @PrimaryKey val id: String = java.util.UUID.randomUUID().toString(),
+    val title: String,
+    val category: String = CATEGORY_STUDY, // STUDY, HEALTH, MINDSET, ROUTINE, SOCIAL
+    val daysCsv: String = "1,2,3,4,5,6,7", // 1 = Mon .. 7 = Sun
+    val preferredTime: String = "07:00",
+    val targetPerWeek: Int = 7,
+    val reminderEnabled: Boolean = false,
+    val isArchived: Boolean = false,
+    val isDeleted: Boolean = false,
+    val pendingSync: Boolean = true,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val CATEGORY_STUDY = "STUDY"
+        const val CATEGORY_HEALTH = "HEALTH"
+        const val CATEGORY_MINDSET = "MINDSET"
+        const val CATEGORY_ROUTINE = "ROUTINE"
+        const val CATEGORY_SOCIAL = "SOCIAL"
+
+        val ALL_CATEGORIES = listOf(
+            CATEGORY_STUDY,
+            CATEGORY_HEALTH,
+            CATEGORY_MINDSET,
+            CATEGORY_ROUTINE,
+            CATEGORY_SOCIAL
+        )
+    }
+
+    fun scheduledDaysSet(): Set<Int> =
+        daysCsv.split(",")
+            .mapNotNull { it.trim().toIntOrNull() }
+            .filter { it in 1..7 }
+            .toSet()
+            .ifEmpty { setOf(1, 2, 3, 4, 5, 6, 7) }
+
+    fun isScheduledOn(isoDay: Int): Boolean = isoDay in scheduledDaysSet()
+}
+
+/**
+ * Habit completion log synced to Supabase (`public.habit_logs`).
+ * Captures exact completion timestamp, weekday, and hour for Phase 4's Smart Companion Engine.
+ */
+@Entity(tableName = "habit_logs")
+data class HabitLogEntity(
+    @PrimaryKey val id: String = java.util.UUID.randomUUID().toString(),
+    val habitId: String,
+    val dateKey: String, // yyyy-MM-dd
+    val completedAtMillis: Long = System.currentTimeMillis(),
+    val dayOfWeek: Int, // 1 = Monday .. 7 = Sunday
+    val hourOfDay: Int, // 0..23
+    val isDeleted: Boolean = false,
+    val pendingSync: Boolean = true,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+/**
+ * Strictly device-only Personal Diary entry.
+ * NEVER uploaded to Supabase or cloud backups.
+ */
+@Entity(tableName = "diary_entries")
+data class DiaryEntryEntity(
+    @PrimaryKey val id: String = java.util.UUID.randomUUID().toString(),
+    val dateKey: String, // yyyy-MM-dd
+    val title: String = "",
+    val body: String = "",
+    val moodTag: String = MOOD_CALM, // GREAT, GOOD, CALM, TIRED, STRESSED
+    val photoPath: String = "", // owned inside filesDir/diary_photos/
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val MOOD_GREAT = "GREAT"
+        const val MOOD_GOOD = "GOOD"
+        const val MOOD_CALM = "CALM"
+        const val MOOD_TIRED = "TIRED"
+        const val MOOD_STRESSED = "STRESSED"
+
+        val ALL_MOODS = listOf(
+            MOOD_GREAT,
+            MOOD_GOOD,
+            MOOD_CALM,
+            MOOD_TIRED,
+            MOOD_STRESSED
+        )
+    }
+}
+
+/**
+ * Unlocked milestone badge state synced to Supabase (`public.user_achievements`).
+ */
+@Entity(tableName = "achievement_states")
+data class AchievementStateEntity(
+    @PrimaryKey val badgeId: String,
+    val unlockedAtMillis: Long = 0L,
+    val progressValue: Int = 0,
+    val pendingSync: Boolean = true,
+    val updatedAtMillis: Long = System.currentTimeMillis()
+)
+
+/**
+ * Idempotent XP event ledger synced to Supabase (`public.user_xp_events`).
+ */
+@Entity(tableName = "xp_events")
+data class XpEventEntity(
+    @PrimaryKey val id: String,
+    val sourceType: String,
+    val sourceKey: String,
+    val xpAmount: Int,
+    val dateKey: String,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val pendingSync: Boolean = true
+)
+
+/**
+ * Local-only Smart Companion Engine settings, quiet hours, and dismissed suggestion cooldowns.
+ */
+@Entity(tableName = "smart_preferences")
+data class SmartPreferenceEntity(
+    @PrimaryKey val id: Int = 1,
+    val smartNotificationsEnabled: Boolean = true,
+    val morningPlanHour: Int = 7,
+    val eveningSummaryHour: Int = 20,
+    val quietStartHour: Int = 22,
+    val quietEndHour: Int = 6,
+    val dismissedCooldownsJson: String = "{}",
+    val lastMorningNotifDate: String = "",
+    val lastEveningNotifDate: String = ""
+)
+
+
+
 

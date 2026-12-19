@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.audio.SoundInfo
 import com.example.audio.SoundPlayer
+import com.example.cloud.CloudLibraryDocumentRow
 import com.example.cloud.CloudSyncClient
 import com.example.cloud.CloudVersionInfo
 import com.example.cloud.RealtimeAnnouncementListener
@@ -20,6 +21,8 @@ import com.example.data.AppStreakState
 import com.example.data.AuthActionResult
 import com.example.data.FocusSessionPrefs
 import com.example.data.FreeVenuesFinder
+import com.example.data.IfmVenuesSnapshot
+import com.example.data.IfmVenuesSyncState
 import com.example.data.Repository
 import com.example.data.StreakVisitOutcome
 import com.example.data.UniversityTimetablesCatalog
@@ -28,6 +31,7 @@ import com.example.i18n.LanguagePrefs
 import com.example.i18n.stringsFor
 import com.example.notification.AlarmScheduler
 import com.example.notification.NotificationHelper
+import com.example.notification.SmartDailyWorker
 import com.example.parser.OfflineTimetableParser
 import com.example.parser.ParsedTimetableEntry
 import com.example.ui.theme.*
@@ -50,6 +54,13 @@ enum class AppScreen(val title: String) {
     REMINDERS("Reminders"),
     ROUTINE("My Routine"),
     CALENDAR("Calendar"),
+    LIBRARY("Library"),
+    NOTES("Notes"),
+    GOALS("Goals"),
+    DIARY("Diary"),
+    HABITS("Habits"),
+    SMART_PLAN("Smart Plan"),
+    ACHIEVEMENTS("Achievements"),
     PROGRESS("Progress"),
     PERSONALISATION("Personalisation"),
     SETTINGS("Settings")
@@ -152,14 +163,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _assignmentsInitialFilter = MutableStateFlow<String?>(null)
     val assignmentsInitialFilter: StateFlow<String?> = _assignmentsInitialFilter.asStateFlow()
 
-    private val _ifmCampusTimetables = MutableStateFlow<List<TimetableItem>>(emptyList())
-    val ifmCampusTimetables: StateFlow<List<TimetableItem>> = _ifmCampusTimetables.asStateFlow()
+    private val _pendingTimetableDay = MutableStateFlow<Int?>(null)
+    val pendingTimetableDay: StateFlow<Int?> = _pendingTimetableDay.asStateFlow()
 
-    private val _ifmVenuesLastSyncedMillis = MutableStateFlow(0L)
-    val ifmVenuesLastSyncedMillis: StateFlow<Long> = _ifmVenuesLastSyncedMillis.asStateFlow()
+    private val _pendingReminderFocusId = MutableStateFlow<Long?>(null)
+    val pendingReminderFocusId: StateFlow<Long?> = _pendingReminderFocusId.asStateFlow()
 
-    private val _isSyncingIfmVenues = MutableStateFlow(false)
-    val isSyncingIfmVenues: StateFlow<Boolean> = _isSyncingIfmVenues.asStateFlow()
+    private val _pendingAssignmentFocusId = MutableStateFlow<Long?>(null)
+    val pendingAssignmentFocusId: StateFlow<Long?> = _pendingAssignmentFocusId.asStateFlow()
+
+    private val _ifmVenuesState = MutableStateFlow(IfmVenuesSyncState())
+    val ifmVenuesState: StateFlow<IfmVenuesSyncState> = _ifmVenuesState.asStateFlow()
 
     private val _todayDateKey = MutableStateFlow(
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
@@ -202,6 +216,61 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val allLectureCheckIns: StateFlow<List<LectureCheckInEntity>> = repository.allLectureCheckIns
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Phase 2: Personal Library & Synced Study Notes
+    val allLibraryDocuments: StateFlow<List<LibraryDocumentEntity>> = repository.allLibraryDocuments
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allStudyNotes: StateFlow<List<StudyNoteEntity>> = repository.allStudyNotes
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _cloudLibraryCatalog = MutableStateFlow<List<CloudLibraryDocumentRow>>(emptyList())
+    val cloudLibraryCatalog: StateFlow<List<CloudLibraryDocumentRow>> = _cloudLibraryCatalog.asStateFlow()
+
+    private val _isSyncingLibrary = MutableStateFlow(false)
+    val isSyncingLibrary: StateFlow<Boolean> = _isSyncingLibrary.asStateFlow()
+
+    private val _downloadingDocIds = MutableStateFlow<Set<String>>(emptySet())
+    val downloadingDocIds: StateFlow<Set<String>> = _downloadingDocIds.asStateFlow()
+
+    private val _libraryCatalogOffline = MutableStateFlow(false)
+    val libraryCatalogOffline: StateFlow<Boolean> = _libraryCatalogOffline.asStateFlow()
+
+    private val _isSyncingNotes = MutableStateFlow(false)
+    val isSyncingNotes: StateFlow<Boolean> = _isSyncingNotes.asStateFlow()
+
+    // Phase 3: Personal Goals, Habit Tracker & Device-Only Diary
+    val allGoals: StateFlow<List<PersonalGoalEntity>> = repository.allGoals
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allHabits: StateFlow<List<HabitItemEntity>> = repository.allHabits
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allHabitLogs: StateFlow<List<HabitLogEntity>> = repository.allHabitLogs
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allDiaryEntries: StateFlow<List<DiaryEntryEntity>> = repository.allDiaryEntries
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _isSyncingGoals = MutableStateFlow(false)
+    val isSyncingGoals: StateFlow<Boolean> = _isSyncingGoals.asStateFlow()
+
+    private val _isSyncingHabits = MutableStateFlow(false)
+    val isSyncingHabits: StateFlow<Boolean> = _isSyncingHabits.asStateFlow()
+
+    // Phase 4: On-Device Smart Companion & Achievements
+    val allAchievements: StateFlow<List<AchievementStateEntity>> = repository.allAchievements
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allXpEvents: StateFlow<List<XpEventEntity>> = repository.allXpEvents
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val smartPreferences: StateFlow<SmartPreferenceEntity> = repository.smartPreferences
+        .map { it ?: SmartPreferenceEntity() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SmartPreferenceEntity())
+
+    private val _isSyncingAchievements = MutableStateFlow(false)
+    val isSyncingAchievements: StateFlow<Boolean> = _isSyncingAchievements.asStateFlow()
 
     val allRoutineLogs: StateFlow<List<RoutineLogEntity>> = repository.allRoutineLogs
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -274,8 +343,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val strings = stringsFor(updatedProfile?.language ?: userProfile.value.language)
                 if (updatedProfile?.isTimetableSuspended == true) {
                     FreeVenuesFinder.clearCachedIfmTimetables(getApplication())
-                    _ifmCampusTimetables.value = emptyList()
-                    _ifmVenuesLastSyncedMillis.value = 0L
+                    _ifmVenuesState.value = IfmVenuesSyncState(allStreamsSuspended = true)
                     _syncMessage.value = updatedProfile.timetableSuspensionMessage.ifBlank {
                         strings.timetableSuspendedDefaultBody
                     }
@@ -319,6 +387,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     repository.syncOfficialTestsForUser(profile.university, profile.stream)
                     realtimeListener.start(profile.accessToken.takeIf { it.isNotBlank() })
                     recordDailyAppStreakInternal()
+                    if (smartPreferences.value.smartNotificationsEnabled) {
+                        SmartDailyWorker.schedule(getApplication())
+                    }
                 }
             } catch (t: Throwable) {
                 android.util.Log.w("MainViewModel", "Startup background sync failed safely", t)
@@ -332,13 +403,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val profile = repository.getUserProfileSync()
             if (profile?.isTimetableSuspended == true) {
                 FreeVenuesFinder.clearCachedIfmTimetables(getApplication())
-                _ifmCampusTimetables.value = emptyList()
-                _ifmVenuesLastSyncedMillis.value = 0L
+                _ifmVenuesState.value = IfmVenuesSyncState(allStreamsSuspended = true)
             } else {
-                val (cachedTs, cachedItems) = FreeVenuesFinder.loadCachedIfmTimetables(getApplication())
-                if (cachedItems.isNotEmpty()) {
-                    _ifmCampusTimetables.value = cachedItems
-                    _ifmVenuesLastSyncedMillis.value = cachedTs
+                val cached = FreeVenuesFinder.loadCachedSnapshot(getApplication())
+                if (cached != null) {
+                    _ifmVenuesState.value = IfmVenuesSyncState(
+                        snapshot = cached,
+                        isFromOfflineCache = false
+                    )
                 }
             }
         }
@@ -348,9 +420,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val userKey = profile.authUserId.ifBlank { "guest" }
                 _appStreakState.value = AppStreakPrefs.loadState(getApplication(), userKey)
                 if (profile.isTimetableSuspended) {
-                    if (_ifmCampusTimetables.value.isNotEmpty()) {
-                        _ifmCampusTimetables.value = emptyList()
-                        _ifmVenuesLastSyncedMillis.value = 0L
+                    if (_ifmVenuesState.value.snapshot != null) {
+                        _ifmVenuesState.value = IfmVenuesSyncState(allStreamsSuspended = true)
                     }
                 }
                 if (profile.isLoggedIn || profile.isOnboarded) {
@@ -386,6 +457,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val pending = _assignmentsInitialFilter.value
         _assignmentsInitialFilter.value = null
         return pending
+    }
+
+    fun openTimetableForDay(isoDay: Int) {
+        _pendingTimetableDay.value = isoDay.coerceIn(1, 7)
+        _currentScreen.value = AppScreen.TIMETABLE
+    }
+
+    fun consumePendingTimetableDay(): Int? {
+        val day = _pendingTimetableDay.value
+        _pendingTimetableDay.value = null
+        return day
+    }
+
+    fun openAssignmentFromCalendar(assignmentId: Long, filterCategory: String = "ALL") {
+        _assignmentsInitialFilter.value = filterCategory
+        _pendingAssignmentFocusId.value = assignmentId
+        _currentScreen.value = AppScreen.ASSIGNMENTS
+    }
+
+    fun consumePendingAssignmentFocusId(): Long? {
+        val id = _pendingAssignmentFocusId.value
+        _pendingAssignmentFocusId.value = null
+        return id
+    }
+
+    fun openReminderFromCalendar(reminderId: Long) {
+        _pendingReminderFocusId.value = reminderId
+        _currentScreen.value = AppScreen.REMINDERS
+    }
+
+    fun consumePendingReminderFocusId(): Long? {
+        val id = _pendingReminderFocusId.value
+        _pendingReminderFocusId.value = null
+        return id
     }
 
     fun requestOpenNewsSheet() {
@@ -873,8 +978,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _syncMessage.value = when {
                 updated?.isTimetableSuspended == true -> {
                     FreeVenuesFinder.clearCachedIfmTimetables(getApplication())
-                    _ifmCampusTimetables.value = emptyList()
-                    _ifmVenuesLastSyncedMillis.value = 0L
+                    _ifmVenuesState.value = IfmVenuesSyncState(allStreamsSuspended = true)
                     updated.timetableSuspensionMessage.ifBlank { strings.timetableSuspendedDefaultBody }
                 }
                 ok -> strings.timetableRestoreOfficialSuccess
@@ -1403,7 +1507,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dueMillis: Long,
         priority: String,
         soundKey: String,
-        repeatRule: String = "NONE"
+        repeatRule: String = "NONE",
+        alertMode: String = ReminderItem.ALERT_MODE_FULL_SCREEN,
+        customPhotoPath: String = "",
+        customAudioLabel: String = ""
     ) {
         viewModelScope.launch {
             repository.insertReminder(
@@ -1414,7 +1521,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     dueDateTimeMillis = dueMillis,
                     priority = priority,
                     soundKey = soundKey,
-                    repeatRule = repeatRule
+                    repeatRule = repeatRule,
+                    alertMode = alertMode,
+                    customPhotoPath = customPhotoPath,
+                    customAudioLabel = customAudioLabel
                 )
             )
         }
@@ -1428,9 +1538,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         dueMillis: Long,
         priority: String,
         soundKey: String,
-        repeatRule: String = existing.repeatRule
+        repeatRule: String = existing.repeatRule,
+        alertMode: String = existing.alertMode,
+        customPhotoPath: String = existing.customPhotoPath,
+        customAudioLabel: String = existing.customAudioLabel
     ) {
         viewModelScope.launch {
+            if (existing.customPhotoPath.isNotBlank() && existing.customPhotoPath != customPhotoPath) {
+                com.example.media.ReminderMediaManager.deleteOwnedAlarmPhoto(
+                    getApplication(),
+                    existing.customPhotoPath
+                )
+            }
             repository.updateReminder(
                 existing.copy(
                     title = title,
@@ -1439,7 +1558,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     dueDateTimeMillis = dueMillis,
                     priority = priority,
                     soundKey = soundKey,
-                    repeatRule = repeatRule
+                    repeatRule = repeatRule,
+                    alertMode = alertMode,
+                    customPhotoPath = customPhotoPath,
+                    customAudioLabel = customAudioLabel
                 )
             )
         }
@@ -1478,8 +1600,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun playSoundPreview(soundKey: String) {
+        if (_currentPlayingSound.value == soundKey) {
+            stopSoundPreview()
+            return
+        }
         _currentPlayingSound.value = soundKey
-        SoundPlayer.playSound(getApplication(), soundKey)
+        SoundPlayer.playSound(getApplication(), soundKey) {
+            if (_currentPlayingSound.value == soundKey) {
+                _currentPlayingSound.value = null
+            }
+        }
     }
 
     fun stopSoundPreview() {
@@ -1494,6 +1624,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    suspend fun importCustomReminderAudio(uri: Uri): com.example.media.ImportedAudioResult? =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            val ctx = getApplication<android.app.Application>()
+            val displayName = com.example.media.ReminderMediaManager.getDisplayName(ctx, uri, "Custom Audio")
+            val key = SoundPlayer.saveCustomAudio(ctx, uri, displayName) ?: return@withContext null
+            com.example.media.ImportedAudioResult(
+                soundKey = key,
+                displayName = displayName.substringBeforeLast('.').ifBlank { displayName }
+            )
+        }
+
+    suspend fun saveAlarmPhotoFromPicker(uri: Uri): String? =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            com.example.media.ReminderMediaManager.saveAlarmPhoto(getApplication(), uri)
+        }
+
     fun sendTestNotification() {
         NotificationHelper.showTestNotification(getApplication())
     }
@@ -1503,57 +1649,318 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshIfmCampusVenues(force: Boolean = false) {
-        if (_isSyncingIfmVenues.value) return
+        if (_ifmVenuesState.value.isSyncing) return
         val profile = userProfile.value
         if (!FreeVenuesFinder.isSupportedForUniversity(profile.university)) return
         if (profile.isTimetableSuspended) {
             FreeVenuesFinder.clearCachedIfmTimetables(getApplication())
-            _ifmCampusTimetables.value = emptyList()
-            _ifmVenuesLastSyncedMillis.value = 0L
+            _ifmVenuesState.value = IfmVenuesSyncState(allStreamsSuspended = true)
             return
         }
 
         viewModelScope.launch(Dispatchers.IO) {
-            if (_ifmCampusTimetables.value.isEmpty()) {
-                val (cachedTs, cachedItems) = FreeVenuesFinder.loadCachedIfmTimetables(getApplication())
-                if (cachedItems.isNotEmpty()) {
-                    _ifmCampusTimetables.value = cachedItems
-                    _ifmVenuesLastSyncedMillis.value = cachedTs
-                }
+            val appCtx = getApplication<Application>()
+            val strings = stringsFor(profile.language)
+            var cached = _ifmVenuesState.value.snapshot
+            if (cached == null) {
+                cached = FreeVenuesFinder.loadCachedSnapshot(appCtx)
             }
-            if (!force && !FreeVenuesFinder.isCacheStale(_ifmVenuesLastSyncedMillis.value)) {
-                return@launch
-            }
-            _isSyncingIfmVenues.value = true
+            _ifmVenuesState.value = _ifmVenuesState.value.copy(
+                snapshot = cached,
+                isSyncing = true,
+                syncError = null,
+                allStreamsSuspended = false
+            )
             try {
-                val catalogProgs = runCatching {
-                    UniversityTimetablesCatalog.getPrograms(getApplication())
-                }.getOrDefault(emptyList())
-                val combinedProgs = (catalogProgs + allPrograms.value).distinctBy { it.stream }
-                val ifmStreams = combinedProgs
-                    .filter { FreeVenuesFinder.isSupportedForUniversity(it.university) }
-                    .map { it.stream.trim() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-                val fetched = CloudSyncClient.fetchTimetablesForStreams(
-                    streams = ifmStreams,
-                    accessToken = profile.accessToken.takeIf { it.isNotBlank() }
-                )
-                if (fetched != null) {
-                    val now = System.currentTimeMillis()
-                    if (fetched.isEmpty()) {
-                        FreeVenuesFinder.clearCachedIfmTimetables(getApplication())
-                        _ifmCampusTimetables.value = emptyList()
-                        _ifmVenuesLastSyncedMillis.value = now
-                    } else {
-                        FreeVenuesFinder.saveCachedIfmTimetables(getApplication(), fetched, now)
-                        _ifmCampusTimetables.value = fetched
-                        _ifmVenuesLastSyncedMillis.value = now
-                    }
+                val token = profile.accessToken.takeIf { it.isNotBlank() }
+                val meta = CloudSyncClient.fetchIfmVenuesReleaseMeta(token)
+                if (meta == null) {
+                    _ifmVenuesState.value = IfmVenuesSyncState(
+                        snapshot = cached,
+                        isSyncing = false,
+                        isFromOfflineCache = cached != null,
+                        syncError = if (cached == null) {
+                            strings.freeVenuesOfflineNeedSync
+                        } else {
+                            strings.freeVenuesSyncFailedUsingCache
+                        }
+                    )
+                    return@launch
                 }
-            } finally {
-                _isSyncingIfmVenues.value = false
+                if (meta.allSuspended) {
+                    FreeVenuesFinder.clearCachedIfmTimetables(appCtx)
+                    _ifmVenuesState.value = IfmVenuesSyncState(
+                        snapshot = null,
+                        isSyncing = false,
+                        allStreamsSuspended = true
+                    )
+                    return@launch
+                }
+                if (!force && cached != null && cached.releaseFingerprint == meta.fingerprint) {
+                    _ifmVenuesState.value = IfmVenuesSyncState(
+                        snapshot = cached,
+                        isSyncing = false,
+                        isFromOfflineCache = false,
+                        syncError = null
+                    )
+                    return@launch
+                }
+                val sessions = CloudSyncClient.fetchTimetableSessionsForStreamsPaginated(
+                    streams = meta.activeNonSuspendedStreams,
+                    accessToken = token
+                )
+                if (sessions == null) {
+                    _ifmVenuesState.value = IfmVenuesSyncState(
+                        snapshot = cached,
+                        isSyncing = false,
+                        isFromOfflineCache = cached != null,
+                        syncError = if (cached == null) {
+                            strings.freeVenuesOfflineNeedSync
+                        } else {
+                            strings.freeVenuesSyncFailedUsingCache
+                        }
+                    )
+                    return@launch
+                }
+                val fresh = IfmVenuesSnapshot(
+                    schemaVersion = FreeVenuesFinder.CACHE_SCHEMA_VERSION,
+                    syncedAtMillis = System.currentTimeMillis(),
+                    releaseFingerprint = meta.fingerprint,
+                    activeStreamCount = meta.activeNonSuspendedStreams.size,
+                    venues = meta.venues,
+                    sessions = sessions
+                )
+                FreeVenuesFinder.saveCachedSnapshot(appCtx, fresh)
+                _ifmVenuesState.value = IfmVenuesSyncState(
+                    snapshot = fresh,
+                    isSyncing = false,
+                    isFromOfflineCache = false,
+                    syncError = null
+                )
+            } catch (_: Throwable) {
+                _ifmVenuesState.value = IfmVenuesSyncState(
+                    snapshot = cached,
+                    isSyncing = false,
+                    isFromOfflineCache = cached != null,
+                    syncError = if (cached == null) {
+                        strings.freeVenuesOfflineNeedSync
+                    } else {
+                        strings.freeVenuesSyncFailedUsingCache
+                    }
+                )
             }
         }
     }
+
+    // --- Phase 2: Personal Library & Academic Notes Actions ---
+
+    fun importLocalPdf(
+        uri: Uri,
+        titleOverride: String? = null,
+        category: String = LibraryDocumentEntity.CATEGORY_NOTES,
+        courseCode: String = "",
+        onResult: (Result<LibraryDocumentEntity>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val res = repository.importLocalPdf(uri, titleOverride, category, courseCode)
+            onResult(res)
+        }
+    }
+
+    fun refreshAdminLibraryCatalog() {
+        viewModelScope.launch {
+            _isSyncingLibrary.value = true
+            val res = repository.fetchAdminLibraryCatalog()
+            res.onSuccess { rows ->
+                _cloudLibraryCatalog.value = rows
+                _libraryCatalogOffline.value = false
+            }.onFailure {
+                _libraryCatalogOffline.value = true
+            }
+            _isSyncingLibrary.value = false
+        }
+    }
+
+    fun downloadAdminLibraryDoc(
+        row: CloudLibraryDocumentRow,
+        onResult: (Result<LibraryDocumentEntity>) -> Unit = {}
+    ) {
+        if (_downloadingDocIds.value.contains(row.id)) return
+        viewModelScope.launch {
+            _downloadingDocIds.value = _downloadingDocIds.value + row.id
+            val res = repository.downloadAdminLibraryDoc(row)
+            _downloadingDocIds.value = _downloadingDocIds.value - row.id
+            onResult(res)
+        }
+    }
+
+    fun updateLibraryReadingProgress(docId: String, page: Int) {
+        viewModelScope.launch {
+            repository.updateLibraryReadingProgress(docId, page)
+        }
+    }
+
+    fun toggleLibraryBookmark(docId: String, bookmarked: Boolean) {
+        viewModelScope.launch {
+            repository.toggleLibraryBookmark(docId, bookmarked)
+        }
+    }
+
+    fun deleteLibraryDocument(doc: LibraryDocumentEntity) {
+        viewModelScope.launch {
+            repository.deleteLibraryDocument(doc)
+        }
+    }
+
+    fun saveStudyNote(note: StudyNoteEntity, onSaved: (StudyNoteEntity) -> Unit = {}) {
+        viewModelScope.launch {
+            val saved = repository.saveStudyNote(note)
+            onSaved(saved)
+        }
+    }
+
+    fun toggleStudyNotePinned(noteId: String, pinned: Boolean) {
+        viewModelScope.launch {
+            repository.toggleStudyNotePinned(noteId, pinned)
+        }
+    }
+
+    fun deleteStudyNote(noteId: String) {
+        viewModelScope.launch {
+            repository.deleteStudyNote(noteId)
+        }
+    }
+
+    fun syncStudyNotes(onDone: (Boolean) -> Unit = {}) {
+        if (_isSyncingNotes.value) return
+        viewModelScope.launch {
+            _isSyncingNotes.value = true
+            val res = repository.syncStudyNotes()
+            _isSyncingNotes.value = false
+            onDone(res.isSuccess)
+        }
+    }
+
+    // --- Phase 3: Personal Goals Actions ---
+
+    fun saveGoal(goal: PersonalGoalEntity) {
+        viewModelScope.launch { repository.saveGoal(goal) }
+    }
+
+    fun deleteGoal(goalId: String) {
+        viewModelScope.launch { repository.deleteGoal(goalId) }
+    }
+
+    fun syncGoals(onDone: (Boolean) -> Unit = {}) {
+        if (_isSyncingGoals.value) return
+        viewModelScope.launch {
+            _isSyncingGoals.value = true
+            val res = repository.syncGoals()
+            _isSyncingGoals.value = false
+            onDone(res.isSuccess)
+        }
+    }
+
+    // --- Phase 3: Habit Tracker Actions ---
+
+    fun saveHabit(habit: HabitItemEntity) {
+        viewModelScope.launch { repository.saveHabit(habit) }
+    }
+
+    fun deleteHabit(habitId: String) {
+        viewModelScope.launch { repository.deleteHabit(habitId) }
+    }
+
+    fun toggleHabitForToday(habitId: String) {
+        viewModelScope.launch { repository.toggleHabitCompletionForToday(habitId) }
+    }
+
+    fun syncHabits(onDone: (Boolean) -> Unit = {}) {
+        if (_isSyncingHabits.value) return
+        viewModelScope.launch {
+            _isSyncingHabits.value = true
+            val res = repository.syncHabitsAndLogs()
+            _isSyncingHabits.value = false
+            onDone(res.isSuccess)
+        }
+    }
+
+    // --- Phase 3: Device-Only Diary Actions (never synced) ---
+
+    fun saveDiaryEntry(entry: DiaryEntryEntity) {
+        viewModelScope.launch { repository.saveDiaryEntry(entry) }
+    }
+
+    fun deleteDiaryEntry(entry: DiaryEntryEntity) {
+        viewModelScope.launch { repository.deleteDiaryEntry(entry) }
+    }
+
+    // --- Phase 4: Smart Companion Engine & Achievements Actions ---
+
+    fun saveSmartPreferences(prefs: SmartPreferenceEntity) {
+        viewModelScope.launch { repository.saveSmartPreferences(prefs) }
+    }
+
+    fun toggleSmartNotifications(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.saveSmartPreferences(
+                smartPreferences.value.copy(smartNotificationsEnabled = enabled)
+            )
+        }
+    }
+
+    fun dismissSmartSuggestion(suggestionId: String) {
+        viewModelScope.launch { repository.dismissSmartSuggestion(suggestionId) }
+    }
+
+    fun openSmartRoute(route: String) {
+        val target = when (route.uppercase(Locale.US)) {
+            "TIMETABLE" -> AppScreen.TIMETABLE
+            "ASSIGNMENTS" -> AppScreen.ASSIGNMENTS
+            "FOCUS" -> AppScreen.FOCUS
+            "HABITS" -> AppScreen.HABITS
+            "GOALS" -> AppScreen.GOALS
+            "DIARY" -> AppScreen.DIARY
+            "LIBRARY" -> AppScreen.LIBRARY
+            else -> AppScreen.DASHBOARD
+        }
+        navigateTo(target)
+    }
+
+    fun refreshAchievementProgress() {
+        viewModelScope.launch {
+            repository.evaluateAndPersistAchievements(
+                streakState = _appStreakState.value,
+                focusSessions = allFocusSessions.value,
+                habitLogs = allHabitLogs.value,
+                goals = allGoals.value,
+                notes = allStudyNotes.value,
+                libraryDocs = allLibraryDocuments.value
+            )
+            val userKey = userProfile.value.authUserId.ifBlank { "guest" }
+            _appStreakState.value = AppStreakPrefs.loadState(getApplication(), userKey)
+        }
+    }
+
+    fun syncAchievements(onDone: (Boolean) -> Unit = {}) {
+        if (_isSyncingAchievements.value) return
+        viewModelScope.launch {
+            _isSyncingAchievements.value = true
+            repository.evaluateAndPersistAchievements(
+                streakState = _appStreakState.value,
+                focusSessions = allFocusSessions.value,
+                habitLogs = allHabitLogs.value,
+                goals = allGoals.value,
+                notes = allStudyNotes.value,
+                libraryDocs = allLibraryDocuments.value
+            )
+            val res = repository.syncAchievementsAndXp()
+            val userKey = userProfile.value.authUserId.ifBlank { "guest" }
+            _appStreakState.value = AppStreakPrefs.loadState(getApplication(), userKey)
+            _isSyncingAchievements.value = false
+            onDone(res.isSuccess)
+        }
+    }
 }
+
+

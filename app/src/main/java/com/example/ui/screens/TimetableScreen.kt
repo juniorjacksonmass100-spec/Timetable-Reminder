@@ -57,8 +57,7 @@ fun TimetableScreen(
     val timetables by viewModel.allTimetables.collectAsState()
     val programs by viewModel.allPrograms.collectAsState()
     val profile by viewModel.userProfile.collectAsState()
-    val ifmCampusTimetables by viewModel.ifmCampusTimetables.collectAsState()
-    val isSyncingIfmVenues by viewModel.isSyncingIfmVenues.collectAsState()
+    val ifmVenuesState by viewModel.ifmVenuesState.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
     val syncMessage by viewModel.syncMessage.collectAsState()
     val isIfmUser = remember(profile.university) {
@@ -85,6 +84,13 @@ fun TimetableScreen(
             else -> 1
         }
         mutableIntStateOf(initialDay)
+    }
+    val pendingTimetableDay by viewModel.pendingTimetableDay.collectAsState()
+    LaunchedEffect(pendingTimetableDay) {
+        val target = viewModel.consumePendingTimetableDay()
+        if (target != null) {
+            selectedDay = target
+        }
     }
 
     var showAddDialog by remember { mutableStateOf(false) }
@@ -430,10 +436,7 @@ fun TimetableScreen(
     if (showFreeVenuesDialog && isIfmUser) {
         FreeVenuesDialog(
             university = profile.university,
-            programs = programs,
-            localTimetables = timetables,
-            cloudIfmTimetables = ifmCampusTimetables,
-            isSyncing = isSyncingIfmVenues,
+            syncState = ifmVenuesState,
             isTimetableSuspended = profile.isTimetableSuspended,
             suspensionMessage = profile.timetableSuspensionMessage,
             onRefreshLive = { force -> viewModel.refreshIfmCampusVenues(force) },

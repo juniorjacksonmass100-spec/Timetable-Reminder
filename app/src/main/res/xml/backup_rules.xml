@@ -7,4 +7,8 @@
     <exclude domain="sharedpref" path="studysync_focus_prefs.xml" />
     <exclude domain="sharedpref" path="studysync_alarm_dedup.xml" />
     <exclude domain="sharedpref" path="studysync_app_streak_prefs.xml" />
+    <exclude domain="sharedpref" path="studysync_diary_lock_prefs.xml" />
+    <exclude domain="file" path="ifm_campus_venues_cache.json" />
+    <exclude domain="file" path="library_pdfs/" />
+    <exclude domain="file" path="diary_photos/" />
 </full-backup-content>

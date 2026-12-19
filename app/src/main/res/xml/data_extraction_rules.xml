@@ -8,6 +8,10 @@
         <exclude domain="sharedpref" path="studysync_focus_prefs.xml" />
         <exclude domain="sharedpref" path="studysync_alarm_dedup.xml" />
         <exclude domain="sharedpref" path="studysync_app_streak_prefs.xml" />
+        <exclude domain="sharedpref" path="studysync_diary_lock_prefs.xml" />
+        <exclude domain="file" path="ifm_campus_venues_cache.json" />
+        <exclude domain="file" path="library_pdfs/" />
+        <exclude domain="file" path="diary_photos/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="database" path="studysync_local.db" />
@@ -15,5 +19,9 @@
         <exclude domain="database" path="studysync_local.db-shm" />
         <exclude domain="sharedpref" path="studysync_focus_prefs.xml" />
         <exclude domain="sharedpref" path="studysync_alarm_dedup.xml" />
+        <exclude domain="sharedpref" path="studysync_diary_lock_prefs.xml" />
+        <exclude domain="file" path="ifm_campus_venues_cache.json" />
+        <exclude domain="file" path="library_pdfs/" />
+        <exclude domain="file" path="diary_photos/" />
     </device-transfer>
 </data-extraction-rules>

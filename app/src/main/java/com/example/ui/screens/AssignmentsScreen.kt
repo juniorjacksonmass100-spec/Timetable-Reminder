@@ -81,6 +81,7 @@ fun AssignmentsScreen(
     val timetables by viewModel.allTimetables.collectAsState()
     val profile by viewModel.userProfile.collectAsState()
     val initialFilterRequest by viewModel.assignmentsInitialFilter.collectAsState()
+    val pendingAssignmentFocusId by viewModel.pendingAssignmentFocusId.collectAsState()
     val officialTestsPaused = profile.isTimetableSuspended || !profile.officialTestsEnabled
 
     var showDialog by remember { mutableStateOf(false) }
@@ -91,6 +92,16 @@ fun AssignmentsScreen(
         val pendingFilter = viewModel.consumeAssignmentsFilter()
         if (pendingFilter != null) {
             selectedCategoryFilter = pendingFilter
+        }
+    }
+
+    LaunchedEffect(pendingAssignmentFocusId, assignments) {
+        val targetId = pendingAssignmentFocusId ?: return@LaunchedEffect
+        val target = assignments.firstOrNull { it.id == targetId }
+        if (target != null) {
+            viewModel.consumePendingAssignmentFocusId()
+            editingAssignment = target
+            showDialog = true
         }
     }
 

@@ -5,14 +5,26 @@ import android.content.Context
 import android.net.Uri
 import com.example.BuildConfig
 import com.example.cloud.CloudAuthResult
+import com.example.cloud.CloudLibraryDocumentRow
 import com.example.cloud.CloudSyncClient
 import com.example.cloud.CloudVersionInfo
+import com.example.cloud.GrowthCloudSync
+import com.example.cloud.ProgressCloudSync
+import com.example.cloud.WorkspaceCloudSync
+import com.example.domain.AchievementEngine
+import com.example.domain.AchievementOverview
+import com.example.domain.HabitStatsHelper
+import com.example.domain.SmartCompanionEngine
+import com.example.media.LibraryPdfManager
+import com.example.media.PdfImportResult
+import com.example.security.DiaryLockManager
 import com.example.data.dao.AppDao
 import com.example.data.model.*
 import com.example.i18n.LanguagePrefs
 import com.example.i18n.stringsFor
 import com.example.notification.AlarmScheduler
 import com.example.notification.NotificationHelper
+import com.example.notification.SmartDailyWorker
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -51,6 +63,15 @@ class Repository(private val dao: AppDao, private val context: Context) {
     val allLectureCheckIns: Flow<List<LectureCheckInEntity>> = dao.getAllLectureCheckIns()
     val allRoutineLogs: Flow<List<RoutineLogEntity>> = dao.getAllRoutineLogs()
     val allFocusSessions: Flow<List<FocusSessionEntity>> = dao.getAllFocusSessions()
+    val allLibraryDocuments: Flow<List<LibraryDocumentEntity>> = dao.getAllLibraryDocuments()
+    val allStudyNotes: Flow<List<StudyNoteEntity>> = dao.getAllActiveStudyNotes()
+    val allGoals: Flow<List<PersonalGoalEntity>> = dao.getAllActiveGoals()
+    val allHabits: Flow<List<HabitItemEntity>> = dao.getAllActiveHabits()
+    val allHabitLogs: Flow<List<HabitLogEntity>> = dao.getAllActiveHabitLogs()
+    val allDiaryEntries: Flow<List<DiaryEntryEntity>> = dao.getAllDiaryEntries()
+    val allAchievements: Flow<List<AchievementStateEntity>> = dao.getAllAchievements()
+    val allXpEvents: Flow<List<XpEventEntity>> = dao.getAllXpEvents()
+    val smartPreferences: Flow<SmartPreferenceEntity?> = dao.getSmartPreferences()
     val activeAnnouncements: Flow<List<AnnouncementEntity>> =
         dao.getActiveAnnouncements(System.currentTimeMillis())
 
@@ -136,6 +157,12 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 val currentLocal = dao.getUserProfileSync() ?: UserProfile()
                 if (currentLocal.authUserId.isNotBlank() && currentLocal.authUserId != cloudProfile.userId) {
                     dao.clearSyncedRoutines()
+                    dao.clearSyncedStudyNotes()
+                    dao.clearSyncedGoals()
+                    dao.clearSyncedHabits()
+                    dao.clearSyncedHabitLogs()
+                    dao.clearSyncedAchievements()
+                    dao.clearSyncedXpEvents()
                 }
                 val sameUser = currentLocal.authUserId.isNotBlank() && currentLocal.authUserId == cloudProfile.userId
                 val resolvedGraceEnds = PlanEntitlementHelper.resolveGraceEndsAtMillis(
@@ -198,6 +225,12 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 val currentLocal = dao.getUserProfileSync() ?: UserProfile()
                 if (currentLocal.authUserId.isNotBlank() && currentLocal.authUserId != cloudProfile.userId) {
                     dao.clearSyncedRoutines()
+                    dao.clearSyncedStudyNotes()
+                    dao.clearSyncedGoals()
+                    dao.clearSyncedHabits()
+                    dao.clearSyncedHabitLogs()
+                    dao.clearSyncedAchievements()
+                    dao.clearSyncedXpEvents()
                 }
                 val sameUser = currentLocal.authUserId.isNotBlank() && currentLocal.authUserId == cloudProfile.userId
                 val resolvedGraceEnds = PlanEntitlementHelper.resolveGraceEndsAtMillis(
@@ -370,6 +403,9 @@ class Repository(private val dao: AppDao, private val context: Context) {
         runCatching { FreeVenuesFinder.clearCachedIfmTimetables(appCtx) }
         runCatching { File(context.filesDir, "user_images").deleteRecursively() }
         runCatching { File(context.filesDir, "custom_sounds").deleteRecursively() }
+        runCatching { File(context.filesDir, "library_pdfs").deleteRecursively() }
+        runCatching { File(context.filesDir, "diary_photos").deleteRecursively() }
+        DiaryLockManager.clearAllLockPrefs(appCtx)
 
         dao.clearAllTimetableItems()
         dao.clearAllAssignments()
@@ -380,6 +416,16 @@ class Repository(private val dao: AppDao, private val context: Context) {
         dao.clearAllReminders()
         dao.clearAllLectureCheckIns()
         dao.clearAllAnnouncements()
+        dao.clearAllLibraryDocuments()
+        dao.clearAllStudyNotes()
+        dao.clearAllGoals()
+        dao.clearAllHabits()
+        dao.clearAllHabitLogs()
+        dao.clearAllDiaryEntries()
+        dao.clearAllAchievements()
+        dao.clearAllXpEvents()
+        dao.clearSmartPreferences()
+        SmartDailyWorker.cancel(appCtx)
         dao.saveUserProfile(UserProfile(id = 1, language = current.language))
 
         Result.success(Unit)
@@ -1296,6 +1342,9 @@ class Repository(private val dao: AppDao, private val context: Context) {
     }
 
     suspend fun deleteReminder(item: ReminderItem) {
+        if (item.customPhotoPath.isNotBlank()) {
+            com.example.media.ReminderMediaManager.deleteOwnedAlarmPhoto(context, item.customPhotoPath)
+        }
         dao.deleteReminder(item)
         AlarmScheduler.rescheduleAll(context)
     }
@@ -1433,5 +1482,503 @@ class Repository(private val dao: AppDao, private val context: Context) {
         }
         outcome
     }
+
+    // --- Phase 2: Personal Library (Local PDFs + Admin Uploads) ---
+
+    suspend fun importLocalPdf(
+        uri: Uri,
+        titleOverride: String? = null,
+        category: String = LibraryDocumentEntity.CATEGORY_NOTES,
+        courseCode: String = ""
+    ): Result<LibraryDocumentEntity> = withContext(Dispatchers.IO) {
+        when (val res = LibraryPdfManager.importPdfFromUri(context, uri)) {
+            is PdfImportResult.Success -> {
+                val doc = LibraryDocumentEntity(
+                    title = titleOverride?.trim().takeUnless { it.isNullOrBlank() } ?: res.displayTitle,
+                    category = category,
+                    courseCode = courseCode.trim().uppercase(),
+                    source = LibraryDocumentEntity.SOURCE_LOCAL,
+                    localFilePath = res.filePath,
+                    fileSizeBytes = res.sizeBytes,
+                    createdAtMillis = System.currentTimeMillis()
+                )
+                dao.upsertLibraryDocument(doc)
+                Result.success(doc)
+            }
+            is PdfImportResult.Failure -> {
+                val msg = when (res.reason) {
+                    PdfImportResult.Reason.TOO_LARGE -> "PDF exceeds the 50 MB limit."
+                    PdfImportResult.Reason.INVALID_PDF -> "Selected file is not a valid PDF document."
+                    PdfImportResult.Reason.READ_ERROR -> "Could not read the selected PDF."
+                }
+                Result.failure(IllegalStateException(msg))
+            }
+        }
+    }
+
+    suspend fun fetchAdminLibraryCatalog(): Result<List<CloudLibraryDocumentRow>> = withContext(Dispatchers.IO) {
+        val profile = dao.getUserProfileSync()
+        val uni = profile?.university.orEmpty()
+        val course = profile?.course.orEmpty()
+        val year = profile?.yearLevel ?: 0
+        WorkspaceCloudSync.fetchLibraryCatalog(accessToken = profile?.accessToken).map { rows ->
+            rows.filter { row ->
+                val uniMatch = row.university.equals("ALL", ignoreCase = true) ||
+                    row.university.equals(uni, ignoreCase = true)
+                val courseMatch = row.course.equals("ALL", ignoreCase = true) ||
+                    row.course.equals(course, ignoreCase = true)
+                val yearMatch = row.yearLevel == 0 || row.yearLevel == year
+                uniMatch && courseMatch && yearMatch
+            }
+        }
+    }
+
+    suspend fun downloadAdminLibraryDoc(row: CloudLibraryDocumentRow): Result<LibraryDocumentEntity> =
+        withContext(Dispatchers.IO) {
+            val existing = dao.getLibraryDocumentById(row.id)
+            if (existing != null && existing.isDownloadedLocally) {
+                return@withContext Result.success(existing)
+            }
+            val profile = dao.getUserProfileSync()
+            val destFile = LibraryPdfManager.createCloudDownloadFile(context, row.id)
+            val dlResult = WorkspaceCloudSync.downloadLibraryPdf(
+                storagePath = row.storagePath,
+                destFile = destFile,
+                accessToken = profile?.accessToken
+            )
+            dlResult.map { sizeBytes ->
+                val entity = LibraryDocumentEntity(
+                    id = row.id,
+                    title = row.title,
+                    description = row.description,
+                    category = row.category,
+                    courseCode = row.courseCode,
+                    source = LibraryDocumentEntity.SOURCE_ADMIN,
+                    storagePath = row.storagePath,
+                    localFilePath = destFile.absolutePath,
+                    fileSizeBytes = sizeBytes,
+                    lastOpenedPage = existing?.lastOpenedPage ?: 0,
+                    lastOpenedAtMillis = existing?.lastOpenedAtMillis ?: 0L,
+                    isBookmarked = existing?.isBookmarked ?: false,
+                    createdAtMillis = existing?.createdAtMillis ?: System.currentTimeMillis()
+                )
+                dao.upsertLibraryDocument(entity)
+                entity
+            }
+        }
+
+    suspend fun updateLibraryReadingProgress(docId: String, page: Int) = withContext(Dispatchers.IO) {
+        dao.updateLibraryDocumentProgress(docId, page.coerceAtLeast(0), System.currentTimeMillis())
+    }
+
+    suspend fun toggleLibraryBookmark(docId: String, bookmarked: Boolean) = withContext(Dispatchers.IO) {
+        dao.setLibraryDocumentBookmarked(docId, bookmarked)
+    }
+
+    suspend fun deleteLibraryDocument(doc: LibraryDocumentEntity) = withContext(Dispatchers.IO) {
+        LibraryPdfManager.deleteOwnedPdfFile(context, doc.localFilePath)
+        dao.deleteLibraryDocumentById(doc.id)
+    }
+
+    // --- Phase 2: Synced Academic Study Notes (Offline-first Room + Supabase RLS) ---
+
+    suspend fun saveStudyNote(note: StudyNoteEntity): StudyNoteEntity = withContext(Dispatchers.IO) {
+        val updated = note.copy(
+            pendingSync = true,
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        dao.upsertStudyNote(updated)
+        syncStudyNotes()
+        updated
+    }
+
+    suspend fun toggleStudyNotePinned(noteId: String, pinned: Boolean) = withContext(Dispatchers.IO) {
+        dao.setStudyNotePinned(noteId, pinned, System.currentTimeMillis())
+        syncStudyNotes()
+    }
+
+    suspend fun deleteStudyNote(noteId: String) = withContext(Dispatchers.IO) {
+        dao.softDeleteStudyNoteById(noteId, System.currentTimeMillis())
+        syncStudyNotes()
+    }
+
+    suspend fun syncStudyNotes(tokenOverride: String? = null): Result<Int> = withContext(Dispatchers.IO) {
+        var profile = dao.getUserProfileSync() ?: return@withContext Result.success(0)
+        var token = tokenOverride?.takeIf { it.isNotBlank() } ?: profile.accessToken
+        val userId = profile.authUserId
+        if (!profile.isLoggedIn || token.isBlank() || userId.isBlank() || !WorkspaceCloudSync.isConfigured) {
+            return@withContext Result.success(0)
+        }
+
+        // Push local pending changes first
+        val localAll = dao.getAllStudyNotesIncludingDeletedSync()
+        val pending = localAll.filter { it.pendingSync }
+        var pushedCount = 0
+        for (note in pending) {
+            var res = WorkspaceCloudSync.upsertStudyNote(token, userId, note)
+            if (res.isFailure && profile.refreshToken.isNotBlank()) {
+                val refreshed = CloudSyncClient.refreshSession(profile.refreshToken)
+                if (refreshed != null) {
+                    token = refreshed.first
+                    profile = profile.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
+                    dao.saveUserProfile(profile)
+                    res = WorkspaceCloudSync.upsertStudyNote(token, userId, note)
+                }
+            }
+            if (res.isSuccess) {
+                dao.upsertStudyNote(note.copy(pendingSync = false))
+                pushedCount++
+            }
+        }
+
+        // Pull latest cloud rows and merge by newest updatedAtMillis
+        val remoteRes = WorkspaceCloudSync.fetchStudyNotes(token)
+        if (remoteRes.isFailure) {
+            return@withContext remoteRes.map { pushedCount }
+        }
+        val remoteRows = remoteRes.getOrDefault(emptyList())
+        val localById = dao.getAllStudyNotesIncludingDeletedSync().associateBy { it.id }
+        for (remote in remoteRows) {
+            val local = localById[remote.id]
+            if (local == null || remote.updatedAtMillis >= local.updatedAtMillis) {
+                if (remote.isDeleted && local != null && !local.pendingSync) {
+                    dao.hardDeleteStudyNoteById(remote.id)
+                } else {
+                    dao.upsertStudyNote(remote.toEntity())
+                }
+            }
+        }
+        Result.success(remoteRows.size)
+    }
+
+    // --- Phase 3: Personal Goals (Offline-first Room + Supabase RLS) ---
+
+    suspend fun saveGoal(goal: PersonalGoalEntity): PersonalGoalEntity = withContext(Dispatchers.IO) {
+        val updated = goal.copy(pendingSync = true, updatedAtMillis = System.currentTimeMillis())
+        dao.upsertGoal(updated)
+        syncGoals()
+        updated
+    }
+
+    suspend fun deleteGoal(goalId: String) = withContext(Dispatchers.IO) {
+        dao.softDeleteGoalById(goalId, System.currentTimeMillis())
+        syncGoals()
+    }
+
+    suspend fun syncGoals(): Result<Int> = withContext(Dispatchers.IO) {
+        var profile = dao.getUserProfileSync() ?: return@withContext Result.success(0)
+        var token = profile.accessToken
+        val userId = profile.authUserId
+        if (!profile.isLoggedIn || token.isBlank() || userId.isBlank() || !GrowthCloudSync.isConfigured) {
+            return@withContext Result.success(0)
+        }
+        val pending = dao.getAllGoalsIncludingDeletedSync().filter { it.pendingSync }
+        for (goal in pending) {
+            var res = GrowthCloudSync.upsertGoal(token, userId, goal)
+            if (res.isFailure && profile.refreshToken.isNotBlank()) {
+                val refreshed = CloudSyncClient.refreshSession(profile.refreshToken)
+                if (refreshed != null) {
+                    token = refreshed.first
+                    profile = profile.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
+                    dao.saveUserProfile(profile)
+                    res = GrowthCloudSync.upsertGoal(token, userId, goal)
+                }
+            }
+            if (res.isSuccess) dao.upsertGoal(goal.copy(pendingSync = false))
+        }
+        val remoteRes = GrowthCloudSync.fetchGoals(token)
+        if (remoteRes.isFailure) return@withContext remoteRes.map { pending.size }
+        val remoteRows = remoteRes.getOrDefault(emptyList())
+        val localById = dao.getAllGoalsIncludingDeletedSync().associateBy { it.id }
+        for (remote in remoteRows) {
+            val local = localById[remote.id]
+            if (local == null || remote.updatedAtMillis >= local.updatedAtMillis) {
+                if (remote.isDeleted && local != null && !local.pendingSync) {
+                    dao.hardDeleteGoalById(remote.id)
+                } else {
+                    dao.upsertGoal(remote)
+                }
+            }
+        }
+        Result.success(remoteRows.size)
+    }
+
+    // --- Phase 3: Habit Tracker & Logs (Offline-first Room + Supabase RLS) ---
+
+    suspend fun saveHabit(habit: HabitItemEntity): HabitItemEntity = withContext(Dispatchers.IO) {
+        val updated = habit.copy(pendingSync = true, updatedAtMillis = System.currentTimeMillis())
+        dao.upsertHabit(updated)
+        syncHabitsAndLogs()
+        updated
+    }
+
+    suspend fun deleteHabit(habitId: String) = withContext(Dispatchers.IO) {
+        dao.softDeleteHabitById(habitId, System.currentTimeMillis())
+        syncHabitsAndLogs()
+    }
+
+    suspend fun toggleHabitCompletionForToday(habitId: String): Boolean = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val todayKey = HabitStatsHelper.todayDateKey(now)
+        val existing = dao.getActiveHabitLogForDate(habitId, todayKey)
+        val nowCompleted = if (existing != null) {
+            dao.softDeleteHabitLogById(existing.id, now)
+            false
+        } else {
+            dao.upsertHabitLog(
+                HabitLogEntity(
+                    habitId = habitId,
+                    dateKey = todayKey,
+                    completedAtMillis = now,
+                    dayOfWeek = HabitStatsHelper.isoDayOfWeek(now),
+                    hourOfDay = HabitStatsHelper.hourOfDay(now),
+                    pendingSync = true,
+                    updatedAtMillis = now
+                )
+            )
+            true
+        }
+        syncHabitsAndLogs()
+        nowCompleted
+    }
+
+    suspend fun syncHabitsAndLogs(): Result<Int> = withContext(Dispatchers.IO) {
+        var profile = dao.getUserProfileSync() ?: return@withContext Result.success(0)
+        var token = profile.accessToken
+        val userId = profile.authUserId
+        if (!profile.isLoggedIn || token.isBlank() || userId.isBlank() || !GrowthCloudSync.isConfigured) {
+            return@withContext Result.success(0)
+        }
+        for (habit in dao.getAllHabitsIncludingDeletedSync().filter { it.pendingSync }) {
+            var res = GrowthCloudSync.upsertHabit(token, userId, habit)
+            if (res.isFailure && profile.refreshToken.isNotBlank()) {
+                val refreshed = CloudSyncClient.refreshSession(profile.refreshToken)
+                if (refreshed != null) {
+                    token = refreshed.first
+                    profile = profile.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
+                    dao.saveUserProfile(profile)
+                    res = GrowthCloudSync.upsertHabit(token, userId, habit)
+                }
+            }
+            if (res.isSuccess) dao.upsertHabit(habit.copy(pendingSync = false))
+        }
+        for (log in dao.getAllHabitLogsIncludingDeletedSync().filter { it.pendingSync }) {
+            val res = GrowthCloudSync.upsertHabitLog(token, userId, log)
+            if (res.isSuccess) dao.upsertHabitLog(log.copy(pendingSync = false))
+        }
+
+        val remoteHabitsRes = GrowthCloudSync.fetchHabits(token)
+        if (remoteHabitsRes.isFailure) return@withContext remoteHabitsRes.map { 0 }
+        val localHabits = dao.getAllHabitsIncludingDeletedSync().associateBy { it.id }
+        for (remote in remoteHabitsRes.getOrDefault(emptyList())) {
+            val local = localHabits[remote.id]
+            if (local == null || remote.updatedAtMillis >= local.updatedAtMillis) {
+                if (remote.isDeleted && local != null && !local.pendingSync) {
+                    dao.hardDeleteHabitById(remote.id)
+                } else {
+                    dao.upsertHabit(remote)
+                }
+            }
+        }
+        val remoteLogsRes = GrowthCloudSync.fetchHabitLogs(token)
+        if (remoteLogsRes.isSuccess) {
+            val localLogs = dao.getAllHabitLogsIncludingDeletedSync().associateBy { it.id }
+            for (remote in remoteLogsRes.getOrDefault(emptyList())) {
+                val local = localLogs[remote.id]
+                if (local == null || remote.updatedAtMillis >= local.updatedAtMillis) {
+                    if (remote.isDeleted && local != null && !local.pendingSync) {
+                        dao.hardDeleteHabitLogById(remote.id)
+                    } else {
+                        dao.upsertHabitLog(remote)
+                    }
+                }
+            }
+        }
+        Result.success(remoteHabitsRes.getOrDefault(emptyList()).size)
+    }
+
+    // --- Phase 3: Personal Diary (strictly device-only, NEVER synced) ---
+
+    suspend fun saveDiaryEntry(entry: DiaryEntryEntity) = withContext(Dispatchers.IO) {
+        val existing = dao.getDiaryEntryById(entry.id)
+        if (existing != null && existing.photoPath.isNotBlank() && existing.photoPath != entry.photoPath) {
+            DiaryLockManager.deleteOwnedDiaryPhoto(context, existing.photoPath)
+        }
+        dao.upsertDiaryEntry(entry.copy(updatedAtMillis = System.currentTimeMillis()))
+    }
+
+    suspend fun deleteDiaryEntry(entry: DiaryEntryEntity) = withContext(Dispatchers.IO) {
+        DiaryLockManager.deleteOwnedDiaryPhoto(context, entry.photoPath)
+        dao.deleteDiaryEntryById(entry.id)
+    }
+
+    // --- Phase 4: On-Device Smart Companion Preferences ---
+
+    suspend fun saveSmartPreferences(prefs: SmartPreferenceEntity) = withContext(Dispatchers.IO) {
+        dao.saveSmartPreferences(prefs)
+        if (prefs.smartNotificationsEnabled) {
+            SmartDailyWorker.schedule(context)
+        } else {
+            SmartDailyWorker.cancel(context)
+        }
+    }
+
+    suspend fun dismissSmartSuggestion(
+        suggestionId: String,
+        cooldownMillis: Long = 12L * 3_600_000L
+    ) = withContext(Dispatchers.IO) {
+        if (suggestionId.isBlank()) return@withContext
+        val current = dao.getSmartPreferencesSync() ?: SmartPreferenceEntity()
+        val now = System.currentTimeMillis()
+        val map = SmartCompanionEngine.decodeCooldowns(current.dismissedCooldownsJson)
+            .filterValues { it > now }
+            .toMutableMap()
+        map[suggestionId] = now + cooldownMillis
+        dao.saveSmartPreferences(current.copy(dismissedCooldownsJson = SmartCompanionEngine.encodeCooldowns(map)))
+    }
+
+    // --- Phase 4: Achievements, XP Ledger & Streak Freeze Bonuses ---
+
+    suspend fun evaluateAndPersistAchievements(
+        streakState: AppStreakState,
+        focusSessions: List<FocusSessionEntity>,
+        habitLogs: List<HabitLogEntity>,
+        goals: List<PersonalGoalEntity>,
+        notes: List<StudyNoteEntity>,
+        libraryDocs: List<LibraryDocumentEntity>
+    ): AchievementOverview = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val todayKey = HabitStatsHelper.todayDateKey(now)
+        val storedList = dao.getAllAchievementsSync()
+        val storedMap = storedList.associateBy { it.badgeId }
+        val xpEvents = dao.getAllXpEventsSync()
+        val bonusXp = xpEvents
+            .filter { it.sourceType != "BADGE" }
+            .sumOf { it.xpAmount }
+
+        val overview = AchievementEngine.evaluate(
+            streak = streakState,
+            focusSessions = focusSessions,
+            habitLogs = habitLogs,
+            goals = goals,
+            notes = notes,
+            libraryDocs = libraryDocs,
+            storedStates = storedMap,
+            bonusXpEventsTotal = bonusXp
+        )
+
+        val profile = dao.getUserProfileSync()
+        val userKey = profile?.authUserId?.ifBlank { "guest" } ?: "guest"
+        var changed = false
+
+        for (eval in overview.badges) {
+            val prev = storedMap[eval.definition.id]
+            val wasUnlocked = prev != null && prev.unlockedAtMillis > 0L
+            if (eval.isUnlocked && !wasUnlocked) {
+                dao.upsertAchievement(
+                    AchievementStateEntity(
+                        badgeId = eval.definition.id,
+                        unlockedAtMillis = now,
+                        progressValue = eval.currentValue,
+                        pendingSync = true,
+                        updatedAtMillis = now
+                    )
+                )
+                dao.insertXpEventIgnore(
+                    XpEventEntity(
+                        id = "badge_${eval.definition.id}",
+                        sourceType = "BADGE",
+                        sourceKey = eval.definition.id,
+                        xpAmount = eval.definition.xpReward,
+                        dateKey = todayKey,
+                        createdAtMillis = now,
+                        pendingSync = true
+                    )
+                )
+                if (eval.definition.grantsFreezeBonus) {
+                    AppStreakPrefs.grantBonusFreeze(context, userKey)
+                }
+                changed = true
+            } else if (prev == null || prev.progressValue != eval.currentValue) {
+                dao.upsertAchievement(
+                    AchievementStateEntity(
+                        badgeId = eval.definition.id,
+                        unlockedAtMillis = prev?.unlockedAtMillis ?: 0L,
+                        progressValue = eval.currentValue,
+                        pendingSync = wasUnlocked && (prev?.pendingSync == true),
+                        updatedAtMillis = now
+                    )
+                )
+            }
+        }
+
+        if (changed) {
+            syncAchievementsAndXp()
+        }
+        overview
+    }
+
+    suspend fun syncAchievementsAndXp(): Result<Int> = withContext(Dispatchers.IO) {
+        var profile = dao.getUserProfileSync() ?: return@withContext Result.success(0)
+        var token = profile.accessToken
+        val userId = profile.authUserId
+        if (!profile.isLoggedIn || token.isBlank() || userId.isBlank() || !ProgressCloudSync.isConfigured) {
+            return@withContext Result.success(0)
+        }
+
+        for (state in dao.getAllAchievementsSync().filter { it.pendingSync }) {
+            var res = ProgressCloudSync.upsertAchievement(token, userId, state)
+            if (res.isFailure && profile.refreshToken.isNotBlank()) {
+                val refreshed = CloudSyncClient.refreshSession(profile.refreshToken)
+                if (refreshed != null) {
+                    token = refreshed.first
+                    profile = profile.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
+                    dao.saveUserProfile(profile)
+                    res = ProgressCloudSync.upsertAchievement(token, userId, state)
+                }
+            }
+            if (res.isSuccess) {
+                dao.upsertAchievement(state.copy(pendingSync = false))
+            }
+        }
+
+        for (event in dao.getAllXpEventsSync().filter { it.pendingSync }) {
+            var res = ProgressCloudSync.upsertXpEvent(token, userId, event)
+            if (res.isFailure && profile.refreshToken.isNotBlank()) {
+                val refreshed = CloudSyncClient.refreshSession(profile.refreshToken)
+                if (refreshed != null) {
+                    token = refreshed.first
+                    profile = profile.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
+                    dao.saveUserProfile(profile)
+                    res = ProgressCloudSync.upsertXpEvent(token, userId, event)
+                }
+            }
+            if (res.isSuccess) {
+                dao.upsertXpEvent(event.copy(pendingSync = false))
+            }
+        }
+
+        val remoteRes = ProgressCloudSync.fetchAchievements(token)
+        if (remoteRes.isFailure) return@withContext remoteRes.map { 0 }
+        val localById = dao.getAllAchievementsSync().associateBy { it.badgeId }
+        val remoteRows = remoteRes.getOrDefault(emptyList())
+        for (remote in remoteRows) {
+            val local = localById[remote.badgeId]
+            if (local == null || remote.updatedAtMillis >= local.updatedAtMillis) {
+                val mergedUnlock = maxOf(local?.unlockedAtMillis ?: 0L, remote.unlockedAtMillis)
+                val mergedProgress = maxOf(local?.progressValue ?: 0, remote.progressValue)
+                dao.upsertAchievement(
+                    remote.copy(
+                        unlockedAtMillis = mergedUnlock,
+                        progressValue = mergedProgress,
+                        pendingSync = false
+                    )
+                )
+            }
+        }
+        Result.success(remoteRows.size)
+    }
 }
+
+
 

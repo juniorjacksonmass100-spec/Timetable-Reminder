@@ -565,6 +565,82 @@ private fun MoreHubBottomSheet(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoreHubTile(
+                        title = strings.navLibrary,
+                        subtitle = strings.quickActionLibrarySub,
+                        icon = Icons.Rounded.LibraryBooks,
+                        accent = palette.primary,
+                        isSelected = currentScreen == AppScreen.LIBRARY,
+                        testTag = "more_tile_library",
+                        onClick = { onNavigate(AppScreen.LIBRARY) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    MoreHubTile(
+                        title = strings.navNotes,
+                        subtitle = strings.quickActionNotesSub,
+                        icon = Icons.Rounded.EditNote,
+                        accent = palette.secondary,
+                        isSelected = currentScreen == AppScreen.NOTES,
+                        testTag = "more_tile_notes",
+                        onClick = { onNavigate(AppScreen.NOTES) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoreHubTile(
+                        title = strings.navGoals,
+                        subtitle = strings.quickActionGoalsSub,
+                        icon = Icons.Rounded.Flag,
+                        accent = AppStatusColors.Success,
+                        isSelected = currentScreen == AppScreen.GOALS,
+                        testTag = "more_tile_goals",
+                        onClick = { onNavigate(AppScreen.GOALS) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    MoreHubTile(
+                        title = strings.navHabits,
+                        subtitle = strings.quickActionHabitsSub,
+                        icon = Icons.Rounded.TrackChanges,
+                        accent = palette.primary,
+                        isSelected = currentScreen == AppScreen.HABITS,
+                        testTag = "more_tile_habits",
+                        onClick = { onNavigate(AppScreen.HABITS) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoreHubTile(
+                        title = strings.navSmartPlan,
+                        subtitle = strings.quickActionSmartPlanSub,
+                        icon = Icons.Rounded.AutoAwesome,
+                        accent = palette.primary,
+                        isSelected = currentScreen == AppScreen.SMART_PLAN,
+                        testTag = "more_tile_smart_plan",
+                        onClick = { onNavigate(AppScreen.SMART_PLAN) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    MoreHubTile(
+                        title = strings.navAchievements,
+                        subtitle = strings.quickActionAchievementsSub,
+                        icon = Icons.Rounded.EmojiEvents,
+                        accent = AppStatusColors.Warning,
+                        isSelected = currentScreen == AppScreen.ACHIEVEMENTS,
+                        testTag = "more_tile_achievements",
+                        onClick = { onNavigate(AppScreen.ACHIEVEMENTS) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                MoreHubTile(
+                    title = strings.navDiary,
+                    subtitle = strings.quickActionDiarySub,
+                    icon = Icons.Rounded.Lock,
+                    accent = palette.secondary,
+                    isSelected = currentScreen == AppScreen.DIARY,
+                    testTag = "more_tile_diary",
+                    onClick = { onNavigate(AppScreen.DIARY) },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 MoreHubTile(
                     title = strings.navStatusUpdates,
                     subtitle = strings.quickActionStatusSub,

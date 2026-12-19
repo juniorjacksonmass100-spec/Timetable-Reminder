@@ -1221,127 +1221,164 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `FreeVenuesFinder restricts to IFM, preserves FH, strips asterisks, and computes live exact minutes`() {
-        assertTrue(com.example.data.FreeVenuesFinder.isSupportedForUniversity("IFM"))
-        assertTrue(com.example.data.FreeVenuesFinder.isSupportedForUniversity("Institute of Finance Management"))
-        assertTrue(!com.example.data.FreeVenuesFinder.isSupportedForUniversity("NIT"))
-        assertTrue(!com.example.data.FreeVenuesFinder.isSupportedForUniversity("UDSM"))
+    fun `FreeVenuesFinder restricts to IFM, strips brackets, enforces allowlist, separates exam dates, and merges busy blocks`() {
+        val finder = com.example.data.FreeVenuesFinder
+        assertTrue(finder.isSupportedForUniversity("IFM"))
+        assertTrue(finder.isSupportedForUniversity("Institute of Finance Management"))
+        assertTrue(!finder.isSupportedForUniversity("NIT"))
+        assertTrue(!finder.isSupportedForUniversity("UDSM"))
 
-        // F/H is preserved as Function Hall and never split into F & H; asterisks and "Not stated" are cleaned
-        assertEquals(listOf("F/H"), com.example.data.FreeVenuesFinder.normalizeRooms("F/H"))
-        assertEquals(listOf("IFM_MK3", "IFM_MK4"), com.example.data.FreeVenuesFinder.normalizeRooms("IFM_MK3, IFM_MK4 *"))
-        assertEquals(listOf("TH_A", "115"), com.example.data.FreeVenuesFinder.normalizeRooms("TH A, Room 115, Not stated, TBA"))
-        assertEquals(listOf("LAB_1"), com.example.data.FreeVenuesFinder.normalizeRooms("Lab-1 / TBA / ONLINE"))
+        // F/H preserved, square & round bracket capacities and asterisks stripped, aliases canonicalized
+        assertEquals(listOf("F/H"), finder.normalizeRooms("F/H[150]"))
+        assertEquals(listOf("120", "117"), finder.normalizeRooms("120[51], 120[26], 117 (49) *"))
+        assertEquals(listOf("IFM_MK3", "IFM_MK4"), finder.normalizeRooms("IFM_MK3[24], IFM_MK4 *"))
+        assertEquals(listOf("TH_A", "115"), finder.normalizeRooms("TH-A[93], Room 115, Not stated, TBA"))
+        assertEquals(listOf("LAB_1"), finder.normalizeRooms("Lab-1[15] / TBA / ONLINE"))
+        assertEquals(48, finder.DEFAULT_IFM_VENUES.size)
+        assertTrue(finder.DEFAULT_IFM_VENUES.none { it.category == com.example.data.VenueCategory.LAB })
 
-        val programs = listOf(
-            com.example.data.model.ProgramEntity(
-                stream = "BEF 2A",
-                university = "IFM",
-                campus = "Main Campus",
-                course = "BEF",
-                courseName = "Banking",
-                yearLevel = 2
-            ),
-            com.example.data.model.ProgramEntity(
-                stream = "BCS 2",
-                university = "IFM",
-                campus = "Main Campus",
-                course = "BCS",
-                courseName = "Computer Science",
-                yearLevel = 2
-            )
+        val allowlist = listOf(
+            com.example.data.AllowedVenue("F/H", com.example.data.VenueCategory.THEATRE),
+            com.example.data.AllowedVenue("IFM_MK3", com.example.data.VenueCategory.HALL),
+            com.example.data.AllowedVenue("IFM_MK4", com.example.data.VenueCategory.HALL),
+            com.example.data.AllowedVenue("120", com.example.data.VenueCategory.ROOM),
+            com.example.data.AllowedVenue("TH_A", com.example.data.VenueCategory.THEATRE)
         )
         val sessions = listOf(
-            // F/H occupied 09:00-11:00 (live now at 09:45 -> OCCUPIED)
-            com.example.data.model.TimetableItem(
-                id = 1L,
-                stream = "BEF 2A",
-                dayOfWeek = 1,
-                startTime = "09:00",
-                endTime = "11:00",
-                type = "Lecture",
-                courseCode = "EFU 201",
-                courseName = "Finance",
-                room = "F/H",
-                lecturer = "Dr. Juma"
+            // F/H back-to-back across two streams -> merges into 09:00-13:00
+            com.example.data.FreeVenueSession(
+                stream = "BEF 2A", groupName = "ALL", dayOfWeek = 1,
+                startTime = "09:00", endTime = "11:00", type = "Lecture",
+                courseCode = "EFU 201", courseName = "Finance", room = "F/H[150]"
             ),
-            // IFM_MK4 had class 08:00-09:30 (already ended at 09:45), next class at 10:00 -> FREE for 15m (tight!)
-            com.example.data.model.TimetableItem(
-                id = 2L,
-                stream = "BCS 2",
-                dayOfWeek = 1,
-                startTime = "08:00",
-                endTime = "09:30",
-                type = "Lecture",
-                courseCode = "CSU 201",
-                courseName = "Databases",
-                room = "IFM_MK3, IFM_MK4 *",
-                lecturer = "Dr. Asha"
+            com.example.data.FreeVenueSession(
+                stream = "BEF 2B", groupName = "ALL", dayOfWeek = 1,
+                startTime = "09:00", endTime = "11:00", type = "Lecture",
+                courseCode = "EFU 201", courseName = "Finance", room = "F/H"
             ),
-            com.example.data.model.TimetableItem(
-                id = 3L,
-                stream = "BCS 2",
-                dayOfWeek = 1,
-                startTime = "10:00",
-                endTime = "12:00",
-                type = "Lecture",
-                courseCode = "CSU 204",
-                courseName = "Algorithms",
-                room = "IFM_MK4",
-                lecturer = "Dr. Asha"
+            com.example.data.FreeVenueSession(
+                stream = "BCS 2", groupName = "ALL", dayOfWeek = 1,
+                startTime = "11:00", endTime = "13:00", type = "Lecture",
+                courseCode = "CSU 209", courseName = "Networks", room = "F/H"
             ),
-            // LAB_1 free all Monday (only scheduled Tuesday)
-            com.example.data.model.TimetableItem(
-                id = 4L,
-                stream = "BCS 2",
-                dayOfWeek = 2,
-                startTime = "08:00",
-                endTime = "10:00",
-                type = "Practical Lab",
-                courseCode = "CSU 205",
-                courseName = "Systems",
-                room = "LAB_1 / Not stated / TBA",
-                lecturer = "Dr. Asha"
+            // IFM_MK4: ended 09:30, next at 10:00 -> at 09:45 FREE for 15m (tight!)
+            com.example.data.FreeVenueSession(
+                stream = "BCS 2", groupName = "ALL", dayOfWeek = 1,
+                startTime = "08:00", endTime = "09:30", type = "Lecture",
+                courseCode = "CSU 201", courseName = "Databases", room = "IFM_MK3, IFM_MK4 *"
+            ),
+            com.example.data.FreeVenueSession(
+                stream = "BCS 2", groupName = "ALL", dayOfWeek = 1,
+                startTime = "10:00", endTime = "12:00", type = "Lecture",
+                courseCode = "CSU 204", courseName = "Algorithms", room = "IFM_MK4"
+            ),
+            // Bracketed Room 120 + external IAE/Utalii + inactive LAB_1 (only 120 should count!)
+            com.example.data.FreeVenueSession(
+                stream = "BAcc 1A", groupName = "ALL", dayOfWeek = 1,
+                startTime = "12:00", endTime = "14:00", type = "Lecture",
+                courseCode = "ACU 101", courseName = "Accounting",
+                room = "120[51], EcLb[180], UTL_H[140], LAB 1[15]"
+            ),
+            // Dated Sat Dec 12 test in TH_A must NOT block Sat Dec 19
+            com.example.data.FreeVenueSession(
+                stream = "BAcc 1A", groupName = "ALL", dayOfWeek = 6,
+                startTime = "09:00", endTime = "11:00", type = "Test",
+                courseCode = "ACU_07103", courseName = "[Sat 12th Dec] DEV STUDIES",
+                room = "TH-A[93]"
+            ),
+            // Explicit session_date on Sat Dec 19 in 120
+            com.example.data.FreeVenueSession(
+                stream = "BCS 3", groupName = "ALL", dayOfWeek = 6,
+                startTime = "09:00", endTime = "11:00", type = "Test",
+                courseCode = "CSU_08107", courseName = "[Sat 19th Dec] STRATEGY",
+                room = "120[26]", sessionDate = "2026-12-19"
             )
         )
-
-        // Non-IFM university returns empty result immediately
-        val nonIfm = com.example.data.FreeVenuesFinder.computeFreeVenues(
-            programs = programs,
-            catalogEntries = emptyList(),
-            localTimetables = sessions,
-            university = "NIT",
-            dayOfWeek = 1,
-            slotStartHHmm = "09:00",
-            slotEndHHmm = "11:00"
+        val snapshot = com.example.data.IfmVenuesSnapshot(
+            syncedAtMillis = 1_700_000_000_000L,
+            releaseFingerprint = "fp-test-1",
+            activeStreamCount = 4,
+            venues = allowlist,
+            sessions = sessions
         )
-        assertEquals(0, nonIfm.totalKnownRooms)
 
-        // Live exact check at 09:45 (585 mins)
-        val liveResult = com.example.data.FreeVenuesFinder.computeFreeVenues(
-            programs = programs,
-            catalogEntries = emptyList(),
-            localTimetables = sessions,
+        // Non-IFM or null snapshot returns hasSnapshot = false
+        val nonIfm = finder.computeFreeVenues("NIT", snapshot, "2026-12-14", 1, "09:00", "11:00")
+        assertTrue(!nonIfm.hasSnapshot)
+        val missingSnap = finder.computeFreeVenues("IFM", null, "2026-12-14", 1, "09:00", "11:00")
+        assertTrue(!missingSnap.hasSnapshot)
+
+        // Live exact check Monday 09:45
+        val liveResult = finder.computeFreeVenues(
             university = "IFM",
+            snapshot = snapshot,
+            targetDateIso = "2026-12-14",
             dayOfWeek = 1,
-            slotStartHHmm = "09:00",
-            slotEndHHmm = "11:00",
+            slotStartHHmm = "08:00",
+            slotEndHHmm = "10:00",
             isLiveNow = true,
             nowMinutesOverride = 9 * 60 + 45
         )
-
-        assertEquals(4, liveResult.totalKnownRooms) // F/H, IFM_MK3, IFM_MK4, LAB_1
+        assertTrue(liveResult.hasSnapshot)
+        assertEquals(5, liveResult.totalKnownRooms) // No EcLb, UTL_H, LAB_1, or duplicate 120[51]
+        assertTrue(!liveResult.hasActiveLabs)
         assertEquals(1, liveResult.occupiedVenues.size)
-        assertEquals("F/H", liveResult.occupiedVenues.first().roomName)
-        assertEquals(com.example.data.VenueCategory.THEATRE, liveResult.occupiedVenues.first().category)
+        val fh = liveResult.occupiedVenues.first()
+        assertEquals("F/H", fh.roomName)
+        assertEquals("13:00", fh.busyUntil) // Merged 09:00-11:00 + 11:00-13:00
+        assertEquals(com.example.data.VenueCategory.THEATRE, fh.category)
 
         val freeByName = liveResult.freeVenues.associateBy { it.roomName }
         assertEquals(15, freeByName["IFM_MK4"]?.freeForMinutes)
         assertTrue(freeByName["IFM_MK4"]?.isTightWindow == true)
+        assertEquals("12:00", freeByName["120"]?.freeUntil) // Normalized from 120[51]
         assertEquals(null, freeByName["IFM_MK3"]?.freeUntil)
-        assertEquals(null, freeByName["LAB_1"]?.freeUntil)
-        // Tight-window room sorts AFTER all-day free rooms
         assertEquals("IFM_MK4", liveResult.freeVenues.last().roomName)
+
+        // Fixed slot 10:00-12:00 for Room 120 (next class at 12:00) must NOT be flagged tight
+        val slotResult = finder.computeFreeVenues(
+            university = "IFM",
+            snapshot = snapshot,
+            targetDateIso = "2026-12-14",
+            dayOfWeek = 1,
+            slotStartHHmm = "10:00",
+            slotEndHHmm = "12:00",
+            isLiveNow = false
+        )
+        val room120Slot = slotResult.freeVenues.firstOrNull { it.roomName == "120" }
+        assertTrue(room120Slot != null)
+        assertTrue(room120Slot?.isTightWindow == false)
+        assertEquals("12:00", room120Slot?.freeUntil)
+
+        // Sat Dec 19: 120 is occupied, TH_A (Dec 12 only) is FREE
+        val sat19 = finder.computeFreeVenues(
+            university = "IFM",
+            snapshot = snapshot,
+            targetDateIso = "2026-12-19",
+            dayOfWeek = 6,
+            slotStartHHmm = "09:00",
+            slotEndHHmm = "11:00",
+            isLiveNow = false
+        )
+        assertTrue(sat19.hasDatedSessionsApplied)
+        assertTrue(sat19.occupiedVenues.any { it.roomName == "120" })
+        assertTrue(sat19.freeVenues.any { it.roomName == "TH_A" })
+
+        // Expired exam-only snapshot guard (all dated sessions in the past, no recurring lectures)
+        val expiredSnap = snapshot.copy(
+            sessions = sessions.filter { it.type == "Test" }
+        )
+        val dec22 = finder.computeFreeVenues(
+            university = "IFM",
+            snapshot = expiredSnap,
+            targetDateIso = "2026-12-22",
+            dayOfWeek = 2,
+            slotStartHHmm = "09:00",
+            slotEndHHmm = "11:00",
+            isLiveNow = false
+        )
+        assertTrue(dec22.isScheduleExpired)
+        assertTrue(dec22.freeVenues.isEmpty())
     }
 
     @Test
@@ -1402,18 +1439,36 @@ class ExampleRobolectricTest {
         assertTrue(satDec12Occ.any { it.roomName == "TH_A" && it.startTime == "09:00" })
         assertTrue(satDec12Occ.none { it.roomName.equals("EcLb", true) || it.roomName.startsWith("UTL_", true) || it.roomName.equals("KW", true) })
 
-        // FreeVenuesFinder reflects Sat Dec 12 test occupancy accurately
-        val venueResult = com.example.data.FreeVenuesFinder.findFreeVenues(
-            context = context,
-            programs = emptyList(),
-            localTimetables = emptyList(),
+        // FreeVenuesFinder evaluates strictly from the provided snapshot (no bundled JSON fallback)
+        val snapshotFromTests = com.example.data.IfmVenuesSnapshot(
+            syncedAtMillis = 1_700_000_000_000L,
+            releaseFingerprint = "sat-12-fp",
+            activeStreamCount = 84,
+            venues = com.example.data.FreeVenuesFinder.DEFAULT_IFM_VENUES,
+            sessions = satDec12Occ.map { occ ->
+                com.example.data.FreeVenueSession(
+                    stream = occ.stream,
+                    groupName = "ALL",
+                    dayOfWeek = 6,
+                    startTime = occ.startTime,
+                    endTime = occ.endTime,
+                    type = "Test",
+                    courseCode = occ.courseLabel,
+                    courseName = occ.courseLabel,
+                    room = occ.roomName,
+                    sessionDate = "2026-12-12"
+                )
+            }
+        )
+        val venueResult = com.example.data.FreeVenuesFinder.computeFreeVenues(
             university = "IFM",
+            snapshot = snapshotFromTests,
+            targetDateIso = "2026-12-12",
             dayOfWeek = 6,
             slotStartHHmm = "09:00",
-            slotEndHHmm = "11:00",
-            targetDateKeyOverride = "2026-12-12"
+            slotEndHHmm = "11:00"
         )
-        assertTrue(venueResult.hasTestScheduleApplied)
+        assertTrue(venueResult.hasDatedSessionsApplied)
         assertTrue(venueResult.occupiedVenues.any { it.roomName == "F/H" })
         assertTrue(venueResult.occupiedVenues.any { it.roomName == "TH_A" })
         assertTrue(venueResult.freeVenues.none { it.roomName.equals("EcLb", true) || it.roomName.startsWith("UTL_", true) })
@@ -1628,8 +1683,29 @@ class ExampleRobolectricTest {
                 isOfficialSynced = false
             )
             dao.insertTimetableItems(listOf(officialClass, customClass))
-            com.example.data.FreeVenuesFinder.saveCachedIfmTimetables(context, listOf(officialClass))
-            assertTrue(com.example.data.FreeVenuesFinder.loadCachedIfmTimetables(context).second.isNotEmpty())
+            com.example.data.FreeVenuesFinder.saveCachedSnapshot(
+                context,
+                com.example.data.IfmVenuesSnapshot(
+                    syncedAtMillis = 1_700_000_000_000L,
+                    releaseFingerprint = "test-fp",
+                    activeStreamCount = 1,
+                    venues = com.example.data.FreeVenuesFinder.DEFAULT_IFM_VENUES,
+                    sessions = listOf(
+                        com.example.data.FreeVenueSession(
+                            stream = officialClass.stream,
+                            groupName = officialClass.groupName,
+                            dayOfWeek = officialClass.dayOfWeek,
+                            startTime = officialClass.startTime,
+                            endTime = officialClass.endTime,
+                            type = officialClass.type,
+                            courseCode = officialClass.courseCode,
+                            courseName = officialClass.courseName,
+                            room = officialClass.room
+                        )
+                    )
+                )
+            )
+            assertTrue(com.example.data.FreeVenuesFinder.loadCachedSnapshot(context) != null)
 
             dao.saveUserProfile(
                 com.example.data.model.UserProfile(
@@ -1654,7 +1730,7 @@ class ExampleRobolectricTest {
             assertEquals(1, remaining.size)
             assertEquals(false, remaining.first().isOfficialSynced)
             assertEquals("Personal Revision Block", remaining.first().courseName)
-            assertTrue(com.example.data.FreeVenuesFinder.loadCachedIfmTimetables(context).second.isEmpty())
+            assertTrue(com.example.data.FreeVenuesFinder.loadCachedSnapshot(context) == null)
         } finally {
             com.example.data.FreeVenuesFinder.clearCachedIfmTimetables(context)
             db.close()
@@ -1900,6 +1976,466 @@ class ExampleRobolectricTest {
             dbFile.delete()
         }
     }
+
+    @Test
+    fun `AppDatabase MIGRATION_12_13 adds reminder alert mode photo and custom audio label safely`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "test_migration_12_13_${System.nanoTime()}.db"
+        val dbFile = context.getDatabasePath(dbName)
+        try {
+            val helper = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+                androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+                    .name(dbName)
+                    .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(12) {
+                        override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                            db.execSQL(
+                                """
+                                CREATE TABLE IF NOT EXISTS `reminders` (
+                                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                    `title` TEXT NOT NULL,
+                                    `description` TEXT NOT NULL,
+                                    `category` TEXT NOT NULL,
+                                    `dueDateTimeMillis` INTEGER NOT NULL,
+                                    `priority` TEXT NOT NULL,
+                                    `isCompleted` INTEGER NOT NULL,
+                                    `soundKey` TEXT NOT NULL,
+                                    `repeatRule` TEXT NOT NULL
+                                )
+                                """.trimIndent()
+                            )
+                            db.execSQL(
+                                "INSERT INTO `reminders` (`title`,`description`,`category`,`dueDateTimeMillis`,`priority`,`isCompleted`,`soundKey`,`repeatRule`) " +
+                                    "VALUES ('Revision','Ch 1','Exam',1700000000000,'HIGH',0,'sound_classic_alarm','NONE')"
+                            )
+                        }
+
+                        override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    })
+                    .build()
+            )
+            val sqliteDb = helper.writableDatabase
+            AppDatabase.MIGRATION_12_13.migrate(sqliteDb)
+
+            sqliteDb.query(
+                "SELECT title, alertMode, customPhotoPath, customAudioLabel FROM reminders LIMIT 1"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Revision", cursor.getString(0))
+                assertEquals("FULL_SCREEN", cursor.getString(1))
+                assertEquals("", cursor.getString(2))
+                assertEquals("", cursor.getString(3))
+            }
+            helper.close()
+        } finally {
+            dbFile.delete()
+        }
+    }
+
+    @Test
+    fun `ReminderMediaManager formats snooze wake time across rollover and computes safe sample size`() {
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 23)
+            set(java.util.Calendar.MINUTE, 55)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        assertEquals("00:00", com.example.media.ReminderMediaManager.formatSnoozeWakeTime(cal.timeInMillis, 5))
+        assertEquals("00:05", com.example.media.ReminderMediaManager.formatSnoozeWakeTime(cal.timeInMillis, 10))
+        assertEquals("00:10", com.example.media.ReminderMediaManager.formatSnoozeWakeTime(cal.timeInMillis, 15))
+
+        assertEquals(1, com.example.media.ReminderMediaManager.computeInSampleSize(1200, 900, 1600))
+        assertEquals(4, com.example.media.ReminderMediaManager.computeInSampleSize(6000, 4000, 1600))
+    }
+
+    @Test
+    fun `ReminderItem distinguishes full-screen and pop-up alert modes`() {
+        val full = com.example.data.model.ReminderItem(
+            title = "Wake up",
+            dueDateTimeMillis = 1000L,
+            alertMode = com.example.data.model.ReminderItem.ALERT_MODE_FULL_SCREEN
+        )
+        val popup = com.example.data.model.ReminderItem(
+            title = "Drink water",
+            dueDateTimeMillis = 2000L,
+            alertMode = com.example.data.model.ReminderItem.ALERT_MODE_POP_UP
+        )
+        assertTrue(full.isFullScreenAlert)
+        org.junit.Assert.assertFalse(popup.isFullScreenAlert)
+    }
+
+    @Test
+    fun `MIGRATION_13_14 creates library_documents and study_notes while preserving reminders`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbFile = context.getDatabasePath("test_mig_13_14.db")
+        dbFile.delete()
+        try {
+            val helper = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+                androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+                    .name(dbFile.name)
+                    .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(13) {
+                        override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                            db.execSQL(
+                                """
+                                CREATE TABLE IF NOT EXISTS `reminders` (
+                                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                    `title` TEXT NOT NULL,
+                                    `description` TEXT NOT NULL,
+                                    `category` TEXT NOT NULL,
+                                    `dueDateTimeMillis` INTEGER NOT NULL,
+                                    `priority` TEXT NOT NULL,
+                                    `isCompleted` INTEGER NOT NULL,
+                                    `soundKey` TEXT NOT NULL,
+                                    `repeatRule` TEXT NOT NULL,
+                                    `alertMode` TEXT NOT NULL,
+                                    `customPhotoPath` TEXT NOT NULL,
+                                    `customAudioLabel` TEXT NOT NULL
+                                )
+                                """.trimIndent()
+                            )
+                            db.execSQL(
+                                "INSERT INTO reminders (title, description, category, dueDateTimeMillis, priority, isCompleted, soundKey, repeatRule, alertMode, customPhotoPath, customAudioLabel) VALUES ('Study', '', 'Personal', 5000, 'HIGH', 0, 'sound_gentle_bell', 'NONE', 'FULL_SCREEN', '', '')"
+                            )
+                        }
+
+                        override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    })
+                    .build()
+            )
+            val sqliteDb = helper.writableDatabase
+            AppDatabase.MIGRATION_13_14.migrate(sqliteDb)
+
+            sqliteDb.query("SELECT title FROM reminders LIMIT 1").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Study", c.getString(0))
+            }
+            sqliteDb.execSQL(
+                "INSERT INTO library_documents (id, title, description, category, courseCode, source, storagePath, localFilePath, fileSizeBytes, lastOpenedPage, lastOpenedAtMillis, isBookmarked, createdAtMillis) VALUES ('d1', 'Past Paper', '', 'EXAM', 'EFU07302', 'LOCAL', '', '/tmp/a.pdf', 1024, 2, 100, 1, 100)"
+            )
+            sqliteDb.query("SELECT title, lastOpenedPage FROM library_documents WHERE id = 'd1'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Past Paper", c.getString(0))
+                assertEquals(2, c.getInt(1))
+            }
+            sqliteDb.execSQL(
+                "INSERT INTO study_notes (id, title, body, checklistJson, colorTag, courseCode, linkedDocId, isPinned, isDeleted, pendingSync, updatedAtMillis) VALUES ('n1', 'Summary', 'OLS notes', '[]', 'SAGE', 'EFU07302', 'd1', 1, 0, 1, 200)"
+            )
+            sqliteDb.query("SELECT title, colorTag FROM study_notes WHERE id = 'n1'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Summary", c.getString(0))
+                assertEquals("SAGE", c.getString(1))
+            }
+            helper.close()
+        } finally {
+            dbFile.delete()
+        }
+    }
+
+    @Test
+    fun `LibraryPdfManager validates PDF header and formats file sizes safely`() {
+        val valid = "%PDF-1.7\n".toByteArray(Charsets.US_ASCII)
+        val invalid = "PNG\r\n\u001a\n".toByteArray(Charsets.US_ASCII)
+        val tooShort = "%PDF".toByteArray(Charsets.US_ASCII)
+
+        assertTrue(com.example.media.LibraryPdfManager.hasPdfHeader(valid, valid.size))
+        org.junit.Assert.assertFalse(com.example.media.LibraryPdfManager.hasPdfHeader(invalid, invalid.size))
+        org.junit.Assert.assertFalse(com.example.media.LibraryPdfManager.hasPdfHeader(tooShort, tooShort.size))
+
+        assertEquals("—", com.example.media.LibraryPdfManager.formatFileSize(0L))
+        assertEquals("1 KB", com.example.media.LibraryPdfManager.formatFileSize(512L))
+        assertEquals("2.0 MB", com.example.media.LibraryPdfManager.formatFileSize(2L * 1024L * 1024L))
+        assertEquals("Lecture 03 Intro", com.example.media.LibraryPdfManager.cleanTitleFromFilename("Lecture_03_Intro.pdf"))
+    }
+
+    @Test
+    fun `NoteChecklistCodec round-trips checklist items and handles malformed JSON`() {
+        val items = listOf(
+            com.example.data.model.NoteChecklistItem(id = "c1", text = "Revise Chapter 4", checked = true),
+            com.example.data.model.NoteChecklistItem(id = "c2", text = "Practice regressions", checked = false),
+            com.example.data.model.NoteChecklistItem(id = "c3", text = "   ", checked = false)
+        )
+        val encoded = com.example.data.model.NoteChecklistCodec.encode(items)
+        val decoded = com.example.data.model.NoteChecklistCodec.decode(encoded)
+
+        assertEquals(2, decoded.size)
+        assertEquals("Revise Chapter 4", decoded[0].text)
+        assertTrue(decoded[0].checked)
+        assertEquals("Practice regressions", decoded[1].text)
+        org.junit.Assert.assertFalse(decoded[1].checked)
+
+        assertTrue(com.example.data.model.NoteChecklistCodec.decode("{not-json").isEmpty())
+    }
+
+    @Test
+    fun `MIGRATION_14_15 creates goals, habits, habit_logs, and diary_entries tables cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbFile = context.getDatabasePath("test_mig_14_15.db")
+        dbFile.delete()
+        try {
+            val helper = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+                androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+                    .name(dbFile.name)
+                    .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(14) {
+                        override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                            db.execSQL(
+                                """
+                                CREATE TABLE IF NOT EXISTS `study_notes` (
+                                    `id` TEXT NOT NULL,
+                                    `title` TEXT NOT NULL,
+                                    `body` TEXT NOT NULL,
+                                    `checklistJson` TEXT NOT NULL,
+                                    `colorTag` TEXT NOT NULL,
+                                    `courseCode` TEXT NOT NULL,
+                                    `linkedDocId` TEXT NOT NULL,
+                                    `isPinned` INTEGER NOT NULL,
+                                    `isDeleted` INTEGER NOT NULL,
+                                    `pendingSync` INTEGER NOT NULL,
+                                    `updatedAtMillis` INTEGER NOT NULL,
+                                    PRIMARY KEY(`id`)
+                                )
+                                """.trimIndent()
+                            )
+                            db.execSQL(
+                                "INSERT INTO study_notes VALUES ('n1', 'Existing', 'Keep me', '[]', 'DEFAULT', '', '', 0, 0, 0, 100)"
+                            )
+                        }
+
+                        override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    })
+                    .build()
+            )
+            val sqliteDb = helper.writableDatabase
+            AppDatabase.MIGRATION_14_15.migrate(sqliteDb)
+
+            sqliteDb.query("SELECT title FROM study_notes WHERE id = 'n1'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Existing", c.getString(0))
+            }
+            sqliteDb.execSQL(
+                "INSERT INTO personal_goals VALUES ('g1', 'GPA 4.0', '', 'ACADEMIC', 100.0, 50.0, '%', '[]', 0, 0, 0, 1, 200)"
+            )
+            sqliteDb.execSQL(
+                "INSERT INTO habit_items VALUES ('h1', 'Read 30m', 'STUDY', '1,2,3,4,5,6,7', '07:00', 7, 0, 0, 0, 1, 200)"
+            )
+            sqliteDb.execSQL(
+                "INSERT INTO habit_logs VALUES ('l1', 'h1', '2026-12-18', 1000, 5, 7, 0, 1, 200)"
+            )
+            sqliteDb.execSQL(
+                "INSERT INTO diary_entries VALUES ('d1', '2026-12-18', 'Today', 'Focused day', 'GOOD', '', 1000, 1000)"
+            )
+            sqliteDb.query("SELECT title FROM personal_goals WHERE id = 'g1'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("GPA 4.0", c.getString(0))
+            }
+            sqliteDb.query("SELECT title FROM diary_entries WHERE id = 'd1'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Today", c.getString(0))
+            }
+            helper.close()
+        } finally {
+            dbFile.delete()
+        }
+    }
+
+    @Test
+    fun `PersonalGoalEntity computes progress from milestones and numeric target`() {
+        val ms = listOf(
+            com.example.data.model.GoalMilestone(id = "1", title = "Step 1", completed = true),
+            com.example.data.model.GoalMilestone(id = "2", title = "Step 2", completed = false)
+        )
+        val encoded = com.example.data.model.GoalMilestoneCodec.encode(ms)
+        val withMs = com.example.data.model.PersonalGoalEntity(
+            title = "Pass exams",
+            milestonesJson = encoded
+        )
+        assertEquals(0.5f, withMs.progressFraction(), 0.001f)
+
+        val numeric = com.example.data.model.PersonalGoalEntity(
+            title = "Read chapters",
+            currentValue = 3.0,
+            targetValue = 12.0,
+            unitLabel = "ch"
+        )
+        assertEquals(0.25f, numeric.progressFraction(), 0.001f)
+    }
+
+    @Test
+    fun `HabitStatsHelper computes streaks and learns most common completion hour`() {
+        val habit = com.example.data.model.HabitItemEntity(id = "h_read", title = "Read")
+        val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        val now = sdf.parse("2026-12-18")!!.time
+        val logs = listOf(
+            com.example.data.model.HabitLogEntity(id = "l1", habitId = "h_read", dateKey = "2026-12-18", completedAtMillis = now, dayOfWeek = 5, hourOfDay = 20),
+            com.example.data.model.HabitLogEntity(id = "l2", habitId = "h_read", dateKey = "2026-12-17", completedAtMillis = now - 86_400_000L, dayOfWeek = 4, hourOfDay = 20),
+            com.example.data.model.HabitLogEntity(id = "l3", habitId = "h_read", dateKey = "2026-12-16", completedAtMillis = now - 2 * 86_400_000L, dayOfWeek = 3, hourOfDay = 8)
+        )
+        val stats = com.example.domain.HabitStatsHelper.computeStats(habit, logs, now)
+        assertEquals(3, stats.currentStreakDays)
+        assertEquals(3, stats.bestStreakDays)
+        assertEquals(3, stats.last7DaysCompleted)
+        assertEquals(20, stats.learnedBestHour)
+    }
+
+    @Test
+    fun `DiaryLockManager hashes PIN with salt and validates format`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        com.example.security.DiaryLockManager.clearAllLockPrefs(context)
+
+        org.junit.Assert.assertFalse(com.example.security.DiaryLockManager.isValidPinFormat("12"))
+        org.junit.Assert.assertFalse(com.example.security.DiaryLockManager.isValidPinFormat("12ab"))
+        assertTrue(com.example.security.DiaryLockManager.isValidPinFormat("2468"))
+        assertTrue(com.example.security.DiaryLockManager.setPin(context, "2468"))
+        assertTrue(com.example.security.DiaryLockManager.isPinEnabled(context))
+        assertTrue(com.example.security.DiaryLockManager.verifyPin(context, "2468"))
+        org.junit.Assert.assertFalse(com.example.security.DiaryLockManager.verifyPin(context, "9999"))
+
+        com.example.security.DiaryLockManager.clearPin(context)
+        org.junit.Assert.assertFalse(com.example.security.DiaryLockManager.isPinEnabled(context))
+    }
+
+    @Test
+    fun `MIGRATION_15_16 creates achievement_states, xp_events, and smart_preferences while preserving diary_entries`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbFile = context.getDatabasePath("migration_15_16_test.db")
+        if (dbFile.exists()) dbFile.delete()
+        try {
+            val helper = androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(
+                androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+                    .name(dbFile.absolutePath)
+                    .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(15) {
+                        override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                            db.execSQL(
+                                """
+                                CREATE TABLE IF NOT EXISTS `diary_entries` (
+                                    `id` TEXT NOT NULL PRIMARY KEY,
+                                    `dateKey` TEXT NOT NULL,
+                                    `title` TEXT NOT NULL,
+                                    `body` TEXT NOT NULL,
+                                    `moodTag` TEXT NOT NULL,
+                                    `photoPath` TEXT NOT NULL,
+                                    `createdAtMillis` INTEGER NOT NULL,
+                                    `updatedAtMillis` INTEGER NOT NULL
+                                )
+                                """.trimIndent()
+                            )
+                            db.execSQL(
+                                "INSERT INTO diary_entries VALUES ('d_keep', '2026-12-18', 'Private', 'Only on device', 'CALM', '', 1000, 1000)"
+                            )
+                        }
+
+                        override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+                    })
+                    .build()
+            )
+            val sqliteDb = helper.writableDatabase
+            AppDatabase.MIGRATION_15_16.migrate(sqliteDb)
+
+            sqliteDb.query("SELECT title FROM diary_entries WHERE id = 'd_keep'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("Private", c.getString(0))
+            }
+            sqliteDb.execSQL(
+                "INSERT INTO achievement_states VALUES ('STREAK_7', 5000, 7, 1, 5000)"
+            )
+            sqliteDb.execSQL(
+                "INSERT INTO xp_events VALUES ('badge_STREAK_7', 'BADGE', 'STREAK_7', 120, '2026-12-18', 5000, 1)"
+            )
+            sqliteDb.execSQL(
+                "INSERT INTO smart_preferences VALUES (1, 1, 7, 20, 22, 6, '{}', '', '')"
+            )
+            sqliteDb.query("SELECT badgeId FROM achievement_states WHERE badgeId = 'STREAK_7'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals("STREAK_7", c.getString(0))
+            }
+            sqliteDb.query("SELECT xpAmount FROM xp_events WHERE id = 'badge_STREAK_7'").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(120, c.getInt(0))
+            }
+            sqliteDb.query("SELECT smartNotificationsEnabled FROM smart_preferences WHERE id = 1").use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(1, c.getInt(0))
+            }
+            helper.close()
+        } finally {
+            dbFile.delete()
+        }
+    }
+
+    @Test
+    fun `SmartCompanionEngine finds free study windows, learns peak hour, and honors dismissed cooldowns`() {
+        val mondayClasses = listOf(
+            TimetableItem(id = 1L, stream = "BEF 2A", groupName = "ALL", dayOfWeek = 1, startTime = "08:00", endTime = "10:00", type = "Lecture", courseCode = "C1", courseName = "Macroeconomics", room = "TH_A", lecturer = "Dr. A"),
+            TimetableItem(id = 2L, stream = "BEF 2A", groupName = "ALL", dayOfWeek = 1, startTime = "12:00", endTime = "14:00", type = "Lecture", courseCode = "C2", courseName = "Econometrics", room = "TH_B", lecturer = "Dr. B")
+        )
+        val windows = com.example.domain.SmartCompanionEngine.findFreeStudyWindows(mondayClasses, currentMinutes = 8 * 60)
+        assertTrue(windows.any { it.startTime == "10:00" && it.endTime == "12:00" && it.durationMinutes == 120 })
+        assertTrue(windows.any { it.startTime == "14:00" && it.endTime == "20:00" && it.durationMinutes == 360 })
+
+        val cal = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 14, 15, 0, 0) // Monday 15:00
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val focusSessions = listOf(
+            com.example.data.model.FocusSessionEntity(durationMinutes = 25, completedAtMillis = cal.timeInMillis),
+            com.example.data.model.FocusSessionEntity(durationMinutes = 50, completedAtMillis = cal.timeInMillis)
+        )
+        assertEquals(15, com.example.domain.SmartCompanionEngine.learnPeakProductivityHour(focusSessions, emptyList(), emptyList()))
+
+        val cooled = com.example.domain.SmartCompanionEngine.buildSnapshot(
+            allTimetables = mondayClasses,
+            assignments = emptyList(),
+            habits = emptyList(),
+            habitLogs = emptyList(),
+            goals = emptyList(),
+            focusSessions = focusSessions,
+            routineLogs = emptyList(),
+            dismissedCooldowns = mapOf("study_window_10:00" to cal.timeInMillis + 3_600_000L),
+            nowMillis = cal.timeInMillis - 6 * 3_600_000L // 09:00 Monday
+        )
+        org.junit.Assert.assertFalse(cooled.suggestions.any { it.id == "study_window_10:00" })
+    }
+
+    @Test
+    fun `SmartCompanionEngine handles overnight quiet hours accurately`() {
+        assertTrue(com.example.domain.SmartCompanionEngine.isQuietHour(22, quietStart = 22, quietEnd = 6))
+        assertTrue(com.example.domain.SmartCompanionEngine.isQuietHour(2, quietStart = 22, quietEnd = 6))
+        assertTrue(com.example.domain.SmartCompanionEngine.isQuietHour(5, quietStart = 22, quietEnd = 6))
+        org.junit.Assert.assertFalse(com.example.domain.SmartCompanionEngine.isQuietHour(6, quietStart = 22, quietEnd = 6))
+        org.junit.Assert.assertFalse(com.example.domain.SmartCompanionEngine.isQuietHour(14, quietStart = 22, quietEnd = 6))
+        org.junit.Assert.assertFalse(com.example.domain.SmartCompanionEngine.isQuietHour(21, quietStart = 22, quietEnd = 6))
+    }
+
+    @Test
+    fun `AchievementEngine computes XP, rank tiers, and unlocks streak-freeze badges`() {
+        val streak = com.example.data.AppStreakState(
+            currentStreak = 14,
+            bestStreak = 14,
+            totalVisitDays = 14,
+            freezeCount = 1
+        )
+        val focus = listOf(
+            com.example.data.model.FocusSessionEntity(durationMinutes = 70, completedAtMillis = System.currentTimeMillis())
+        )
+        val overview = com.example.domain.AchievementEngine.evaluate(
+            streak = streak,
+            focusSessions = focus,
+            habitLogs = emptyList(),
+            goals = listOf(com.example.data.model.PersonalGoalEntity(title = "Ship app", isCompleted = true)),
+            notes = emptyList(),
+            libraryDocs = emptyList(),
+            storedStates = emptyMap(),
+            bonusXpEventsTotal = 0
+        )
+        val streak7 = overview.badges.first { it.definition.id == "STREAK_7" }
+        val streak14 = overview.badges.first { it.definition.id == "STREAK_14" }
+        val goalBadge = overview.badges.first { it.definition.id == "GOAL_FINISHER" }
+        assertTrue(streak7.isUnlocked && streak7.definition.grantsFreezeBonus)
+        assertTrue(streak14.isUnlocked && streak14.definition.grantsFreezeBonus)
+        assertTrue(goalBadge.isUnlocked)
+        assertTrue(overview.totalXp >= 600)
+        assertEquals("Scholar", overview.rank.nameEn)
+    }
 }
+
+
 
 

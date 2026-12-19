@@ -24,12 +24,15 @@ object NotificationHelper {
     const val CHANNEL_REMINDERS = "studysync_reminders_channel"
     const val CHANNEL_ANNOUNCEMENTS = "studysync_announcements_channel"
     const val CHANNEL_FOCUS = "studysync_focus_channel"
+    const val CHANNEL_SMART_PLAN = "studysync_smart_plan_channel"
 
     const val EXTRA_CHECKIN_COURSE_CODE = "extra_checkin_course_code"
     const val EXTRA_CHECKIN_COURSE_NAME = "extra_checkin_course_name"
     const val EXTRA_CHECKIN_SESSION_TYPE = "extra_checkin_session_type"
     const val EXTRA_OPEN_NEWS = "extra_open_news"
     const val EXTRA_OPEN_ASSIGNMENTS = "extra_open_assignments"
+    const val EXTRA_OPEN_REMINDERS = "extra_open_reminders"
+    const val EXTRA_OPEN_SMART_PLAN = "extra_open_smart_plan"
     const val EXTRA_ASSIGNMENT_ID = "extra_assignment_id"
 
     fun canUseFullScreenIntent(context: Context): Boolean {
@@ -124,12 +127,22 @@ object NotificationHelper {
                 enableVibration(true)
             }
 
+            val smartPlanChannel = NotificationChannel(
+                CHANNEL_SMART_PLAN,
+                "Smart Daily Plan & Summaries",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Gentle morning plan and evening summary generated locally on your device."
+                enableVibration(false)
+            }
+
             manager.createNotificationChannel(academicChannel)
             manager.createNotificationChannel(academicSilentChannel)
             manager.createNotificationChannel(routineChannel)
             manager.createNotificationChannel(reminderChannel)
             manager.createNotificationChannel(announcementChannel)
             manager.createNotificationChannel(focusChannel)
+            manager.createNotificationChannel(smartPlanChannel)
         }
     }
 
@@ -147,6 +160,7 @@ object NotificationHelper {
         silent: Boolean = false,
         openNewsSheet: Boolean = false,
         openAssignmentsScreen: Boolean = false,
+        openRemindersScreen: Boolean = false,
         assignmentId: Long = -1L
     ) {
         createNotificationChannels(context)
@@ -170,6 +184,9 @@ object NotificationHelper {
             }
             if (openAssignmentsScreen || assignmentId > 0L) {
                 putExtra(EXTRA_OPEN_ASSIGNMENTS, true)
+            }
+            if (openRemindersScreen) {
+                putExtra(EXTRA_OPEN_REMINDERS, true)
             }
         }
         val pendingIntent = PendingIntent.getActivity(
@@ -251,7 +268,9 @@ object NotificationHelper {
         message: String,
         category: String,
         priority: String,
-        soundKey: String
+        soundKey: String,
+        customPhotoPath: String = "",
+        reducedMotion: Boolean = false
     ): Intent {
         createNotificationChannels(context)
         val strings = stringsFor(LanguagePrefs.getLanguage(context))
@@ -267,6 +286,8 @@ object NotificationHelper {
             putExtra(ReminderAlarmActivity.EXTRA_CATEGORY, category)
             putExtra(ReminderAlarmActivity.EXTRA_PRIORITY, priority)
             putExtra(ReminderAlarmActivity.EXTRA_SOUND_KEY, soundKey)
+            putExtra(ReminderAlarmActivity.EXTRA_CUSTOM_PHOTO_PATH, customPhotoPath)
+            putExtra(ReminderAlarmActivity.EXTRA_REDUCED_MOTION, reducedMotion)
         }
 
         val fullScreenPendingIntent = PendingIntent.getActivity(
@@ -331,6 +352,79 @@ object NotificationHelper {
         }
 
         return alarmActivityIntent
+    }
+
+    /**
+     * Heads-up pop-up notification used when a student selects Pop-up mode for a reminder
+     * (and as a graceful fallback if full-screen intent permission is disabled).
+     */
+    fun showPopUpReminderNotification(
+        context: Context,
+        notificationId: Int,
+        reminderId: Long,
+        title: String,
+        message: String,
+        category: String
+    ) {
+        createNotificationChannels(context)
+        val strings = stringsFor(LanguagePrefs.getLanguage(context))
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_REMINDERS, true)
+        }
+        val contentPendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val snoozeIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_SNOOZE_ALARM
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            putExtra(NotificationActionReceiver.EXTRA_REMINDER_ID, reminderId)
+            putExtra(NotificationActionReceiver.EXTRA_SNOOZE_MINUTES, 5)
+        }
+        val snoozePendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId * 10 + 3,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val dismissIntent = Intent(context, NotificationActionReceiver::class.java).apply {
+            action = NotificationActionReceiver.ACTION_STOP_ALARM
+            putExtra(NotificationActionReceiver.EXTRA_NOTIFICATION_ID, notificationId)
+            putExtra(NotificationActionReceiver.EXTRA_REMINDER_ID, reminderId)
+        }
+        val dismissPendingIntent = PendingIntent.getBroadcast(
+            context,
+            notificationId * 10 + 2,
+            dismissIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_notif_studysync)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setSubText(category.ifBlank { strings.remindersTitle })
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(contentPendingIntent)
+            .addAction(R.drawable.ic_notif_studysync, strings.notifActionSnooze5m, snoozePendingIntent)
+            .addAction(R.drawable.ic_notif_studysync, strings.notifActionDismiss, dismissPendingIntent)
+
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(notificationId, builder.build())
+        } catch (e: Exception) {
+            android.util.Log.e("NotificationHelper", "Failed to show popup reminder $notificationId", e)
+        }
     }
 
     fun showTestNotification(context: Context) {
@@ -450,4 +544,38 @@ object NotificationHelper {
             manager.cancel(NOTIFICATION_ID_FOCUS)
         } catch (_: Exception) {}
     }
+
+    fun showSmartDailyNotification(
+        context: Context,
+        notificationId: Int,
+        title: String,
+        body: String
+    ) {
+        createNotificationChannels(context)
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_SMART_PLAN, true)
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            notificationId,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_SMART_PLAN)
+            .setSmallIcon(R.drawable.ic_notif_studysync)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        try {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(notificationId, notification)
+        } catch (_: Exception) {
+        }
+    }
 }
+

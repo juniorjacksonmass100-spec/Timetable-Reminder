@@ -446,4 +446,23 @@ object AppStreakPrefs {
             )
         }
     }
+
+    /**
+     * Grants a bonus streak freeze from Achievement rewards if below `MAX_FREEZE_DAYS`.
+     * Returns true if a freeze was actually added.
+     */
+    fun grantBonusFreeze(context: Context, userId: String): Boolean {
+        val current = loadState(context, userId)
+        if (current.freezeCount >= MAX_FREEZE_DAYS) return false
+        saveState(
+            context = context,
+            userId = userId,
+            state = current.copy(
+                freezeCount = (current.freezeCount + 1).coerceAtMost(MAX_FREEZE_DAYS),
+                pendingSync = true
+            )
+        )
+        return true
+    }
 }
+

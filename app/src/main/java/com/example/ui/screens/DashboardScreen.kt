@@ -125,10 +125,64 @@ fun DashboardScreen(
     val appStreakState by viewModel.appStreakState.collectAsState()
     val latestStreakOutcome by viewModel.latestStreakOutcome.collectAsState()
     val openNewsSheetRequested by viewModel.openNewsSheetRequested.collectAsState()
-    val ifmCampusTimetables by viewModel.ifmCampusTimetables.collectAsState()
-    val isSyncingIfmVenues by viewModel.isSyncingIfmVenues.collectAsState()
+    val ifmVenuesState by viewModel.ifmVenuesState.collectAsState()
+    val habits by viewModel.allHabits.collectAsState()
+    val habitLogs by viewModel.allHabitLogs.collectAsState()
+    val goals by viewModel.allGoals.collectAsState()
+    val notes by viewModel.allStudyNotes.collectAsState()
+    val libraryDocs by viewModel.allLibraryDocuments.collectAsState()
+    val focusSessions by viewModel.allFocusSessions.collectAsState()
+    val routineLogs by viewModel.allRoutineLogs.collectAsState()
+    val storedAchievements by viewModel.allAchievements.collectAsState()
+    val xpEvents by viewModel.allXpEvents.collectAsState()
+    val smartPrefs by viewModel.smartPreferences.collectAsState()
     val isIfmUser = remember(profile.university) {
         FreeVenuesFinder.isSupportedForUniversity(profile.university)
+    }
+    val smartSnapshot = remember(
+        timetables,
+        assignments,
+        habits,
+        habitLogs,
+        goals,
+        focusSessions,
+        routineLogs,
+        smartPrefs.dismissedCooldownsJson,
+        isSw
+    ) {
+        com.example.domain.SmartCompanionEngine.buildSnapshot(
+            allTimetables = timetables,
+            assignments = assignments,
+            habits = habits,
+            habitLogs = habitLogs,
+            goals = goals,
+            focusSessions = focusSessions,
+            routineLogs = routineLogs,
+            dismissedCooldowns = com.example.domain.SmartCompanionEngine.decodeCooldowns(smartPrefs.dismissedCooldownsJson),
+            isSwahili = isSw
+        )
+    }
+    val achievementOverview = remember(
+        appStreakState,
+        focusSessions,
+        habitLogs,
+        goals,
+        notes,
+        libraryDocs,
+        storedAchievements,
+        xpEvents
+    ) {
+        val bonusXp = xpEvents.filter { it.sourceType != "BADGE" }.sumOf { it.xpAmount }
+        com.example.domain.AchievementEngine.evaluate(
+            streak = appStreakState,
+            focusSessions = focusSessions,
+            habitLogs = habitLogs,
+            goals = goals,
+            notes = notes,
+            libraryDocs = libraryDocs,
+            storedStates = storedAchievements.associateBy { it.badgeId },
+            bonusXpEventsTotal = bonusXp
+        )
     }
 
     var showQuickActionsMenu by remember { mutableStateOf(false) }
@@ -481,6 +535,69 @@ fun DashboardScreen(
                                 onClick = {
                                     showQuickActionsMenu = false
                                     viewModel.navigateTo(AppScreen.CALENDAR)
+                                }
+                            )
+                            QuickMenuItem(
+                                icon = Icons.Default.MenuBook,
+                                label = strings.navLibrary,
+                                textColor = palette.textPrimary,
+                                onClick = {
+                                    showQuickActionsMenu = false
+                                    viewModel.navigateTo(AppScreen.LIBRARY)
+                                }
+                            )
+                            QuickMenuItem(
+                                icon = Icons.Default.EditNote,
+                                label = strings.navNotes,
+                                textColor = palette.textPrimary,
+                                onClick = {
+                                    showQuickActionsMenu = false
+                                    viewModel.navigateTo(AppScreen.NOTES)
+                                }
+                            )
+                            QuickMenuItem(
+                                icon = Icons.Default.Flag,
+                                label = strings.navGoals,
+                                textColor = palette.textPrimary,
+                                onClick = {
+                                    showQuickActionsMenu = false
+                                    viewModel.navigateTo(AppScreen.GOALS)
+                                }
+                            )
+                            QuickMenuItem(
+                                icon = Icons.Default.TrackChanges,
+                                label = strings.navHabits,
+                                textColor = palette.textPrimary,
+                                onClick = {
+                                    showQuickActionsMenu = false
+                                    viewModel.navigateTo(AppScreen.HABITS)
+                                }
+                            )
+                            QuickMenuItem(
+                                icon = Icons.Default.Lock,
+                                label = strings.navDiary,
+                                textColor = palette.textPrimary,
+                                onClick = {
+                                    showQuickActionsMenu = false
+                                    viewModel.navigateTo(AppScreen.DIARY)
+                                }
+                            )
+                            QuickMenuItem(
+                                icon = Icons.Default.AutoAwesome,
+                                label = strings.navSmartPlan,
+                                textColor = palette.textPrimary,
+                                onClick = {
+                                    showQuickActionsMenu = false
+                                    viewModel.navigateTo(AppScreen.SMART_PLAN)
+                                }
+                            )
+                            QuickMenuItem(
+                                icon = Icons.Default.EmojiEvents,
+                                label = strings.navAchievements,
+                                textColor = palette.textPrimary,
+                                onClick = {
+                                    showQuickActionsMenu = false
+                                    viewModel.navigateTo(AppScreen.ACHIEVEMENTS)
                                 }
                             )
                             QuickMenuItem(
@@ -955,6 +1072,91 @@ fun DashboardScreen(
                 )
             }
 
+            // 7b. Compact Smart Companion & XP Card
+            item(key = "smart_companion_card") {
+                val topHint = smartSnapshot.suggestions.firstOrNull()
+                Surface(
+                    onClick = { viewModel.navigateTo(AppScreen.SMART_PLAN) },
+                    color = palette.surface,
+                    shape = RoundedCornerShape(AppRadii.lg),
+                    border = BorderStroke(1.dp, palette.cardBorder),
+                    shadowElevation = if (palette.isDark) 0.dp else 1.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dashboard_smart_companion_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(palette.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AutoAwesome,
+                                contentDescription = strings.navSmartPlan,
+                                tint = palette.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = topHint?.title ?: strings.smartNextActivityLabel,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = topHint?.detail ?: smartSnapshot.nextActivityHeadline,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            onClick = { viewModel.navigateTo(AppScreen.ACHIEVEMENTS) },
+                            color = AppStatusColors.Warning.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("dashboard_xp_chip")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.EmojiEvents,
+                                    contentDescription = strings.navAchievements,
+                                    tint = AppStatusColors.Warning,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = "${achievementOverview.totalXp} XP",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AppStatusColors.Warning
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // 8. Scheduled Test Countdown Banner
             if (nextOfficialTest != null) {
                 item(key = "official_test_banner") {
@@ -1274,10 +1476,7 @@ fun DashboardScreen(
     if (showFreeVenuesDialog && isIfmUser) {
         FreeVenuesDialog(
             university = profile.university,
-            programs = programs,
-            localTimetables = timetables,
-            cloudIfmTimetables = ifmCampusTimetables,
-            isSyncing = isSyncingIfmVenues,
+            syncState = ifmVenuesState,
             isTimetableSuspended = profile.isTimetableSuspended,
             suspensionMessage = profile.timetableSuspensionMessage,
             onRefreshLive = { force -> viewModel.refreshIfmCampusVenues(force) },

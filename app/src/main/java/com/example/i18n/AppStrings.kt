@@ -266,6 +266,184 @@ interface AppStrings {
     val remindersSoundLabel: String
     val remindersDueAt: (String) -> String
     val remindersFullAlarmBadge: String
+    val remindersPopUpBadge: String
+    val remindersAlertModeLabel: String
+    val remindersAlertFullScreen: String
+    val remindersAlertPopUp: String
+    val remindersFullScreenPermissionNote: String
+    val remindersEnableFullScreen: String
+    val remindersChooseDeviceAudio: String
+    val remindersAudioImportFailed: String
+    val remindersStopPreview: String
+    val remindersAlarmPhotoLabel: String
+    val remindersChooseAlarmPhoto: String
+    val remindersRemovePhoto: String
+    val remindersPhotoFailed: String
+    val calendarTapToOpenHint: String
+
+    // Phase 2: Personal Library & Academic Notes
+    val navLibrary: String
+    val quickActionLibrarySub: String
+    val navNotes: String
+    val quickActionNotesSub: String
+    val libraryTitle: String
+    val librarySubtitle: String
+    val libraryTabMyPdfs: String
+    val libraryTabAdminUploads: String
+    val libraryImportPdf: String
+    val librarySearchHint: String
+    val libraryEmptyLocalTitle: String
+    val libraryEmptyLocalBody: String
+    val libraryEmptyAdminTitle: String
+    val libraryEmptyAdminBody: String
+    val libraryCatAll: String
+    val libraryCatExam: String
+    val libraryCatAssignment: String
+    val libraryCatNotes: String
+    val libraryCatGuide: String
+    val libraryCatBook: String
+    val libraryDownload: String
+    val librarySavedOffline: String
+    val libraryOpenExternal: String
+    val libraryPageLabel: (Int, Int) -> String
+    val libraryJumpToPage: String
+    val libraryPdfErrorTitle: String
+    val libraryPdfErrorBody: String
+    val libraryNoExternalApp: String
+    val libraryDeleteTitle: String
+    val libraryDeleteBody: String
+    val libraryImportDetailsTitle: String
+    val libraryDocTitleLabel: String
+    val libraryCourseCodeLabel: String
+    val libraryCategoryLabel: String
+    val libraryOfflineCatalogNote: String
+    val libraryResumePage: (Int) -> String
+    val notesTitle: String
+    val notesSubtitle: String
+    val notesNewNote: String
+    val notesEditNote: String
+    val notesSearchHint: String
+    val notesEmptyTitle: String
+    val notesEmptyBody: String
+    val notesPinnedSection: String
+    val notesOthersSection: String
+    val notesTitleHint: String
+    val notesBodyHint: String
+    val notesChecklistLabel: String
+    val notesAddChecklistItem: String
+    val notesCourseCodeLabel: String
+    val notesLinkedDocLabel: String
+    val notesNoLinkedDoc: String
+    val notesColorLabel: String
+    val notesSyncLabel: String
+    val notesSyncDone: String
+    val notesPendingSyncBadge: String
+    val notesDeleteTitle: String
+    val notesDeleteBody: String
+    val notesPin: String
+    val notesUnpin: String
+
+    // Phase 3: Personal Goals, Private Diary & Habit Tracker
+    val navGoals: String
+    val quickActionGoalsSub: String
+    val navDiary: String
+    val quickActionDiarySub: String
+    val navHabits: String
+    val quickActionHabitsSub: String
+    val goalsTitle: String
+    val goalsSubtitle: String
+    val goalsNew: String
+    val goalsEdit: String
+    val goalsEmptyTitle: String
+    val goalsEmptyBody: String
+    val goalsTitleHint: String
+    val goalsDescHint: String
+    val goalsCategoryLabel: String
+    val goalsTargetLabel: String
+    val goalsCurrentLabel: String
+    val goalsUnitLabel: String
+    val goalsMilestonesLabel: String
+    val goalsAddMilestone: String
+    val goalsMarkDone: String
+    val goalsCompletedSection: String
+    val goalsActiveSection: String
+    val goalsSyncDone: String
+    val goalsOfflineNote: String
+    val goalsDeleteTitle: String
+    val goalsDeleteBody: String
+    val diaryTitle: String
+    val diarySubtitle: String
+    val diaryDeviceOnlyBadge: String
+    val diaryNewEntry: String
+    val diaryEditEntry: String
+    val diaryEmptyTitle: String
+    val diaryEmptyBody: String
+    val diaryTitleHint: String
+    val diaryBodyHint: String
+    val diaryMoodLabel: String
+    val diaryAddPhoto: String
+    val diaryRemovePhoto: String
+    val diaryLockSettings: String
+    val diaryUnlockTitle: String
+    val diaryUnlockBody: String
+    val diaryEnterPinHint: String
+    val diaryPinInvalid: String
+    val diaryPinWrong: String
+    val diarySetPin: String
+    val diaryRemovePin: String
+    val diaryUseDeviceLock: String
+    val diaryUseDeviceLockButton: String
+    val diaryNoDeviceLockNote: String
+    val diaryUnlockButton: String
+    val diaryDeleteTitle: String
+    val diaryDeleteBody: String
+    val habitsTitle: String
+    val habitsSubtitle: String
+    val habitsNew: String
+    val habitsEdit: String
+    val habitsEmptyTitle: String
+    val habitsEmptyBody: String
+    val habitsTitleHint: String
+    val habitsCategoryLabel: String
+    val habitsPreferredTimeLabel: String
+    val habitsDaysLabel: String
+    val habitsStreakLabel: (Int) -> String
+    val habitsBestLabel: (Int) -> String
+    val habitsLast7Label: (Int) -> String
+    val habitsBestHourLearned: (String) -> String
+    val habitsSyncDone: String
+    val habitsDeleteTitle: String
+    val habitsDeleteBody: String
+    // Phase 4: Smart Companion & Achievements
+    val navSmartPlan: String
+    val quickActionSmartPlanSub: String
+    val navAchievements: String
+    val quickActionAchievementsSub: String
+    val smartPlanTitle: String
+    val smartPlanSubtitle: String
+    val smartNextActivityLabel: String
+    val smartPeakHourLabel: String
+    val smartPeakHourLearning: String
+    val smartStudyWindowsTitle: String
+    val smartNoWindows: String
+    val smartSuggestionsTitle: String
+    val smartNoSuggestions: String
+    val smartMorningSummaryTitle: String
+    val smartEveningSummaryTitle: String
+    val smartNotificationsToggle: String
+    val smartNotificationsSub: String
+    val smartDismiss: String
+    val smartOpen: String
+    val achievementsTitle: String
+    val achievementsSubtitle: String
+    val achievementsTotalXp: String
+    val achievementsRankLabel: String
+    val achievementsBadgesTitle: String
+    val achievementsUnlockedCount: (Int, Int) -> String
+    val achievementsStreakCardTitle: String
+    val achievementsFreezesLabel: (Int, Int) -> String
+    val achievementsFreezeRewardNote: String
+    val achievementsSyncDone: String
     val catAssignment: String
     val catExam: String
     val catMeeting: String
@@ -277,6 +455,7 @@ interface AppStrings {
     val alarmSnooze5: String
     val alarmSnooze10: String
     val alarmSnooze15: String
+    val alarmSnoozeMinutesLabel: (Int) -> String
     val alarmStop: String
     val alarmDismissDone: String
     val alarmSnoozedToast: (Int) -> String
@@ -670,6 +849,23 @@ interface AppStrings {
     val freeVenuesTightWindow: (String) -> String
     val freeVenuesLiveSynced: String
     val freeVenuesOfflineFallback: String
+    val freeVenuesSyncing: String
+    val freeVenuesOfflineNeedSyncTitle: String
+    val freeVenuesOfflineNeedSync: String
+    val freeVenuesSyncFailedUsingCache: String
+    val freeVenuesRetry: String
+    val freeVenuesTodayLabel: String
+    val freeVenuesSyncedStreams: (String, Int) -> String
+    val freeVenuesJustNow: String
+    val freeVenuesMinutesAgo: (Long) -> String
+    val freeVenuesHoursAgo: (Long) -> String
+    val freeVenuesDaysAgo: (Long) -> String
+    val freeVenuesSlotFree: (String, String) -> String
+    val freeVenuesNextAt: (String) -> String
+    val freeVenuesExpiredTitle: String
+    val freeVenuesExpiredBody: String
+    val freeVenuesExamScheduleActive: String
+    val freeVenuesFooterNote: String
 
     // Native Anonymous Feedback & Invite Classmates Share
     val feedbackButtonLabel: String
@@ -946,6 +1142,184 @@ object EnglishStrings : AppStrings {
     override val remindersSoundLabel = "Alarm Ringtone"
     override val remindersDueAt: (String) -> String = { formatted -> "Due: $formatted" }
     override val remindersFullAlarmBadge = "Full-Screen Alarm"
+    override val remindersPopUpBadge = "Pop-up Alert"
+    override val remindersAlertModeLabel = "Alert style"
+    override val remindersAlertFullScreen = "Full-screen alarm"
+    override val remindersAlertPopUp = "Pop-up notification"
+    override val remindersFullScreenPermissionNote = "Allow full-screen alerts in Android settings so this alarm can open over the lock screen. Otherwise it will show as a pop-up."
+    override val remindersEnableFullScreen = "Allow full-screen"
+    override val remindersChooseDeviceAudio = "Choose audio from device"
+    override val remindersAudioImportFailed = "Couldn't use that audio file. Try an MP3, WAV, M4A, or OGG under 20 MB."
+    override val remindersStopPreview = "Stop preview"
+    override val remindersAlarmPhotoLabel = "Alarm background photo (optional)"
+    override val remindersChooseAlarmPhoto = "Choose photo"
+    override val remindersRemovePhoto = "Remove photo"
+    override val remindersPhotoFailed = "Couldn't load that image. Please choose another photo."
+    override val calendarTapToOpenHint = "Tap any item to open"
+
+    // Phase 2: Personal Library & Academic Notes
+    override val navLibrary = "Library"
+    override val quickActionLibrarySub = "Local PDFs & admin resources"
+    override val navNotes = "Notes"
+    override val quickActionNotesSub = "Synced notes & checklists"
+    override val libraryTitle = "Personal Library"
+    override val librarySubtitle = "Your PDFs & curated study materials"
+    override val libraryTabMyPdfs = "My PDFs"
+    override val libraryTabAdminUploads = "Admin Uploads"
+    override val libraryImportPdf = "Import PDF"
+    override val librarySearchHint = "Search title or course code..."
+    override val libraryEmptyLocalTitle = "Your library is empty"
+    override val libraryEmptyLocalBody = "Import lecture slides, past papers, or assignments from your device to read offline anytime."
+    override val libraryEmptyAdminTitle = "No shared PDFs yet"
+    override val libraryEmptyAdminBody = "Curated exams, guides, and notes uploaded by your admin will appear here."
+    override val libraryCatAll = "All"
+    override val libraryCatExam = "Exams"
+    override val libraryCatAssignment = "Assignments"
+    override val libraryCatNotes = "Notes"
+    override val libraryCatGuide = "Guides"
+    override val libraryCatBook = "Books"
+    override val libraryDownload = "Save offline"
+    override val librarySavedOffline = "Saved offline"
+    override val libraryOpenExternal = "Open externally"
+    override val libraryPageLabel = { current: Int, total: Int -> "Page $current of $total" }
+    override val libraryJumpToPage = "Jump to page"
+    override val libraryPdfErrorTitle = "Can't preview this PDF"
+    override val libraryPdfErrorBody = "This file may be password-protected or corrupted. You can still try opening it in another PDF app."
+    override val libraryNoExternalApp = "No PDF viewer app found on this device."
+    override val libraryDeleteTitle = "Remove PDF?"
+    override val libraryDeleteBody = "This removes the saved copy from your device library."
+    override val libraryImportDetailsTitle = "Save PDF to Library"
+    override val libraryDocTitleLabel = "Document title"
+    override val libraryCourseCodeLabel = "Course code (optional)"
+    override val libraryCategoryLabel = "Category"
+    override val libraryOfflineCatalogNote = "Could not refresh shared uploads right now. Showing your offline library."
+    override val libraryResumePage = { page: Int -> "Resume p.$page" }
+    override val notesTitle = "Study Notes"
+    override val notesSubtitle = "Checklists, course tags & PDF links"
+    override val notesNewNote = "New note"
+    override val notesEditNote = "Edit note"
+    override val notesSearchHint = "Search notes or course code..."
+    override val notesEmptyTitle = "No notes yet"
+    override val notesEmptyBody = "Capture lecture summaries, checklists, and link them to your courses or PDFs."
+    override val notesPinnedSection = "Pinned"
+    override val notesOthersSection = "All notes"
+    override val notesTitleHint = "Note title"
+    override val notesBodyHint = "Write key points, formulas, or reminders..."
+    override val notesChecklistLabel = "Checklist"
+    override val notesAddChecklistItem = "Add item"
+    override val notesCourseCodeLabel = "Course code (optional)"
+    override val notesLinkedDocLabel = "Link library PDF (optional)"
+    override val notesNoLinkedDoc = "None"
+    override val notesColorLabel = "Color tag"
+    override val notesSyncLabel = "Sync notes"
+    override val notesSyncDone = "Notes synced"
+    override val notesPendingSyncBadge = "Offline"
+    override val notesDeleteTitle = "Delete note?"
+    override val notesDeleteBody = "This note will be removed from your account."
+    override val notesPin = "Pin note"
+    override val notesUnpin = "Unpin note"
+
+    // Phase 3: Personal Goals, Private Diary & Habit Tracker
+    override val navGoals = "Goals"
+    override val quickActionGoalsSub = "Milestones & progress"
+    override val navDiary = "Diary"
+    override val quickActionDiarySub = "Private, device-only journal"
+    override val navHabits = "Habits"
+    override val quickActionHabitsSub = "Daily streaks & learning"
+    override val goalsTitle = "Personal Goals"
+    override val goalsSubtitle = "Track targets, milestones & growth"
+    override val goalsNew = "New goal"
+    override val goalsEdit = "Edit goal"
+    override val goalsEmptyTitle = "No goals yet"
+    override val goalsEmptyBody = "Set academic, fitness, or personal goals with milestones and watch your progress climb."
+    override val goalsTitleHint = "Goal title"
+    override val goalsDescHint = "Why does this matter? (optional)"
+    override val goalsCategoryLabel = "Category"
+    override val goalsTargetLabel = "Target"
+    override val goalsCurrentLabel = "Current"
+    override val goalsUnitLabel = "Unit"
+    override val goalsMilestonesLabel = "Milestones"
+    override val goalsAddMilestone = "Add step"
+    override val goalsMarkDone = "Mark completed"
+    override val goalsCompletedSection = "Completed"
+    override val goalsActiveSection = "Active goals"
+    override val goalsSyncDone = "Goals synced"
+    override val goalsOfflineNote = "Offline"
+    override val goalsDeleteTitle = "Delete goal?"
+    override val goalsDeleteBody = "This goal will be removed from your account."
+    override val diaryTitle = "Personal Diary"
+    override val diarySubtitle = "Private reflections stored only on this phone"
+    override val diaryDeviceOnlyBadge = "Device-only · Never uploaded"
+    override val diaryNewEntry = "New entry"
+    override val diaryEditEntry = "Edit entry"
+    override val diaryEmptyTitle = "Your private diary is empty"
+    override val diaryEmptyBody = "Write freely — entries and photos never leave your device."
+    override val diaryTitleHint = "Entry title (optional)"
+    override val diaryBodyHint = "How was your day? What's on your mind?"
+    override val diaryMoodLabel = "Mood"
+    override val diaryAddPhoto = "Add photo"
+    override val diaryRemovePhoto = "Remove photo"
+    override val diaryLockSettings = "Diary lock"
+    override val diaryUnlockTitle = "Diary locked"
+    override val diaryUnlockBody = "Enter your PIN or use your device screen lock to open your private entries."
+    override val diaryEnterPinHint = "4–6 digit PIN"
+    override val diaryPinInvalid = "PIN must be 4 to 6 digits."
+    override val diaryPinWrong = "Incorrect PIN. Try again."
+    override val diarySetPin = "Set PIN"
+    override val diaryRemovePin = "Remove PIN"
+    override val diaryUseDeviceLock = "Require device screen lock / fingerprint"
+    override val diaryUseDeviceLockButton = "Unlock with device lock"
+    override val diaryNoDeviceLockNote = "No screen lock is set on this device. You can still protect your diary with a PIN above."
+    override val diaryUnlockButton = "Unlock"
+    override val diaryDeleteTitle = "Delete entry?"
+    override val diaryDeleteBody = "This private entry will be permanently deleted from this device."
+    override val habitsTitle = "Habit Tracker"
+    override val habitsSubtitle = "Build consistency & learn your best hours"
+    override val habitsNew = "New habit"
+    override val habitsEdit = "Edit habit"
+    override val habitsEmptyTitle = "No habits yet"
+    override val habitsEmptyBody = "Create daily habits — the app learns your best times to help you stay consistent."
+    override val habitsTitleHint = "Habit name"
+    override val habitsCategoryLabel = "Category"
+    override val habitsPreferredTimeLabel = "Preferred time (HH:mm)"
+    override val habitsDaysLabel = "Repeat days"
+    override val habitsStreakLabel = { days: Int -> "${days}d streak" }
+    override val habitsBestLabel = { days: Int -> "Best ${days}d" }
+    override val habitsLast7Label = { done: Int -> "$done/7 days" }
+    override val habitsBestHourLearned = { hour: String -> "Best around $hour" }
+    override val habitsSyncDone = "Habits synced"
+    override val habitsDeleteTitle = "Delete habit?"
+    override val habitsDeleteBody = "This habit will be removed from your account."
+    // Phase 4: Smart Companion & Achievements
+    override val navSmartPlan = "Smart Plan"
+    override val quickActionSmartPlanSub = "Daily plan, free gaps & nudges"
+    override val navAchievements = "Achievements"
+    override val quickActionAchievementsSub = "XP, ranks, badges & streak freezes"
+    override val smartPlanTitle = "Smart Plan"
+    override val smartPlanSubtitle = "On-device schedule insights & focus windows"
+    override val smartNextActivityLabel = "Predicted Next Activity"
+    override val smartPeakHourLabel = "Peak productivity hour"
+    override val smartPeakHourLearning = "Still learning your rhythm (3+ logs needed)"
+    override val smartStudyWindowsTitle = "Free Study Windows"
+    override val smartNoWindows = "No open 45+ min gaps left today."
+    override val smartSuggestionsTitle = "Smart Suggestions"
+    override val smartNoSuggestions = "You're all caught up right now."
+    override val smartMorningSummaryTitle = "Morning Plan Preview"
+    override val smartEveningSummaryTitle = "Evening Summary Preview"
+    override val smartNotificationsToggle = "Smart daily notifications"
+    override val smartNotificationsSub = "Max 1 morning plan & 1 evening summary (quiet 22:00–06:00)"
+    override val smartDismiss = "Dismiss"
+    override val smartOpen = "Open"
+    override val achievementsTitle = "Achievements"
+    override val achievementsSubtitle = "XP, student ranks & streak freeze bonuses"
+    override val achievementsTotalXp = "Total XP"
+    override val achievementsRankLabel = "Current rank"
+    override val achievementsBadgesTitle = "Milestone Badges"
+    override val achievementsUnlockedCount = { unlocked: Int, total: Int -> "$unlocked/$total unlocked" }
+    override val achievementsStreakCardTitle = "Streak & Freeze Shield"
+    override val achievementsFreezesLabel = { count: Int, max: Int -> "$count/$max freezes ready" }
+    override val achievementsFreezeRewardNote = "Unlocking 7-day & 14-day badges awards a bonus Streak Freeze."
+    override val achievementsSyncDone = "Progress synced"
     override val catAssignment = "Assignment"
     override val catExam = "Exam"
     override val catMeeting = "Meeting"
@@ -957,6 +1331,7 @@ object EnglishStrings : AppStrings {
     override val alarmSnooze5 = "Snooze 5m"
     override val alarmSnooze10 = "Snooze 10m"
     override val alarmSnooze15 = "Snooze 15m"
+    override val alarmSnoozeMinutesLabel: (Int) -> String = { m -> "Snooze $m minutes" }
     override val alarmStop = "Stop Alarm"
     override val alarmDismissDone = "Dismiss & Mark Done"
     override val alarmSnoozedToast: (Int) -> String = { m -> "Snoozed for $m minutes" }
@@ -1207,7 +1582,7 @@ object EnglishStrings : AppStrings {
     override val freeVenuesTitle = "IFM Free Venues"
     override val comingSoonBadge = "IFM"
     override val freeVenuesDialogTitle = "IFM Free Venues"
-    override val freeVenuesDialogBody = "Empty rooms, halls, theatres & labs computed across all 84 IFM Main Campus streams."
+    override val freeVenuesDialogBody = "IFM Main Campus classrooms, Maktaba halls & theatres from the latest timetable release."
     override val gotItLabel = "Got It"
     override val reportErrorBadge = "DIRECT"
     override val reportErrorCardLabel = "Report Error"
@@ -1388,7 +1763,7 @@ object EnglishStrings : AppStrings {
     override val freeVenuesHideOccupied = "Hide occupied"
     override val freeVenuesFreeAllDay = "Free rest of the day"
     override val freeVenuesFreeUntil: (String) -> String = { t -> "Free until $t" }
-    override val freeVenuesBusyUntil: (String) -> String = { t -> "In class until $t" }
+    override val freeVenuesBusyUntil: (String) -> String = { t -> "Busy until $t" }
     override val freeVenuesNoData = "No scheduled venue data found for IFM yet."
     override val freeVenuesCatAll = "All"
     override val freeVenuesCatRooms = "Rooms"
@@ -1399,8 +1774,27 @@ object EnglishStrings : AppStrings {
         if (until != null) "Free for $dur (until $until)" else "Free for $dur"
     }
     override val freeVenuesTightWindow: (String) -> String = { dur -> "Next class in $dur" }
-    override val freeVenuesLiveSynced = "Live IFM cloud"
-    override val freeVenuesOfflineFallback = "Offline IFM catalog"
+    override val freeVenuesLiveSynced = "Latest IFM release"
+    override val freeVenuesOfflineFallback = "Cached snapshot"
+    override val freeVenuesSyncing = "Syncing..."
+    override val freeVenuesOfflineNeedSyncTitle = "Internet needed for first load"
+    override val freeVenuesOfflineNeedSync = "Connect to the internet once to download the latest IFM Main Campus timetable snapshot."
+    override val freeVenuesSyncFailedUsingCache = "Offline — showing your last synced IFM snapshot."
+    override val freeVenuesRetry = "Retry"
+    override val freeVenuesTodayLabel = "Today"
+    override val freeVenuesSyncedStreams: (String, Int) -> String = { ago, count ->
+        "Synced $ago • $count active streams"
+    }
+    override val freeVenuesJustNow = "just now"
+    override val freeVenuesMinutesAgo: (Long) -> String = { m -> "${m}m ago" }
+    override val freeVenuesHoursAgo: (Long) -> String = { h -> "${h}h ago" }
+    override val freeVenuesDaysAgo: (Long) -> String = { d -> "${d}d ago" }
+    override val freeVenuesSlotFree: (String, String) -> String = { start, end -> "Free $start–$end" }
+    override val freeVenuesNextAt: (String) -> String = { t -> "Next at $t" }
+    override val freeVenuesExpiredTitle = "Awaiting updated timetable"
+    override val freeVenuesExpiredBody = "The latest exam schedule has ended and regular lectures have not been restored yet. Tap refresh once the new timetable is published."
+    override val freeVenuesExamScheduleActive = "Exact-date exam schedule"
+    override val freeVenuesFooterNote = "Based on scheduled sessions across active IFM Main Campus streams. Unscheduled meetings or last-minute room swaps may not appear."
 
     override val feedbackButtonLabel = "Send Anonymous Feedback"
     override val feedbackButtonSub = "Share honest ideas or concerns privately — no name or phone is sent"
@@ -1682,6 +2076,184 @@ object SwahiliStrings : AppStrings {
     override val remindersSoundLabel = "Mlilo wa Kengele"
     override val remindersDueAt: (String) -> String = { formatted -> "Muda: $formatted" }
     override val remindersFullAlarmBadge = "Kengele ya Skrini Nzima"
+    override val remindersPopUpBadge = "Arifa ya Ibukizi"
+    override val remindersAlertModeLabel = "Aina ya arifa"
+    override val remindersAlertFullScreen = "Kengele ya skrini nzima"
+    override val remindersAlertPopUp = "Arifa ya ibukizi"
+    override val remindersFullScreenPermissionNote = "Ruhusu arifa za skrini nzima kwenye mipangilio ya Android ili kengele ifunguke juu ya skrini iliyofungwa. Vinginevyo itatokea kama arifa ya juu."
+    override val remindersEnableFullScreen = "Ruhusu skrini nzima"
+    override val remindersChooseDeviceAudio = "Chagua sauti kutoka simuni"
+    override val remindersAudioImportFailed = "Imeshindikana kutumia faili hii ya sauti. Jaribu MP3, WAV, M4A au OGG chini ya MB 20."
+    override val remindersStopPreview = "Simamisha sauti"
+    override val remindersAlarmPhotoLabel = "Picha ya mandharinyuma ya kengele (hiari)"
+    override val remindersChooseAlarmPhoto = "Chagua picha"
+    override val remindersRemovePhoto = "Ondoa picha"
+    override val remindersPhotoFailed = "Imeshindikana kupakia picha hii. Tafadhali chagua nyingine."
+    override val calendarTapToOpenHint = "Gusa kipengele chochote kufungua"
+
+    // Phase 2: Personal Library & Academic Notes
+    override val navLibrary = "Maktaba"
+    override val quickActionLibrarySub = "PDF zako na za msimamizi"
+    override val navNotes = "Daftari"
+    override val quickActionNotesSub = "Maelezo na orodha hakiki"
+    override val libraryTitle = "Maktaba Binafsi"
+    override val librarySubtitle = "PDF zako na nyenzo za masomo"
+    override val libraryTabMyPdfs = "PDF Zangu"
+    override val libraryTabAdminUploads = "Za Msimamizi"
+    override val libraryImportPdf = "Ingiza PDF"
+    override val librarySearchHint = "Tafuta kichwa au msimbo wa somo..."
+    override val libraryEmptyLocalTitle = "Maktaba yako haina faili"
+    override val libraryEmptyLocalBody = "Ingiza slaidi za mihadhara, mitihani ya zamani, au kazi kutoka kwenye simu yako ili kusoma nje ya mtandao."
+    override val libraryEmptyAdminTitle = "Hakuna PDF zilizoshirikiwa bado"
+    override val libraryEmptyAdminBody = "Mitihani, miongozo, na maelezo yaliyopakiwa na msimamizi wako yataonekana hapa."
+    override val libraryCatAll = "Zote"
+    override val libraryCatExam = "Mitihani"
+    override val libraryCatAssignment = "Kazi"
+    override val libraryCatNotes = "Maelezo"
+    override val libraryCatGuide = "Miongozo"
+    override val libraryCatBook = "Vitabu"
+    override val libraryDownload = "Hifadhi nje ya mtandao"
+    override val librarySavedOffline = "Imehifadhiwa"
+    override val libraryOpenExternal = "Fungua nje"
+    override val libraryPageLabel = { current: Int, total: Int -> "Ukurasa $current kati ya $total" }
+    override val libraryJumpToPage = "Ruka kwenda ukurasa"
+    override val libraryPdfErrorTitle = "Imeshindikana kufungua PDF hii"
+    override val libraryPdfErrorBody = "Faili hii inaweza kuwa na nenosiri au imeharibika. Unaweza kujaribu kuifungua kwenye programu nyingine ya PDF."
+    override val libraryNoExternalApp = "Hakuna programu ya kusoma PDF iliyopatikana kwenye simu hii."
+    override val libraryDeleteTitle = "Ondoa PDF?"
+    override val libraryDeleteBody = "Hii itaondoa nakala iliyohifadhiwa kwenye maktaba ya simu yako."
+    override val libraryImportDetailsTitle = "Hifadhi PDF Maktabani"
+    override val libraryDocTitleLabel = "Kichwa cha faili"
+    override val libraryCourseCodeLabel = "Msimbo wa somo (hiari)"
+    override val libraryCategoryLabel = "Kundi"
+    override val libraryOfflineCatalogNote = "Imeshindikana kusasisha faili za msimamizi sasa. Unaona maktaba yako ya nje ya mtandao."
+    override val libraryResumePage = { page: Int -> "Endelea uk.$page" }
+    override val notesTitle = "Daftari la Masomo"
+    override val notesSubtitle = "Orodha hakiki, masomo na viungo vya PDF"
+    override val notesNewNote = "Andika mapya"
+    override val notesEditNote = "Hariri maelezo"
+    override val notesSearchHint = "Tafuta maelezo au msimbo wa somo..."
+    override val notesEmptyTitle = "Hakuna maelezo bado"
+    override val notesEmptyBody = "Hifadhi muhtasari wa mihadhara, orodha hakiki, na uziunganishe na masomo au PDF zako."
+    override val notesPinnedSection = "Yaliyobandikwa"
+    override val notesOthersSection = "Maelezo yote"
+    override val notesTitleHint = "Kichwa cha maelezo"
+    override val notesBodyHint = "Andika hoja kuu, kanuni, au vikumbusho..."
+    override val notesChecklistLabel = "Orodha hakiki"
+    override val notesAddChecklistItem = "Ongeza kipengele"
+    override val notesCourseCodeLabel = "Msimbo wa somo (hiari)"
+    override val notesLinkedDocLabel = "Unganisha PDF ya maktaba (hiari)"
+    override val notesNoLinkedDoc = "Hakuna"
+    override val notesColorLabel = "Lebo ya rangi"
+    override val notesSyncLabel = "Sawazisha maelezo"
+    override val notesSyncDone = "Maelezo yamesawazishwa"
+    override val notesPendingSyncBadge = "Nje ya mtandao"
+    override val notesDeleteTitle = "Futa maelezo?"
+    override val notesDeleteBody = "Maelezo haya yataondolewa kwenye akaunti yako."
+    override val notesPin = "Bandika maelezo"
+    override val notesUnpin = "Ondoa mbandiko"
+
+    // Phase 3: Personal Goals, Private Diary & Habit Tracker
+    override val navGoals = "Malengo"
+    override val quickActionGoalsSub = "Hatua na maendeleo"
+    override val navDiary = "Shajara"
+    override val quickActionDiarySub = "Binafsi · Kwenye simu hii tu"
+    override val navHabits = "Tabia"
+    override val quickActionHabitsSub = "Mfululizo na ujifunzaji"
+    override val goalsTitle = "Malengo Binafsi"
+    override val goalsSubtitle = "Fuatilia shabaha, hatua na ukuaji"
+    override val goalsNew = "Lengo jipya"
+    override val goalsEdit = "Hariri lengo"
+    override val goalsEmptyTitle = "Hakuna malengo bado"
+    override val goalsEmptyBody = "Weka malengo ya masomo, afya, au binafsi pamoja na hatua zake."
+    override val goalsTitleHint = "Kichwa cha lengo"
+    override val goalsDescHint = "Kwa nini ni muhimu? (hiari)"
+    override val goalsCategoryLabel = "Kundi"
+    override val goalsTargetLabel = "Shabaha"
+    override val goalsCurrentLabel = "Sasa"
+    override val goalsUnitLabel = "Kipimo"
+    override val goalsMilestonesLabel = "Hatua"
+    override val goalsAddMilestone = "Ongeza hatua"
+    override val goalsMarkDone = "Weka kuwa imekamilika"
+    override val goalsCompletedSection = "Yaliyokamilika"
+    override val goalsActiveSection = "Malengo yanayoendelea"
+    override val goalsSyncDone = "Malengo yamesawazishwa"
+    override val goalsOfflineNote = "Nje ya mtandao"
+    override val goalsDeleteTitle = "Futa lengo?"
+    override val goalsDeleteBody = "Lengo hili litaondolewa kwenye akaunti yako."
+    override val diaryTitle = "Shajara Binafsi"
+    override val diarySubtitle = "Maandishi ya siri yaliyohifadhiwa kwenye simu hii tu"
+    override val diaryDeviceOnlyBadge = "Kwenye simu hii tu · Haipakiwi"
+    override val diaryNewEntry = "Andiko jipya"
+    override val diaryEditEntry = "Hariri andiko"
+    override val diaryEmptyTitle = "Shajara yako iko tupu"
+    override val diaryEmptyBody = "Andika kwa uhuru — maandishi na picha hazitoki kwenye simu yako."
+    override val diaryTitleHint = "Kichwa (hiari)"
+    override val diaryBodyHint = "Siku yako ilikuwaje? Unafikiria nini?"
+    override val diaryMoodLabel = "Hisia"
+    override val diaryAddPhoto = "Ongeza picha"
+    override val diaryRemovePhoto = "Ondoa picha"
+    override val diaryLockSettings = "Kufuli ya shajara"
+    override val diaryUnlockTitle = "Shajara imefungwa"
+    override val diaryUnlockBody = "Weka PIN yako au tumia kufuli ya simu kufungua maandishi yako ya siri."
+    override val diaryEnterPinHint = "PIN ya tarakimu 4–6"
+    override val diaryPinInvalid = "PIN lazima iwe tarakimu 4 hadi 6."
+    override val diaryPinWrong = "PIN si sahihi. Jaribu tena."
+    override val diarySetPin = "Weka PIN"
+    override val diaryRemovePin = "Ondoa PIN"
+    override val diaryUseDeviceLock = "Tumia kufuli ya simu / alama ya kidole"
+    override val diaryUseDeviceLockButton = "Fungua kwa kufuli ya simu"
+    override val diaryNoDeviceLockNote = "Simu hii haina kufuli ya skrini. Unaweza bado kulinda shajara kwa PIN hapo juu."
+    override val diaryUnlockButton = "Fungua"
+    override val diaryDeleteTitle = "Futa andiko?"
+    override val diaryDeleteBody = "Andiko hili litafutwa kabisa kwenye simu hii."
+    override val habitsTitle = "Kifuatilia Tabia"
+    override val habitsSubtitle = "Jenga uthabiti na ujifunze muda wako bora"
+    override val habitsNew = "Tabia mpya"
+    override val habitsEdit = "Hariri tabia"
+    override val habitsEmptyTitle = "Hakuna tabia bado"
+    override val habitsEmptyBody = "Tengeneza tabia za kila siku — programu hujifunza muda wako bora kukusaidia."
+    override val habitsTitleHint = "Jina la tabia"
+    override val habitsCategoryLabel = "Kundi"
+    override val habitsPreferredTimeLabel = "Muda unaopendelewa (HH:mm)"
+    override val habitsDaysLabel = "Siku za kurudia"
+    override val habitsStreakLabel = { days: Int -> "Mfululizo wa siku $days" }
+    override val habitsBestLabel = { days: Int -> "Bora siku $days" }
+    override val habitsLast7Label = { done: Int -> "$done/7 siku" }
+    override val habitsBestHourLearned = { hour: String -> "Bora karibu na $hour" }
+    override val habitsSyncDone = "Tabia zimesawazishwa"
+    override val habitsDeleteTitle = "Futa tabia?"
+    override val habitsDeleteBody = "Tabia hii itaondolewa kwenye akaunti yako."
+    // Phase 4: Smart Companion & Achievements
+    override val navSmartPlan = "Mpango Mahiri"
+    override val quickActionSmartPlanSub = "Ratiba ya leo, muda wazi na vidokezo"
+    override val navAchievements = "Mafanikio"
+    override val quickActionAchievementsSub = "XP, vyeo, medali na ngao ya mfululizo"
+    override val smartPlanTitle = "Mpango Mahiri"
+    override val smartPlanSubtitle = "Uchambuzi wa kifaa chako na madirisha ya kujisomea"
+    override val smartNextActivityLabel = "Shughuli Inayofuata"
+    override val smartPeakHourLabel = "Saa yako yenye ufanisi zaidi"
+    override val smartPeakHourLearning = "Bado inajifunza mwenendo wako (kumbukumbu 3+)"
+    override val smartStudyWindowsTitle = "Madirisha ya Kujisomea"
+    override val smartNoWindows = "Hakuna nafasi wazi ya dakika 45+ iliyobaki leo."
+    override val smartSuggestionsTitle = "Mapendekezo Mahiri"
+    override val smartNoSuggestions = "Umemaliza mapendekezo yote kwa sasa."
+    override val smartMorningSummaryTitle = "Muhtasari wa Asubuhi"
+    override val smartEveningSummaryTitle = "Muhtasari wa Jioni"
+    override val smartNotificationsToggle = "Arifa mahiri za kila siku"
+    override val smartNotificationsSub = "Upeo arifa 1 asubuhi na 1 jioni (kimya 22:00–06:00)"
+    override val smartDismiss = "Puuza"
+    override val smartOpen = "Fungua"
+    override val achievementsTitle = "Mafanikio"
+    override val achievementsSubtitle = "XP, vyeo vya wanafunzi na tuzo za mfululizo"
+    override val achievementsTotalXp = "Jumla ya XP"
+    override val achievementsRankLabel = "Cheo cha sasa"
+    override val achievementsBadgesTitle = "Medali za Hatua"
+    override val achievementsUnlockedCount = { unlocked: Int, total: Int -> "$unlocked/$total zimefunguliwa" }
+    override val achievementsStreakCardTitle = "Mfululizo na Ngao ya Freeze"
+    override val achievementsFreezesLabel = { count: Int, max: Int -> "Ngao $count/$max tayari" }
+    override val achievementsFreezeRewardNote = "Kufungua medali za siku 7 na 14 hutoa Ngao ya ziada ya Freeze."
+    override val achievementsSyncDone = "Maendeleo yamesawazishwa"
     override val catAssignment = "Kazi ya Somo"
     override val catExam = "Mtihani"
     override val catMeeting = "Mkutano"
@@ -1693,6 +2265,7 @@ object SwahiliStrings : AppStrings {
     override val alarmSnooze5 = "Ahirisha Dakika 5"
     override val alarmSnooze10 = "Ahirisha Dakika 10"
     override val alarmSnooze15 = "Ahirisha Dakika 15"
+    override val alarmSnoozeMinutesLabel: (Int) -> String = { m -> "Ahirisha kwa dakika $m" }
     override val alarmStop = "Zima Kengele"
     override val alarmDismissDone = "Funga na Weka Imekamilika"
     override val alarmSnoozedToast: (Int) -> String = { m -> "Imeahirishwa kwa dakika $m" }
@@ -1948,7 +2521,7 @@ object SwahiliStrings : AppStrings {
     override val freeVenuesTitle = "Kumbi Wazi za IFM"
     override val comingSoonBadge = "IFM TU"
     override val freeVenuesDialogTitle = "Kumbi Wazi za IFM"
-    override val freeVenuesDialogBody = "Vyumba, kumbi na maabara zilizo wazi kutoka mikondo yote 84 ya IFM Main Campus."
+    override val freeVenuesDialogBody = "Vyumba, kumbi za Maktaba na kumbi kuu za IFM Main Campus kutoka ratiba mpya zaidi."
     override val gotItLabel = "Nimeelewa"
     override val reportErrorBadge = "MOJA KWA MOJA"
     override val reportErrorCardLabel = "Ripoti Kosa"
@@ -2140,8 +2713,27 @@ object SwahiliStrings : AppStrings {
         if (until != null) "Wazi kwa $dur (hadi $until)" else "Wazi kwa $dur"
     }
     override val freeVenuesTightWindow: (String) -> String = { dur -> "Kipindi baada ya $dur" }
-    override val freeVenuesLiveSynced = "Ratiba halisi ya IFM"
-    override val freeVenuesOfflineFallback = "Ratiba ya ndani ya IFM"
+    override val freeVenuesLiveSynced = "Toleo jipya la IFM"
+    override val freeVenuesOfflineFallback = "Nakala iliyohifadhiwa"
+    override val freeVenuesSyncing = "Inasawazisha..."
+    override val freeVenuesOfflineNeedSyncTitle = "Mtandao unahitajika mara ya kwanza"
+    override val freeVenuesOfflineNeedSync = "Unganisha mtandao mara moja kupakua ratiba mpya ya IFM Main Campus."
+    override val freeVenuesSyncFailedUsingCache = "Nje ya mtandao — inaonyesha nakala ya mwisho ya IFM."
+    override val freeVenuesRetry = "Jaribu tena"
+    override val freeVenuesTodayLabel = "Leo"
+    override val freeVenuesSyncedStreams: (String, Int) -> String = { ago, count ->
+        "Imesawazishwa $ago • mikondo $count"
+    }
+    override val freeVenuesJustNow = "sasa hivi"
+    override val freeVenuesMinutesAgo: (Long) -> String = { m -> "dk $m zilizopita" }
+    override val freeVenuesHoursAgo: (Long) -> String = { h -> "saa $h zilizopita" }
+    override val freeVenuesDaysAgo: (Long) -> String = { d -> "siku $d zilizopita" }
+    override val freeVenuesSlotFree: (String, String) -> String = { start, end -> "Wazi $start–$end" }
+    override val freeVenuesNextAt: (String) -> String = { t -> "Kijacho saa $t" }
+    override val freeVenuesExpiredTitle = "Inasubiri ratiba mpya"
+    override val freeVenuesExpiredBody = "Ratiba ya mitihani imekamilika na vipindi vya kawaida bado havijarejeshwa. Gusa onyesha upya punde ratiba mpya itakapochapishwa."
+    override val freeVenuesExamScheduleActive = "Ratiba ya mitihani kwa tarehe"
+    override val freeVenuesFooterNote = "Inategemea vipindi vilivyopangwa kwenye mikondo hai ya IFM Main Campus. Mikutano isiyopangwa au mabadiliko ya ghafla yanaweza yasionekane."
 
     override val feedbackButtonLabel = "Tuma Maoni Bila Jina"
     override val feedbackButtonSub = "Tuma wazo au maoni kwa faragha — jina wala namba haitumwi"

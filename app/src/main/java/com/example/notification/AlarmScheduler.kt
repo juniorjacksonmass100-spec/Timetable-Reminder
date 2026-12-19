@@ -668,7 +668,9 @@ object AlarmScheduler {
             reminderId = reminder.id,
             reminderCategory = reminder.category,
             reminderPriority = reminder.priority,
-            useAlarmClockPriority = true
+            reminderAlertMode = reminder.alertMode,
+            reminderCustomPhotoPath = reminder.customPhotoPath,
+            useAlarmClockPriority = reminder.isFullScreenAlert
         )
         return requestCode
     }
@@ -721,6 +723,8 @@ object AlarmScheduler {
         reminderId: Long = -1L,
         reminderCategory: String = "",
         reminderPriority: String = "HIGH",
+        reminderAlertMode: String = ReminderItem.ALERT_MODE_FULL_SCREEN,
+        reminderCustomPhotoPath: String = "",
         isAssignmentReminder: Boolean = false,
         assignmentId: Long = -1L,
         isFocusComplete: Boolean = false,
@@ -740,6 +744,8 @@ object AlarmScheduler {
             putExtra(RoutineAlarmReceiver.EXTRA_REMINDER_ID, reminderId)
             putExtra(RoutineAlarmReceiver.EXTRA_REMINDER_CATEGORY, reminderCategory)
             putExtra(RoutineAlarmReceiver.EXTRA_REMINDER_PRIORITY, reminderPriority)
+            putExtra(RoutineAlarmReceiver.EXTRA_REMINDER_ALERT_MODE, reminderAlertMode)
+            putExtra(RoutineAlarmReceiver.EXTRA_REMINDER_CUSTOM_PHOTO_PATH, reminderCustomPhotoPath)
             putExtra(RoutineAlarmReceiver.EXTRA_IS_ASSIGNMENT_REMINDER, isAssignmentReminder)
             putExtra(RoutineAlarmReceiver.EXTRA_ASSIGNMENT_ID, assignmentId)
             putExtra(RoutineAlarmReceiver.EXTRA_IS_FOCUS_COMPLETE, isFocusComplete)

@@ -53,6 +53,7 @@ private enum class AdminTab(val label: String) {
     SESSIONS("Sessions"),
     CATALOG("Catalog"),
     NEWS("News"),
+    LIBRARY("Library"),
     FEEDBACK("Inbox")
 }
 
@@ -938,6 +939,13 @@ fun AdminPortalDialog(
                                     isBusy = isBusy,
                                     viewModel = viewModel,
                                     onBusyChange = { isBusy = it },
+                                    onStatusMessage = { statusMessage = it }
+                                )
+                            }
+
+                            AdminTab.LIBRARY -> {
+                                AdminLibraryTab(
+                                    adminToken = adminToken,
                                     onStatusMessage = { statusMessage = it }
                                 )
                             }

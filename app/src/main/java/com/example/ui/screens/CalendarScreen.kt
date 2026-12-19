@@ -18,9 +18,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.model.AssignmentEntity
 import com.example.data.model.ReminderItem
 import com.example.data.model.TimetableItem
@@ -28,6 +30,8 @@ import com.example.i18n.AppStrings
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.EditorialPhotoCard
+import com.example.ui.components.EditorialScrimMode
 import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.PremiumEmptyStateCard
 import com.example.ui.components.PremiumSurfaceCard
@@ -216,6 +220,16 @@ fun CalendarScreen(
                             bottomClearance = 24.dp + bottomNavPadding,
                             palette = palette,
                             strings = strings,
+                            onOpenClass = { viewModel.openTimetableForDay(selectedDayOfWeek) },
+                            onOpenAssignment = { asg ->
+                                val cat = if (asg.itemCategory.equals("ASSIGNMENT", ignoreCase = true)) {
+                                    "ASSIGNMENT"
+                                } else {
+                                    "EXAM"
+                                }
+                                viewModel.openAssignmentFromCalendar(asg.id, cat)
+                            },
+                            onOpenReminder = { rem -> viewModel.openReminderFromCalendar(rem.id) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -264,6 +278,16 @@ fun CalendarScreen(
                     bottomClearance = 24.dp + bottomNavPadding,
                     palette = palette,
                     strings = strings,
+                    onOpenClass = { viewModel.openTimetableForDay(selectedDayOfWeek) },
+                    onOpenAssignment = { asg ->
+                        val cat = if (asg.itemCategory.equals("ASSIGNMENT", ignoreCase = true)) {
+                            "ASSIGNMENT"
+                        } else {
+                            "EXAM"
+                        }
+                        viewModel.openAssignmentFromCalendar(asg.id, cat)
+                    },
+                    onOpenReminder = { rem -> viewModel.openReminderFromCalendar(rem.id) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -286,7 +310,17 @@ private fun CalendarMonthCard(
     onNextMonth: () -> Unit,
     onSelectDate: (Calendar) -> Unit
 ) {
-    PremiumSurfaceCard(contentPadding = 16.dp) {
+    EditorialPhotoCard(
+        backgroundImageRes = R.drawable.img_card_notebook_pen,
+        scrimMode = EditorialScrimMode.CENTER_SOFT,
+        imageAlpha = 0.48f,
+        shape = RoundedCornerShape(AppRadii.xl),
+        contentPadding = 16.dp
+    ) {
+        val onCardPrimary = palette.onEditorialPrimary
+        val onCardMuted = palette.onEditorialPrimary.copy(alpha = 0.72f)
+        val accentGold = palette.editorialAccent
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -294,12 +328,14 @@ private fun CalendarMonthCard(
         ) {
             IconButton(
                 onClick = onPrevMonth,
-                modifier = Modifier.minimumInteractiveComponentSize()
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("calendar_prev_month")
             ) {
                 Icon(
                     Icons.Rounded.ChevronLeft,
                     contentDescription = if (isSw) "Mwezi uliopita" else "Previous month",
-                    tint = palette.primary
+                    tint = accentGold
                 )
             }
 
@@ -307,17 +343,19 @@ private fun CalendarMonthCard(
                 text = monthFormat.replaceFirstChar { it.uppercase() },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = palette.textPrimary
+                color = onCardPrimary
             )
 
             IconButton(
                 onClick = onNextMonth,
-                modifier = Modifier.minimumInteractiveComponentSize()
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("calendar_next_month")
             ) {
                 Icon(
                     Icons.Rounded.ChevronRight,
                     contentDescription = if (isSw) "Mwezi ujao" else "Next month",
-                    tint = palette.primary
+                    tint = accentGold
                 )
             }
         }
@@ -338,7 +376,7 @@ private fun CalendarMonthCard(
                     text = day,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = palette.textSecondary
+                    color = onCardMuted
                 )
             }
         }
@@ -377,7 +415,7 @@ private fun CalendarMonthCard(
                         modifier = Modifier
                             .aspectRatio(1f)
                             .clip(RoundedCornerShape(AppRadii.sm))
-                            .background(if (isSelected) palette.primary else Color.Transparent)
+                            .background(if (isSelected) accentGold else Color.Transparent)
                             .clickable { onSelectDate(cellCal) },
                         contentAlignment = Alignment.Center
                     ) {
@@ -385,8 +423,8 @@ private fun CalendarMonthCard(
                             Text(
                                 text = "$dayNum",
                                 style = MaterialTheme.typography.bodySmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else palette.textPrimary
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                color = if (isSelected) Color(0xFF151822) else onCardPrimary
                             )
                             if (hasEvents) {
                                 Spacer(modifier = Modifier.height(1.dp))
@@ -394,7 +432,7 @@ private fun CalendarMonthCard(
                                     modifier = Modifier
                                         .size(4.dp)
                                         .clip(CircleShape)
-                                        .background(if (isSelected) Color.White else palette.secondary)
+                                        .background(if (isSelected) Color(0xFF151822) else accentGold)
                                 )
                             }
                         }
@@ -416,6 +454,9 @@ private fun CalendarAgendaList(
     bottomClearance: androidx.compose.ui.unit.Dp,
     palette: TimeThemePalette,
     strings: AppStrings,
+    onOpenClass: () -> Unit,
+    onOpenAssignment: (AssignmentEntity) -> Unit,
+    onOpenReminder: (ReminderItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (selectedDayClasses.isEmpty() && selectedDayReminders.isEmpty() && selectedDayAssignments.isEmpty()) {
@@ -439,7 +480,11 @@ private fun CalendarAgendaList(
         ) {
             if (selectedDayClasses.isNotEmpty()) {
                 item {
-                    SectionHeaderRow(title = strings.calendarClassesSection)
+                    SectionHeaderRow(
+                        title = strings.calendarClassesSection,
+                        actionLabel = strings.calendarTapToOpenHint,
+                        onActionClick = onOpenClass
+                    )
                 }
                 items(selectedDayClasses, key = { "cls_${it.id}" }) { item ->
                     val localizedType = when {
@@ -448,7 +493,11 @@ private fun CalendarAgendaList(
                         item.type.contains("Self", true) -> strings.typeSelfStudy
                         else -> strings.typeLecture
                     }
-                    PremiumSurfaceCard(contentPadding = 14.dp) {
+                    PremiumSurfaceCard(
+                        contentPadding = 14.dp,
+                        onClick = onOpenClass,
+                        modifier = Modifier.testTag("calendar_class_item_${item.id}")
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -484,6 +533,12 @@ private fun CalendarAgendaList(
                                     )
                                 }
                             }
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = strings.calendarTapToOpenHint,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }
@@ -492,11 +547,18 @@ private fun CalendarAgendaList(
             if (selectedDayAssignments.isNotEmpty()) {
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
-                    SectionHeaderRow(title = strings.calendarAssignmentsSection)
+                    SectionHeaderRow(
+                        title = strings.calendarAssignmentsSection,
+                        actionLabel = strings.calendarTapToOpenHint
+                    )
                 }
                 items(selectedDayAssignments, key = { "asg_${it.id}" }) { asg ->
                     val accent = if (asg.itemCategory == "ASSIGNMENT") palette.primary else AppStatusColors.WarningCoral
-                    PremiumSurfaceCard(contentPadding = 14.dp) {
+                    PremiumSurfaceCard(
+                        contentPadding = 14.dp,
+                        onClick = { onOpenAssignment(asg) },
+                        modifier = Modifier.testTag("calendar_assignment_item_${asg.id}")
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = if (asg.isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.Assignment,
@@ -539,6 +601,12 @@ private fun CalendarAgendaList(
                                     )
                                 }
                             }
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = strings.calendarTapToOpenHint,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }
@@ -547,10 +615,17 @@ private fun CalendarAgendaList(
             if (selectedDayReminders.isNotEmpty()) {
                 item {
                     Spacer(modifier = Modifier.height(4.dp))
-                    SectionHeaderRow(title = strings.calendarRemindersSection)
+                    SectionHeaderRow(
+                        title = strings.calendarRemindersSection,
+                        actionLabel = strings.calendarTapToOpenHint
+                    )
                 }
                 items(selectedDayReminders, key = { "rem_${it.id}" }) { rem ->
-                    PremiumSurfaceCard(contentPadding = 14.dp) {
+                    PremiumSurfaceCard(
+                        contentPadding = 14.dp,
+                        onClick = { onOpenReminder(rem) },
+                        modifier = Modifier.testTag("calendar_reminder_item_${rem.id}")
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = if (rem.isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.Alarm,
@@ -580,6 +655,12 @@ private fun CalendarAgendaList(
                                     )
                                 }
                             }
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = strings.calendarTapToOpenHint,
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                     }
                 }

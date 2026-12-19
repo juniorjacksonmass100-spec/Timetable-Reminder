@@ -2,10 +2,14 @@ package com.example.cloud
 
 import android.content.Context
 import com.example.BuildConfig
+import com.example.data.AllowedVenue
 import com.example.data.AppReleaseNote
 import com.example.data.AppStreakState
 import com.example.data.CatalogTimetableEntry
+import com.example.data.FreeVenueSession
+import com.example.data.FreeVenuesFinder
 import com.example.data.UniversityTimetablesCatalog
+import com.example.data.VenueCategory
 import com.example.data.model.AnnouncementEntity
 import com.example.data.model.ProgramEntity
 import com.example.data.model.RoutineItem
@@ -99,6 +103,13 @@ data class CloudVersionInfo(
     val billingEnabled: Boolean = false
 )
 
+data class IfmReleaseMeta(
+    val activeNonSuspendedStreams: List<String>,
+    val allSuspended: Boolean,
+    val venues: List<AllowedVenue>,
+    val fingerprint: String
+)
+
 data class CloudTimetableRow(
     val id: Long,
     val stream: String,
@@ -111,10 +122,14 @@ data class CloudTimetableRow(
     val courseName: String,
     val room: String,
     val lecturer: String,
-    val colorHex: String
+    val colorHex: String,
+    val sessionDate: String = "",
+    val isLegacyNotice: Boolean = false
 ) {
     fun isUsableClassRow(): Boolean =
-        dayOfWeek in 1..7 && !courseCode.equals("SUSPENDED", ignoreCase = true)
+        !isLegacyNotice &&
+            dayOfWeek in 1..7 &&
+            !courseCode.equals("SUSPENDED", ignoreCase = true)
 
     fun toTimetableItem(): TimetableItem = TimetableItem(
         stream = stream,
@@ -130,6 +145,19 @@ data class CloudTimetableRow(
         colorHex = colorHex,
         isEnabled = true,
         isOfficialSynced = true
+    )
+
+    fun toFreeVenueSession(): FreeVenueSession = FreeVenueSession(
+        stream = stream,
+        groupName = groupName,
+        dayOfWeek = dayOfWeek,
+        startTime = startTime,
+        endTime = endTime,
+        type = type,
+        courseCode = courseCode,
+        courseName = courseName,
+        room = room,
+        sessionDate = sessionDate
     )
 }
 
@@ -282,27 +310,38 @@ object CloudSyncClient {
      * If an expired/invalid user JWT returns non-2xx, immediately retries using only `apikey`
      * so public catalogs, version checks, app_releases, and announcements never silently fail.
      */
-    private fun executePublicGet(url: String, accessToken: String? = null): String? {
+    private fun executePublicGet(
+        url: String,
+        accessToken: String? = null,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): String? {
+        val result = executePublicGetWithStatus(url, accessToken, extraHeaders) ?: return null
+        return if (result.first in 200..299) result.second else null
+    }
+
+    private fun executePublicGetWithStatus(
+        url: String,
+        accessToken: String? = null,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): Pair<Int, String>? {
         if (!accessToken.isNullOrBlank()) {
-            val authReq = Request.Builder()
+            val authBuilder = Request.Builder()
                 .url(url)
                 .addHeader("apikey", apiKey)
                 .addHeader("Authorization", "Bearer $accessToken")
-                .get()
-                .build()
-            client.newCall(authReq).execute().use { resp ->
-                if (resp.isSuccessful) {
-                    return resp.body?.string().orEmpty()
+            extraHeaders.forEach { (k, v) -> authBuilder.addHeader(k, v) }
+            client.newCall(authBuilder.get().build()).execute().use { resp ->
+                if (resp.isSuccessful || resp.code == 416) {
+                    return resp.code to resp.body?.string().orEmpty()
                 }
             }
         }
-        val anonReq = Request.Builder()
+        val anonBuilder = Request.Builder()
             .url(url)
             .addHeader("apikey", apiKey)
-            .get()
-            .build()
-        client.newCall(anonReq).execute().use { resp ->
-            return if (resp.isSuccessful) resp.body?.string().orEmpty() else null
+        extraHeaders.forEach { (k, v) -> anonBuilder.addHeader(k, v) }
+        client.newCall(anonBuilder.get().build()).execute().use { resp ->
+            return resp.code to resp.body?.string().orEmpty()
         }
     }
 
@@ -917,31 +956,143 @@ object CloudSyncClient {
     }
 
     /**
-     * Fetches official timetables across a list of streams (e.g., all IFM streams for live
-     * Free Venue accuracy), chunking PostgREST `in.(...)` queries safely.
+     * Fetches a compact release fingerprint, active non-suspended IFM Main Campus streams,
+     * and the active IFM venue allowlist (`public.ifm_venues`, falling back to the built-in
+     * 48-venue default if the table has not been migrated yet).
+     * Returns `null` on network/server failure so callers can keep an existing cached snapshot.
      */
-    suspend fun fetchTimetablesForStreams(
-        streams: List<String>,
+    suspend fun fetchIfmVenuesReleaseMeta(
         accessToken: String? = null
-    ): List<TimetableItem>? = withContext(Dispatchers.IO) {
-        if (!isConfigured() || streams.isEmpty()) return@withContext null
+    ): IfmReleaseMeta? = withContext(Dispatchers.IO) {
+        if (!isConfigured()) return@withContext null
         try {
-            val distinct = streams.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            val allItems = ArrayList<TimetableItem>()
-            var anySuccess = false
-            for (chunk in distinct.chunked(25)) {
+            val progUrl = "$baseUrl/rest/v1/programs?university=eq.IFM&campus=eq.Main%20Campus&is_active=eq.true&select=stream&order=stream.asc"
+            val progBody = executePublicGet(progUrl, accessToken) ?: return@withContext null
+            val progArr = JSONArray(progBody)
+            val allActiveStreams = ArrayList<String>(progArr.length())
+            for (i in 0 until progArr.length()) {
+                val s = progArr.getJSONObject(i).optString("stream", "").trim()
+                if (s.isNotEmpty()) allActiveStreams.add(s)
+            }
+            val distinctStreams = allActiveStreams.distinct().sorted()
+
+            data class VerEntry(val version: Int, val updatedAt: String, val isSuspended: Boolean)
+            val versionsByStream = HashMap<String, VerEntry>()
+            for (chunk in distinctStreams.chunked(40)) {
                 val joined = chunk.joinToString(",") { s -> "\"${s.replace("\"", "")}\"" }
                 val encIn = URLEncoder.encode("($joined)", "UTF-8")
-                val url = "$baseUrl/rest/v1/timetables?stream=in.$encIn&order=day_of_week.asc,start_time.asc"
-                val body = executePublicGet(url, accessToken) ?: continue
-                anySuccess = true
-                parseTimetableArray(body).forEach { row ->
-                    if (row.isUsableClassRow()) {
-                        allItems.add(row.toTimetableItem())
+                val verUrl = "$baseUrl/rest/v1/timetable_versions?stream=in.$encIn&select=stream,version,updated_at,is_suspended"
+                val verBody = executePublicGet(verUrl, accessToken) ?: return@withContext null
+                val verArr = JSONArray(verBody)
+                for (i in 0 until verArr.length()) {
+                    val o = verArr.getJSONObject(i)
+                    val s = o.optString("stream", "").trim()
+                    if (s.isNotEmpty()) {
+                        versionsByStream[s] = VerEntry(
+                            version = o.optInt("version", 0),
+                            updatedAt = if (o.isNull("updated_at")) "" else o.optString("updated_at", ""),
+                            isSuspended = o.optBoolean("is_suspended", false)
+                        )
                     }
                 }
             }
-            if (anySuccess) allItems else null
+
+            val nonSuspended = distinctStreams.filter { s ->
+                versionsByStream[s]?.isSuspended != true
+            }
+            val allSuspended = distinctStreams.isNotEmpty() && nonSuspended.isEmpty()
+
+            // Optional allowlist table; falls back cleanly to DEFAULT_IFM_VENUES until SQL migration runs
+            val venuesUrl = "$baseUrl/rest/v1/ifm_venues?select=code,category,is_active,updated_at&order=code.asc"
+            val venuesBody = runCatching { executePublicGet(venuesUrl, accessToken) }.getOrNull()
+            val venues: List<AllowedVenue>
+            val venuesSig: String
+            if (venuesBody != null) {
+                val vArr = JSONArray(venuesBody)
+                val parsed = ArrayList<AllowedVenue>()
+                val sigParts = ArrayList<String>(vArr.length())
+                for (i in 0 until vArr.length()) {
+                    val o = vArr.getJSONObject(i)
+                    val code = o.optString("code", "").trim()
+                    val cat = VenueCategory.fromWire(o.optString("category", "ROOM"))
+                    val active = o.optBoolean("is_active", true)
+                    val upd = if (o.isNull("updated_at")) "" else o.optString("updated_at", "")
+                    if (code.isNotEmpty()) {
+                        sigParts.add("$code:${cat.name}:${if (active) 1 else 0}:$upd")
+                        if (active) parsed.add(AllowedVenue(code, cat))
+                    }
+                }
+                venues = parsed
+                venuesSig = "db:${sigParts.joinToString("|")}"
+            } else {
+                venues = FreeVenuesFinder.DEFAULT_IFM_VENUES
+                venuesSig = "default:${venues.size}"
+            }
+
+            val streamsSig = nonSuspended.joinToString("|") { s ->
+                val v = versionsByStream[s]
+                "$s:${v?.version ?: 0}:${v?.updatedAt.orEmpty()}"
+            }
+            val rawSig = "v2::$allSuspended::$streamsSig::$venuesSig"
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(rawSig.toByteArray(Charsets.UTF_8))
+                .joinToString("") { b -> "%02x".format(b) }
+
+            IfmReleaseMeta(
+                activeNonSuspendedStreams = nonSuspended,
+                allSuspended = allSuspended,
+                venues = venues,
+                fingerprint = digest
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Fetches all usable timetable sessions across the supplied IFM streams using bounded
+     * stream chunks + PostgREST Range pagination (500 rows/page) so Supabase's 1,000-row
+     * default cap can never silently truncate occupancy. Returns `null` if any page fails.
+     */
+    suspend fun fetchTimetableSessionsForStreamsPaginated(
+        streams: List<String>,
+        accessToken: String? = null
+    ): List<FreeVenueSession>? = withContext(Dispatchers.IO) {
+        if (!isConfigured()) return@withContext null
+        val distinct = streams.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (distinct.isEmpty()) return@withContext emptyList()
+        try {
+            val allSessions = ArrayList<FreeVenueSession>()
+            val pageSize = 500
+            for (chunk in distinct.chunked(15)) {
+                val joined = chunk.joinToString(",") { s -> "\"${s.replace("\"", "")}\"" }
+                val encIn = URLEncoder.encode("($joined)", "UTF-8")
+                val url = "$baseUrl/rest/v1/timetables?stream=in.$encIn&order=id.asc"
+                var offset = 0
+                while (true) {
+                    val rangeEnd = offset + pageSize - 1
+                    val resp = executePublicGetWithStatus(
+                        url = url,
+                        accessToken = accessToken,
+                        extraHeaders = mapOf(
+                            "Range-Unit" to "items",
+                            "Range" to "$offset-$rangeEnd"
+                        )
+                    ) ?: return@withContext null
+                    val (code, body) = resp
+                    if (code == 416) break
+                    if (code !in 200..299) return@withContext null
+                    val rows = parseTimetableArray(body)
+                    rows.forEach { row ->
+                        if (row.isUsableClassRow()) {
+                            allSessions.add(row.toFreeVenueSession())
+                        }
+                    }
+                    if (rows.size < pageSize) break
+                    offset += pageSize
+                }
+            }
+            allSessions
         } catch (_: Exception) {
             null
         }
@@ -1881,7 +2032,9 @@ object CloudSyncClient {
                     courseName = obj.optString("course_name", ""),
                     room = obj.optString("room", "TBA"),
                     lecturer = obj.optString("lecturer", "TBA"),
-                    colorHex = obj.optString("color_hex", "#6C5CE7")
+                    colorHex = obj.optString("color_hex", "#6C5CE7"),
+                    sessionDate = if (obj.isNull("session_date")) "" else obj.optString("session_date", "").trim(),
+                    isLegacyNotice = obj.optBoolean("is_legacy_notice", false)
                 )
             )
         }
