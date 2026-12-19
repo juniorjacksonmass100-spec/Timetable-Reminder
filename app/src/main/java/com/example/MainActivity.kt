@@ -17,9 +17,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -84,6 +92,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_MyApplication)
         super.onCreate(savedInstanceState)
         latestIntentState = intent
         enableEdgeToEdge()
@@ -102,6 +111,7 @@ class MainActivity : ComponentActivity() {
             val viewModel: MainViewModel = viewModel()
             val palette by viewModel.activePalette.collectAsState()
             val profile by viewModel.userProfile.collectAsState()
+            val isProfileLoaded by viewModel.isProfileLoaded.collectAsState()
             val currentScreen by viewModel.currentScreen.collectAsState()
             val showAdminPortal by viewModel.showAdminPortal.collectAsState()
             val adminOpenResetsTab by viewModel.adminOpenResetsTab.collectAsState()
@@ -319,7 +329,9 @@ class MainActivity : ComponentActivity() {
                     )
 
                     StudySyncBackground(profile = profile) {
-                        if (!profile.isLoggedIn) {
+                        if (!isProfileLoaded) {
+                            AppLaunchSplash(contentDescription = appStrings.appName)
+                        } else if (!profile.isLoggedIn) {
                             AuthScreen(
                                 viewModel = viewModel,
                                 onRequestAdminPortal = { viewModel.openAdminPortal() }
@@ -502,6 +514,7 @@ class MainActivity : ComponentActivity() {
 
                         // Warm full-screen daily welcome shown once on the first open of a new calendar day
                         val canShowDailyWelcome = showDailyWelcome &&
+                            isProfileLoaded &&
                             profile.isLoggedIn &&
                             !showAdminPortal &&
                             pendingCheckIn == null &&
@@ -631,3 +644,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+@Composable
+private fun AppLaunchSplash(contentDescription: String) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colorResource(id = R.color.splash_navy)),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.img_launcher_mark),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(112.dp)
+        )
+    }
+}
+

@@ -135,49 +135,21 @@ object DiaryLockManager {
     fun diaryPhotosDir(context: Context): File =
         File(context.filesDir, PHOTOS_DIR).apply { mkdirs() }
 
-    suspend fun saveDiaryPhotoFromUri(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
-        val destFile = File(diaryPhotosDir(context), "diary_${UUID.randomUUID()}.jpg")
-        try {
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOpts)
-            } ?: return@withContext null
+    suspend fun saveDiaryPhotoFromUri(context: Context, uri: Uri): String? =
+        saveDiaryPhotoResult(context, uri).takeIf { it.success }?.path
 
-            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return@withContext null
-
-            val sampleSize = ReminderMediaManager.computeInSampleSize(
-                boundsOpts.outWidth,
-                boundsOpts.outHeight,
-                MAX_PHOTO_PX
-            )
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            val bitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return@withContext null
-
-            try {
-                FileOutputStream(destFile).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                    out.flush()
-                }
-            } finally {
-                bitmap.recycle()
-            }
-            destFile.absolutePath
-        } catch (_: Exception) {
-            runCatching { destFile.delete() }
-            null
-        }
-    }
+    suspend fun saveDiaryPhotoResult(
+        context: Context,
+        uri: Uri
+    ): com.example.media.MediaSaveResult =
+        com.example.media.LocalMediaStore.saveLocalImageFromUri(
+            context = context,
+            uri = uri,
+            subdirName = PHOTOS_DIR,
+            prefix = "diary"
+        )
 
     fun deleteOwnedDiaryPhoto(context: Context, path: String) {
-        if (path.isBlank()) return
-        runCatching {
-            val target = File(path).canonicalFile
-            val root = diaryPhotosDir(context).canonicalFile
-            if (target.path.startsWith(root.path + File.separator) && target.exists()) {
-                target.delete()
-            }
-        }
+        com.example.media.LocalMediaStore.deleteOwnedFile(context, PHOTOS_DIR, path)
     }
 }

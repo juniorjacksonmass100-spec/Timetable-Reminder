@@ -1642,7 +1642,40 @@ class Repository(private val dao: AppDao, private val context: Context) {
         syncStudyNotes()
     }
 
+    suspend fun toggleStudyNoteFavorite(noteId: String, favorite: Boolean) = withContext(Dispatchers.IO) {
+        val existing = dao.getStudyNoteById(noteId) ?: return@withContext
+        val updated = existing.copy(
+            isFavorite = favorite,
+            pendingSync = true,
+            updatedAtMillis = System.currentTimeMillis()
+        )
+        dao.upsertStudyNote(updated)
+        syncStudyNotes()
+    }
+
+    suspend fun markStudyNoteAccessed(noteId: String) = withContext(Dispatchers.IO) {
+        val existing = dao.getStudyNoteById(noteId) ?: return@withContext
+        dao.upsertStudyNote(existing.copy(lastAccessedAtMillis = System.currentTimeMillis()))
+    }
+
     suspend fun deleteStudyNote(noteId: String) = withContext(Dispatchers.IO) {
+        val existing = dao.getStudyNoteById(noteId)
+        if (existing != null) {
+            com.example.media.LocalMediaStore.decodeStringList(existing.photoPathsJson).forEach {
+                com.example.media.LocalMediaStore.deleteOwnedFile(
+                    context,
+                    com.example.media.LocalMediaStore.DIR_NOTE_PHOTOS,
+                    it
+                )
+            }
+            com.example.media.LocalMediaStore.decodeAttachments(existing.attachmentPathsJson).forEach {
+                com.example.media.LocalMediaStore.deleteOwnedFile(
+                    context,
+                    com.example.media.LocalMediaStore.DIR_NOTE_ATTACHMENTS,
+                    it.path
+                )
+            }
+        }
         dao.softDeleteStudyNoteById(noteId, System.currentTimeMillis())
         syncStudyNotes()
     }
@@ -1689,7 +1722,14 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 if (remote.isDeleted && local != null && !local.pendingSync) {
                     dao.hardDeleteStudyNoteById(remote.id)
                 } else {
-                    dao.upsertStudyNote(remote.toEntity())
+                    // Always preserve strictly device-local media paths & private diary cross-links
+                    val merged = remote.toEntity().copy(
+                        photoPathsJson = local?.photoPathsJson ?: "[]",
+                        attachmentPathsJson = local?.attachmentPathsJson ?: "[]",
+                        linkedDiaryEntryIdsCsv = local?.linkedDiaryEntryIdsCsv ?: "",
+                        lastAccessedAtMillis = maxOf(remote.lastAccessedAtMillis, local?.lastAccessedAtMillis ?: 0L)
+                    )
+                    dao.upsertStudyNote(merged)
                 }
             }
         }
@@ -1846,14 +1886,35 @@ class Repository(private val dao: AppDao, private val context: Context) {
 
     suspend fun saveDiaryEntry(entry: DiaryEntryEntity) = withContext(Dispatchers.IO) {
         val existing = dao.getDiaryEntryById(entry.id)
-        if (existing != null && existing.photoPath.isNotBlank() && existing.photoPath != entry.photoPath) {
-            DiaryLockManager.deleteOwnedDiaryPhoto(context, existing.photoPath)
+        if (existing != null) {
+            val oldPhotos = com.example.media.LocalMediaStore.decodeStringList(existing.photoPathsJson, existing.photoPath).toSet()
+            val newPhotos = com.example.media.LocalMediaStore.decodeStringList(entry.photoPathsJson, entry.photoPath).toSet()
+            (oldPhotos - newPhotos).forEach { DiaryLockManager.deleteOwnedDiaryPhoto(context, it) }
+
+            val oldAtts = com.example.media.LocalMediaStore.decodeAttachments(existing.attachmentPathsJson).map { it.path }.toSet()
+            val newAtts = com.example.media.LocalMediaStore.decodeAttachments(entry.attachmentPathsJson).map { it.path }.toSet()
+            (oldAtts - newAtts).forEach {
+                com.example.media.LocalMediaStore.deleteOwnedFile(
+                    context,
+                    com.example.media.LocalMediaStore.DIR_DIARY_ATTACHMENTS,
+                    it
+                )
+            }
         }
         dao.upsertDiaryEntry(entry.copy(updatedAtMillis = System.currentTimeMillis()))
     }
 
     suspend fun deleteDiaryEntry(entry: DiaryEntryEntity) = withContext(Dispatchers.IO) {
-        DiaryLockManager.deleteOwnedDiaryPhoto(context, entry.photoPath)
+        com.example.media.LocalMediaStore.decodeStringList(entry.photoPathsJson, entry.photoPath).forEach {
+            DiaryLockManager.deleteOwnedDiaryPhoto(context, it)
+        }
+        com.example.media.LocalMediaStore.decodeAttachments(entry.attachmentPathsJson).forEach {
+            com.example.media.LocalMediaStore.deleteOwnedFile(
+                context,
+                com.example.media.LocalMediaStore.DIR_DIARY_ATTACHMENTS,
+                it.path
+            )
+        }
         dao.deleteDiaryEntryById(entry.id)
     }
 

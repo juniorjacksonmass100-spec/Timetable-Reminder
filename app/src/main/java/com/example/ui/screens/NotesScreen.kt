@@ -1,17 +1,15 @@
 package com.example.ui.screens
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -22,20 +20,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.model.LibraryDocumentEntity
 import com.example.data.model.NoteChecklistCodec
-import com.example.data.model.NoteChecklistItem
 import com.example.data.model.StudyNoteEntity
+import com.example.domain.MarkdownLiteHelper
 import com.example.i18n.LocalAppStrings
+import com.example.media.LocalMediaStore
+import com.example.media.ReminderMediaManager
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.components.LocalBottomNavPadding
@@ -43,24 +42,8 @@ import com.example.ui.components.ScreenBackHeader
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
-
-private fun noteAccentColor(tag: String, fallback: Color): Color = when (tag.uppercase()) {
-    StudyNoteEntity.COLOR_LAVENDER -> Color(0xFF7B61FF)
-    StudyNoteEntity.COLOR_SAGE -> Color(0xFF2E9E76)
-    StudyNoteEntity.COLOR_AMBER -> Color(0xFFD98A1C)
-    StudyNoteEntity.COLOR_ROSE -> Color(0xFFD84B72)
-    StudyNoteEntity.COLOR_SKY -> Color(0xFF2E82D6)
-    else -> fallback
-}
-
-private fun noteCardSurfaceColor(tag: String, isDark: Boolean, fallback: Color): Color = when (tag.uppercase()) {
-    StudyNoteEntity.COLOR_LAVENDER -> if (isDark) Color(0xFF26213B) else Color(0xFFF3F0FF)
-    StudyNoteEntity.COLOR_SAGE -> if (isDark) Color(0xFF1B2D28) else Color(0xFFECF8F2)
-    StudyNoteEntity.COLOR_AMBER -> if (isDark) Color(0xFF332818) else Color(0xFFFFF6E6)
-    StudyNoteEntity.COLOR_ROSE -> if (isDark) Color(0xFF352029) else Color(0xFFFFF0F4)
-    StudyNoteEntity.COLOR_SKY -> if (isDark) Color(0xFF1B2A3A) else Color(0xFFEDF5FF)
-    else -> fallback
-}
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun NotesScreen(
@@ -72,11 +55,21 @@ fun NotesScreen(
     val bottomNavPadding = LocalBottomNavPadding.current
 
     val notes by viewModel.allStudyNotes.collectAsStateWithLifecycle()
+    val diaryEntries by viewModel.allDiaryEntries.collectAsStateWithLifecycle()
+    val timetables by viewModel.allTimetables.collectAsStateWithLifecycle()
     val libraryDocs by viewModel.allLibraryDocuments.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncingNotes.collectAsStateWithLifecycle()
 
     var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("ALL") } // ALL, ACADEMIC, PERSONAL
+    var favoritesOnly by remember { mutableStateOf(false) }
+    var selectedNotebook by remember { mutableStateOf("ALL") }
     var selectedCourseFilter by remember { mutableStateOf("ALL") }
+    var selectedTag by remember { mutableStateOf("ALL") }
+    var contentFilter by remember { mutableStateOf(NoteContentFilter.ALL) }
+    var isGridView by remember { mutableStateOf(false) }
+    var showAdvancedFilters by remember { mutableStateOf(false) }
+
     var editingNote by remember { mutableStateOf<StudyNoteEntity?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var notePendingDelete by remember { mutableStateOf<StudyNoteEntity?>(null) }
@@ -92,24 +85,74 @@ fun NotesScreen(
             .distinct()
             .sorted()
     }
+    val notebookNames = remember(notes, selectedCategory) {
+        notes.filter {
+            selectedCategory == "ALL" || it.categoryType.equals(selectedCategory, ignoreCase = true)
+        }
+            .map { it.notebookName.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .sorted()
+    }
+    val allTags = remember(notes) { NotesNotebookHelper.buildAllTags(notes) }
 
-    val filteredNotes = remember(notes, searchQuery, selectedCourseFilter) {
+    val recentlyAccessed = remember(notes) {
+        notes.sortedByDescending { maxOf(it.lastAccessedAtMillis, it.updatedAtMillis) }.take(5)
+    }
+
+    val filteredNotes = remember(
+        notes, searchQuery, selectedCategory, favoritesOnly,
+        selectedNotebook, selectedCourseFilter, selectedTag, contentFilter
+    ) {
         val q = searchQuery.trim().lowercase()
         notes.filter { note ->
-            val courseOk = selectedCourseFilter == "ALL" ||
-                note.courseCode.equals(selectedCourseFilter, ignoreCase = true)
+            val catOk = selectedCategory == "ALL" || note.categoryType.equals(selectedCategory, ignoreCase = true)
+            val favOk = !favoritesOnly || note.isFavorite
+            val nbOk = selectedNotebook == "ALL" || note.notebookName.equals(selectedNotebook, ignoreCase = true)
+            val courseOk = selectedCourseFilter == "ALL" || note.courseCode.equals(selectedCourseFilter, ignoreCase = true)
+            val tagList = MarkdownLiteHelper.parseCsv(note.tagsCsv).map { it.lowercase() }
+            val tagOk = selectedTag == "ALL" || selectedTag.lowercase() in tagList
+            val checklist = NoteChecklistCodec.decode(note.checklistJson)
+            val hasMedia = LocalMediaStore.decodeStringList(note.photoPathsJson).isNotEmpty() ||
+                LocalMediaStore.decodeAttachments(note.attachmentPathsJson).isNotEmpty()
+            val typeOk = when (contentFilter) {
+                NoteContentFilter.ALL -> true
+                NoteContentFilter.TEXT -> note.body.isNotBlank() && checklist.isEmpty()
+                NoteContentFilter.CHECKLIST -> checklist.isNotEmpty()
+                NoteContentFilter.WITH_PDF -> note.linkedDocId.isNotBlank()
+                NoteContentFilter.WITH_MEDIA -> hasMedia
+            }
             val qOk = q.isEmpty() ||
                 note.title.lowercase().contains(q) ||
                 note.body.lowercase().contains(q) ||
                 note.courseCode.lowercase().contains(q) ||
+                note.notebookName.lowercase().contains(q) ||
+                note.tagsCsv.lowercase().contains(q) ||
                 note.checklistJson.lowercase().contains(q)
-            courseOk && qOk
+            catOk && favOk && nbOk && courseOk && tagOk && typeOk && qOk
         }
     }
 
     val pinnedNotes = remember(filteredNotes) { filteredNotes.filter { it.isPinned } }
     val regularNotes = remember(filteredNotes) { filteredNotes.filter { !it.isPinned } }
     val libraryById = remember(libraryDocs) { libraryDocs.associateBy { it.id } }
+
+    val activeExtraFilterCount = (if (selectedNotebook != "ALL") 1 else 0) +
+        (if (selectedCourseFilter != "ALL") 1 else 0) +
+        (if (selectedTag != "ALL") 1 else 0) +
+        (if (contentFilter != NoteContentFilter.ALL) 1 else 0)
+
+    val showRecentRail = searchQuery.isBlank() &&
+        selectedCategory == "ALL" &&
+        !favoritesOnly &&
+        activeExtraFilterCount == 0 &&
+        recentlyAccessed.size >= 2
+
+    fun openNote(note: StudyNoteEntity) {
+        viewModel.markStudyNoteAccessed(note.id)
+        editingNote = note
+        showEditor = true
+    }
 
     Box(
         modifier = modifier
@@ -120,7 +163,7 @@ fun NotesScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp)
+                .widthIn(max = 760.dp)
                 .align(Alignment.TopCenter)
                 .padding(horizontal = 18.dp)
         ) {
@@ -133,6 +176,16 @@ fun NotesScreen(
                         title = strings.notesTitle,
                         subtitle = strings.notesSubtitle,
                         onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
+                    )
+                }
+                IconButton(
+                    onClick = { isGridView = !isGridView },
+                    modifier = Modifier.testTag("notes_layout_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (isGridView) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                        contentDescription = if (isGridView) "Switch to list view" else "Switch to grid view",
+                        tint = palette.textPrimary
                     )
                 }
                 IconButton(
@@ -159,12 +212,32 @@ fun NotesScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text(strings.notesSearchHint, fontSize = 13.sp) },
+                placeholder = { Text("Search notes, notebooks, #tags, modules...", fontSize = 13.sp) },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = strings.close)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Rounded.Close, contentDescription = strings.close)
+                            }
+                        }
+                        IconButton(
+                            onClick = { showAdvancedFilters = !showAdvancedFilters },
+                            modifier = Modifier.testTag("notes_filters_toggle")
+                        ) {
+                            BadgedBox(
+                                badge = {
+                                    if (activeExtraFilterCount > 0) {
+                                        Badge { Text("$activeExtraFilterCount") }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = "Filter notes",
+                                    tint = if (showAdvancedFilters || activeExtraFilterCount > 0) palette.primary else palette.textSecondary
+                                )
+                            }
                         }
                     }
                 },
@@ -176,30 +249,169 @@ fun NotesScreen(
                     .testTag("notes_search_input")
             )
 
-            if (courseCodes.isNotEmpty()) {
-                LazyRow(
+            // Primary category + favourites row
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp, bottom = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                item {
+                    FilterChip(
+                        selected = selectedCategory == "ALL" && !favoritesOnly,
+                        onClick = {
+                            selectedCategory = "ALL"
+                            favoritesOnly = false
+                        },
+                        label = { Text(strings.libraryCatAll, fontSize = 12.sp) }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = selectedCategory == StudyNoteEntity.CATEGORY_ACADEMIC,
+                        onClick = {
+                            selectedCategory = if (selectedCategory == StudyNoteEntity.CATEGORY_ACADEMIC) "ALL" else StudyNoteEntity.CATEGORY_ACADEMIC
+                            selectedNotebook = "ALL"
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                        label = { Text("Academic", fontSize = 12.sp) }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = selectedCategory == StudyNoteEntity.CATEGORY_PERSONAL,
+                        onClick = {
+                            selectedCategory = if (selectedCategory == StudyNoteEntity.CATEGORY_PERSONAL) "ALL" else StudyNoteEntity.CATEGORY_PERSONAL
+                            selectedNotebook = "ALL"
+                            selectedCourseFilter = "ALL"
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(15.dp)) },
+                        label = { Text("Personal", fontSize = 12.sp) }
+                    )
+                }
+                item {
+                    FilterChip(
+                        selected = favoritesOnly,
+                        onClick = { favoritesOnly = !favoritesOnly },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (favoritesOnly) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                contentDescription = null,
+                                tint = if (favoritesOnly) Color(0xFFD99536) else palette.textSecondary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        },
+                        label = { Text("Favourites", fontSize = 12.sp) }
+                    )
+                }
+            }
+
+            // Expandable smart filter panel (Notebook, Module, Tag, Content Type)
+            if (showAdvancedFilters) {
+                Surface(
+                    color = palette.cardBackground,
+                    border = BorderStroke(1.dp, palette.cardBorder),
+                    shape = RoundedCornerShape(AppRadii.md),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        .padding(vertical = 6.dp)
                 ) {
-                    item {
-                        FilterChip(
-                            selected = selectedCourseFilter == "ALL",
-                            onClick = { selectedCourseFilter = "ALL" },
-                            label = { Text(strings.libraryCatAll, fontSize = 12.sp) }
-                        )
-                    }
-                    items(courseCodes, key = { it }) { code ->
-                        FilterChip(
-                            selected = selectedCourseFilter == code,
-                            onClick = { selectedCourseFilter = code },
-                            label = { Text(code, fontSize = 12.sp) }
-                        )
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Smart Filters",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (activeExtraFilterCount > 0) {
+                                TextButton(onClick = {
+                                    selectedNotebook = "ALL"
+                                    selectedCourseFilter = "ALL"
+                                    selectedTag = "ALL"
+                                    contentFilter = NoteContentFilter.ALL
+                                }) {
+                                    Text("Clear", fontSize = 11.sp)
+                                }
+                            }
+                        }
+
+                        // Content type
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(NoteContentFilter.entries, key = { it.name }) { type ->
+                                FilterChip(
+                                    selected = contentFilter == type,
+                                    onClick = { contentFilter = type },
+                                    label = { Text(type.label, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+
+                        if (notebookNames.isNotEmpty()) {
+                            Text("Notebooks", fontSize = 11.sp, color = palette.textSecondary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = selectedNotebook == "ALL",
+                                        onClick = { selectedNotebook = "ALL" },
+                                        label = { Text("All", fontSize = 11.sp) }
+                                    )
+                                }
+                                items(notebookNames, key = { it }) { nb ->
+                                    FilterChip(
+                                        selected = selectedNotebook == nb,
+                                        onClick = { selectedNotebook = if (selectedNotebook == nb) "ALL" else nb },
+                                        label = { Text(nb, fontSize = 11.sp) }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (courseCodes.isNotEmpty() && selectedCategory != StudyNoteEntity.CATEGORY_PERSONAL) {
+                            Text("Modules", fontSize = 11.sp, color = palette.textSecondary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = selectedCourseFilter == "ALL",
+                                        onClick = { selectedCourseFilter = "ALL" },
+                                        label = { Text("All", fontSize = 11.sp) }
+                                    )
+                                }
+                                items(courseCodes, key = { it }) { code ->
+                                    FilterChip(
+                                        selected = selectedCourseFilter == code,
+                                        onClick = { selectedCourseFilter = if (selectedCourseFilter == code) "ALL" else code },
+                                        label = { Text(code, fontSize = 11.sp) }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (allTags.isNotEmpty()) {
+                            Text("Tags", fontSize = 11.sp, color = palette.textSecondary)
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = selectedTag == "ALL",
+                                        onClick = { selectedTag = "ALL" },
+                                        label = { Text("All", fontSize = 11.sp) }
+                                    )
+                                }
+                                items(allTags, key = { it }) { tag ->
+                                    FilterChip(
+                                        selected = selectedTag == tag,
+                                        onClick = { selectedTag = if (selectedTag == tag) "ALL" else tag },
+                                        label = { Text("#$tag", fontSize = 11.sp) }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-            } else {
-                Spacer(Modifier.height(10.dp))
             }
 
             if (syncBanner != null) {
@@ -208,7 +420,7 @@ fun NotesScreen(
                     shape = RoundedCornerShape(AppRadii.sm),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp)
+                        .padding(vertical = 6.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -225,18 +437,44 @@ fun NotesScreen(
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 112.dp + bottomNavPadding)
+                contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp + bottomNavPadding)
             ) {
+                // Recently Edited / Accessed horizontal rail
+                if (showRecentRail) {
+                    item(key = "recent_rail") {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Recently Opened",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textSecondary
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(recentlyAccessed, key = { "recent_${it.id}" }) { note ->
+                                    RecentNoteChipCard(
+                                        note = note,
+                                        onClick = { openNote(note) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (filteredNotes.isEmpty()) {
                     item {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
                             border = BorderStroke(1.dp, palette.cardBorder),
                             shape = RoundedCornerShape(AppRadii.xl),
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 20.dp)
                         ) {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(24.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
@@ -262,19 +500,41 @@ fun NotesScreen(
                                 modifier = Modifier.padding(top = 4.dp)
                             )
                         }
-                        items(pinnedNotes, key = { it.id }) { note ->
-                            NoteCard(
-                                note = note,
-                                linkedDocTitle = libraryById[note.linkedDocId]?.title,
-                                onClick = {
-                                    editingNote = note
-                                    showEditor = true
-                                },
-                                onTogglePin = { viewModel.toggleStudyNotePinned(note.id, !note.isPinned) },
-                                onDelete = { notePendingDelete = note }
-                            )
+                        if (isGridView) {
+                            items(pinnedNotes.chunked(2), key = { row -> "p_${row.joinToString("_") { it.id }}" }) { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    pair.forEach { note ->
+                                        NoteGridCard(
+                                            note = note,
+                                            linkedDocTitle = libraryById[note.linkedDocId]?.title,
+                                            onClick = { openNote(note) },
+                                            onTogglePin = { viewModel.toggleStudyNotePinned(note.id, !note.isPinned) },
+                                            onToggleFavorite = { viewModel.toggleStudyNoteFavorite(note.id, !note.isFavorite) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (pair.size == 1) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        } else {
+                            items(pinnedNotes, key = { it.id }) { note ->
+                                NoteCard(
+                                    note = note,
+                                    linkedDocTitle = libraryById[note.linkedDocId]?.title,
+                                    onClick = { openNote(note) },
+                                    onTogglePin = { viewModel.toggleStudyNotePinned(note.id, !note.isPinned) },
+                                    onToggleFavorite = { viewModel.toggleStudyNoteFavorite(note.id, !note.isFavorite) },
+                                    onDelete = { notePendingDelete = note }
+                                )
+                            }
                         }
                     }
+
                     if (regularNotes.isNotEmpty()) {
                         if (pinnedNotes.isNotEmpty()) {
                             item {
@@ -287,17 +547,38 @@ fun NotesScreen(
                                 )
                             }
                         }
-                        items(regularNotes, key = { it.id }) { note ->
-                            NoteCard(
-                                note = note,
-                                linkedDocTitle = libraryById[note.linkedDocId]?.title,
-                                onClick = {
-                                    editingNote = note
-                                    showEditor = true
-                                },
-                                onTogglePin = { viewModel.toggleStudyNotePinned(note.id, !note.isPinned) },
-                                onDelete = { notePendingDelete = note }
-                            )
+                        if (isGridView) {
+                            items(regularNotes.chunked(2), key = { row -> "r_${row.joinToString("_") { it.id }}" }) { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    pair.forEach { note ->
+                                        NoteGridCard(
+                                            note = note,
+                                            linkedDocTitle = libraryById[note.linkedDocId]?.title,
+                                            onClick = { openNote(note) },
+                                            onTogglePin = { viewModel.toggleStudyNotePinned(note.id, !note.isPinned) },
+                                            onToggleFavorite = { viewModel.toggleStudyNoteFavorite(note.id, !note.isFavorite) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (pair.size == 1) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        } else {
+                            items(regularNotes, key = { it.id }) { note ->
+                                NoteCard(
+                                    note = note,
+                                    linkedDocTitle = libraryById[note.linkedDocId]?.title,
+                                    onClick = { openNote(note) },
+                                    onTogglePin = { viewModel.toggleStudyNotePinned(note.id, !note.isPinned) },
+                                    onToggleFavorite = { viewModel.toggleStudyNoteFavorite(note.id, !note.isFavorite) },
+                                    onDelete = { notePendingDelete = note }
+                                )
+                            }
                         }
                     }
                 }
@@ -324,6 +605,9 @@ fun NotesScreen(
     if (showEditor) {
         NoteEditorDialog(
             initial = editingNote,
+            allNotes = notes,
+            allDiaryEntries = diaryEntries,
+            allTimetables = timetables,
             libraryDocs = libraryDocs,
             onSave = { saved ->
                 viewModel.saveStudyNote(saved)
@@ -370,6 +654,7 @@ private fun NoteCard(
     linkedDocTitle: String?,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onDelete: () -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
@@ -378,6 +663,22 @@ private fun NoteCard(
     val cardBg = noteCardSurfaceColor(note.colorTag, palette.isDark, palette.cardBackground)
     val checklist = remember(note.checklistJson) { NoteChecklistCodec.decode(note.checklistJson) }
     val doneCount = checklist.count { it.checked }
+    val photos = remember(note.photoPathsJson) { LocalMediaStore.decodeStringList(note.photoPathsJson) }
+    val attachments = remember(note.attachmentPathsJson) { LocalMediaStore.decodeAttachments(note.attachmentPathsJson) }
+    val tags = remember(note.tagsCsv) { MarkdownLiteHelper.parseCsv(note.tagsCsv) }
+    val linkedNoteCount = remember(note.linkedNoteIdsCsv) { MarkdownLiteHelper.parseCsv(note.linkedNoteIdsCsv).size }
+    val linkedDiaryCount = remember(note.linkedDiaryEntryIdsCsv) { MarkdownLiteHelper.parseCsv(note.linkedDiaryEntryIdsCsv).size }
+    val bodyAnnotated = remember(note.body, accent, palette.textSecondary) {
+        MarkdownLiteHelper.toAnnotatedString(note.body, accent, palette.textSecondary)
+    }
+
+    var firstPhoto by remember(photos.firstOrNull()) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(photos.firstOrNull()) {
+        val p = photos.firstOrNull()
+        firstPhoto = if (p != null) {
+            withContext(Dispatchers.IO) { ReminderMediaManager.loadAlarmPhotoBitmap(p, maxDimension = 300) }
+        } else null
+    }
 
     Card(
         onClick = onClick,
@@ -400,85 +701,172 @@ private fun NoteCard(
                         size = Size(5.dp.toPx(), size.height)
                     )
                 }
-                .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
+                .padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(9.dp)
+                        .size(8.dp)
                         .clip(CircleShape)
                         .background(accent)
                 )
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    text = note.title.ifBlank { strings.notesNewNote },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = note.title.ifBlank { strings.notesNewNote },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val meta = buildString {
+                        append(if (note.categoryType == StudyNoteEntity.CATEGORY_PERSONAL) "Personal" else "Academic")
+                        if (note.notebookName.isNotBlank()) append(" • ${note.notebookName}")
+                    }
+                    Text(
+                        text = meta,
+                        fontSize = 10.sp,
+                        color = accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        imageVector = if (note.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (note.isFavorite) "Remove favourite" else "Add favourite",
+                        tint = if (note.isFavorite) Color(0xFFD99536) else palette.textSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 IconButton(onClick = onTogglePin) {
                     Icon(
                         imageVector = if (note.isPinned) Icons.Rounded.PushPin else Icons.Rounded.OutlinedFlag,
                         contentDescription = if (note.isPinned) strings.notesUnpin else strings.notesPin,
-                        tint = if (note.isPinned) accent else palette.textSecondary
+                        tint = if (note.isPinned) accent else palette.textSecondary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 IconButton(onClick = onDelete) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = strings.delete,
-                        tint = palette.textSecondary
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
-            if (note.body.isNotBlank()) {
-                Text(
-                    text = note.body,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(6.dp))
-            }
-            if (checklist.isNotEmpty()) {
-                checklist.take(3).forEach { item ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(vertical = 1.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (item.checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
-                            contentDescription = null,
-                            tint = if (item.checked) AppStatusColors.Success else palette.textSecondary,
-                            modifier = Modifier.size(15.dp)
-                        )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    if (note.body.isNotBlank()) {
                         Text(
-                            text = item.text,
-                            fontSize = 12.sp,
-                            color = palette.textPrimary,
-                            textDecoration = if (item.checked) TextDecoration.LineThrough else null,
-                            maxLines = 1,
+                            text = bodyAnnotated,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    if (checklist.isNotEmpty()) {
+                        checklist.take(3).forEach { item ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(vertical = 1.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (item.checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                                    contentDescription = null,
+                                    tint = if (item.checked) AppStatusColors.Success else palette.textSecondary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = item.text,
+                                    fontSize = 12.sp,
+                                    color = palette.textPrimary,
+                                    textDecoration = if (item.checked) TextDecoration.LineThrough else null,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (checklist.size > 3) {
+                            Text(
+                                text = "$doneCount/${checklist.size} checked",
+                                fontSize = 11.sp,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
                     }
                 }
-                if (checklist.size > 3) {
-                    Text(
-                        text = "$doneCount/${checklist.size} checked",
-                        fontSize = 11.sp,
-                        color = palette.textSecondary
-                    )
+                val thumb = firstPhoto
+                if (thumb != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(AppRadii.sm))
+                    ) {
+                        Image(
+                            bitmap = thumb.asImageBitmap(),
+                            contentDescription = "Note photo preview",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (photos.size > 1) {
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(3.dp)
+                            ) {
+                                Text(
+                                    "+${photos.size - 1}",
+                                    fontSize = 9.sp,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
                 }
-                Spacer(Modifier.height(6.dp))
             }
+
+            if (tags.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(bottom = 5.dp)
+                ) {
+                    items(tags.take(4), key = { it }) { tag ->
+                        Surface(
+                            color = accent.copy(alpha = 0.1f),
+                            shape = RoundedCornerShape(AppRadii.xs)
+                        ) {
+                            Text(
+                                text = "#$tag",
+                                fontSize = 10.sp,
+                                color = accent,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(end = 6.dp)
             ) {
                 if (checklist.isNotEmpty()) {
                     Surface(
@@ -508,8 +896,24 @@ private fun NoteCard(
                         )
                     }
                 }
+                if (attachments.isNotEmpty()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(13.dp), tint = palette.textSecondary)
+                        Text("${attachments.size}", fontSize = 10.sp, color = palette.textSecondary)
+                    }
+                }
+                if (linkedNoteCount > 0 || linkedDiaryCount > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(13.dp), tint = palette.textSecondary)
+                        Text("${linkedNoteCount + linkedDiaryCount}", fontSize = 10.sp, color = palette.textSecondary)
+                    }
+                }
                 if (!linkedDocTitle.isNullOrBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.weight(1f, fill = false)
+                    ) {
                         Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(13.dp), tint = palette.textSecondary)
                         Text(linkedDocTitle, fontSize = 11.sp, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -521,224 +925,6 @@ private fun NoteCard(
                         color = AppStatusColors.Warning,
                         fontWeight = FontWeight.Medium
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NoteEditorDialog(
-    initial: StudyNoteEntity?,
-    libraryDocs: List<LibraryDocumentEntity>,
-    onSave: (StudyNoteEntity) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val palette = LocalTimeThemePalette.current
-    val strings = LocalAppStrings.current
-
-    var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var body by remember(initial?.id) { mutableStateOf(initial?.body.orEmpty()) }
-    var courseCode by remember(initial?.id) { mutableStateOf(initial?.courseCode.orEmpty()) }
-    var colorTag by remember(initial?.id) { mutableStateOf(initial?.colorTag ?: StudyNoteEntity.COLOR_DEFAULT) }
-    var linkedDocId by remember(initial?.id) { mutableStateOf(initial?.linkedDocId.orEmpty()) }
-    var isPinned by remember(initial?.id) { mutableStateOf(initial?.isPinned ?: false) }
-    var checklist by remember(initial?.id) {
-        mutableStateOf(NoteChecklistCodec.decode(initial?.checklistJson.orEmpty()))
-    }
-    var newChecklistText by remember { mutableStateOf("") }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            color = palette.surface,
-            shape = RoundedCornerShape(AppRadii.xl),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 24.dp)
-                .widthIn(max = 620.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (initial == null) strings.notesNewNote else strings.notesEditNote,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = { isPinned = !isPinned }) {
-                        Icon(
-                            imageVector = if (isPinned) Icons.Rounded.PushPin else Icons.Rounded.OutlinedFlag,
-                            contentDescription = if (isPinned) strings.notesUnpin else strings.notesPin,
-                            tint = if (isPinned) palette.primary else palette.textSecondary
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = strings.close)
-                    }
-                }
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(strings.notesTitleHint) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("note_editor_title_input")
-                )
-
-                OutlinedTextField(
-                    value = body,
-                    onValueChange = { body = it },
-                    label = { Text(strings.notesBodyHint) },
-                    minLines = 3,
-                    maxLines = 8,
-                    modifier = Modifier.fillMaxWidth().testTag("note_editor_body_input")
-                )
-
-                OutlinedTextField(
-                    value = courseCode,
-                    onValueChange = { courseCode = it.uppercase().take(16) },
-                    label = { Text(strings.notesCourseCodeLabel) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("note_editor_course_input")
-                )
-
-                // Checklist builder
-                Text(strings.notesChecklistLabel, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-                checklist.forEachIndexed { idx, item ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = item.checked,
-                            onCheckedChange = { checked ->
-                                checklist = checklist.toMutableList().also {
-                                    it[idx] = item.copy(checked = checked)
-                                }
-                            }
-                        )
-                        Text(
-                            text = item.text,
-                            modifier = Modifier.weight(1f),
-                            color = palette.textPrimary,
-                            textDecoration = if (item.checked) TextDecoration.LineThrough else null
-                        )
-                        IconButton(onClick = { checklist = checklist.toMutableList().also { it.removeAt(idx) } }) {
-                            Icon(Icons.Rounded.Close, contentDescription = strings.delete, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = newChecklistText,
-                        onValueChange = { newChecklistText = it },
-                        placeholder = { Text(strings.notesAddChecklistItem, fontSize = 13.sp) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f).testTag("note_editor_checklist_input")
-                    )
-                    IconButton(
-                        onClick = {
-                            val trimmed = newChecklistText.trim()
-                            if (trimmed.isNotEmpty()) {
-                                checklist = checklist + NoteChecklistItem(text = trimmed)
-                                newChecklistText = ""
-                            }
-                        },
-                        modifier = Modifier.testTag("note_editor_add_checklist_button")
-                    ) {
-                        Icon(Icons.Rounded.AddCircle, contentDescription = strings.notesAddChecklistItem, tint = palette.primary)
-                    }
-                }
-
-                // Color tag picker
-                Text(strings.notesColorLabel, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StudyNoteEntity.ALL_COLOR_TAGS.forEach { tag ->
-                        val c = noteAccentColor(tag, palette.primary)
-                        val selected = colorTag == tag
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(c)
-                                .border(
-                                    width = if (selected) 3.dp else 1.dp,
-                                    color = if (selected) palette.textPrimary else Color.Transparent,
-                                    shape = CircleShape
-                                )
-                                .clickable { colorTag = tag }
-                                .testTag("note_color_${tag.lowercase()}")
-                        )
-                    }
-                }
-
-                // Optional Library PDF link
-                if (libraryDocs.isNotEmpty()) {
-                    Text(strings.notesLinkedDocLabel, style = MaterialTheme.typography.labelMedium, color = palette.textSecondary)
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item {
-                            FilterChip(
-                                selected = linkedDocId.isBlank(),
-                                onClick = { linkedDocId = "" },
-                                label = { Text(strings.notesNoLinkedDoc, fontSize = 11.sp) }
-                            )
-                        }
-                        items(libraryDocs.take(12), key = { it.id }) { doc ->
-                            FilterChip(
-                                selected = linkedDocId == doc.id,
-                                onClick = { linkedDocId = doc.id },
-                                label = { Text(doc.title, maxLines = 1, fontSize = 11.sp) }
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) { Text(strings.cancel) }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = title.isNotBlank() || body.isNotBlank() || checklist.isNotEmpty(),
-                        onClick = {
-                            val base = initial ?: StudyNoteEntity()
-                            onSave(
-                                base.copy(
-                                    title = title.trim(),
-                                    body = body.trim(),
-                                    checklistJson = NoteChecklistCodec.encode(checklist),
-                                    colorTag = colorTag,
-                                    courseCode = courseCode.trim().uppercase(),
-                                    linkedDocId = linkedDocId,
-                                    isPinned = isPinned,
-                                    pendingSync = true,
-                                    updatedAtMillis = System.currentTimeMillis()
-                                )
-                            )
-                        },
-                        modifier = Modifier.testTag("note_editor_save_button")
-                    ) {
-                        Text(strings.save)
-                    }
                 }
             }
         }

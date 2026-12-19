@@ -44,9 +44,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.clickable
 import com.example.data.model.DiaryEntryEntity
+import com.example.data.model.StudyNoteEntity
 import com.example.domain.HabitStatsHelper
+import com.example.domain.MarkdownLiteHelper
 import com.example.i18n.LocalAppStrings
+import com.example.media.LocalAttachmentRef
+import com.example.media.LocalMediaStore
 import com.example.media.ReminderMediaManager
 import com.example.security.DiaryLockManager
 import com.example.ui.AppScreen
@@ -56,8 +61,10 @@ import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalTimeThemePalette
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.UUID
 
 /**
  * Dedicated warm paper (light) & roasted espresso (dark) palette scoped exclusively
@@ -299,7 +306,7 @@ private fun moodLabel(mood: String): String = when (mood.uppercase()) {
     else -> mood
 }
 
-private fun moodEmoji(mood: String): String = when (mood.uppercase()) {
+internal fun moodEmoji(mood: String): String = when (mood.uppercase()) {
     DiaryEntryEntity.MOOD_GREAT -> "😄"
     DiaryEntryEntity.MOOD_GOOD -> "🙂"
     DiaryEntryEntity.MOOD_CALM -> "😌"
@@ -338,6 +345,7 @@ fun DiaryScreen(
     }
 
     val entries by viewModel.allDiaryEntries.collectAsStateWithLifecycle()
+    val allNotes by viewModel.allStudyNotes.collectAsStateWithLifecycle()
 
     var pinEnabled by remember { mutableStateOf(DiaryLockManager.isPinEnabled(context)) }
     var deviceLockEnabled by remember { mutableStateOf(DiaryLockManager.isDeviceLockEnabled(context)) }
@@ -349,7 +357,28 @@ fun DiaryScreen(
     var showLockDialog by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
     var editingEntry by remember { mutableStateOf<DiaryEntryEntity?>(null) }
+    var newEntryDateKey by remember { mutableStateOf<String?>(null) }
     var entryPendingDelete by remember { mutableStateOf<DiaryEntryEntity?>(null) }
+
+    var showCalendarView by remember { mutableStateOf(false) }
+    var showInsights by remember { mutableStateOf(false) }
+    var selectedDateFilter by remember { mutableStateOf<String?>(null) }
+    var activeFilter by remember { mutableStateOf("ALL") } // ALL, FAV, PRIVATE, or mood code
+    val revealedPrivateIds = remember { mutableStateListOf<String>() }
+    val todayKey = remember { HabitStatsHelper.todayDateKey() }
+
+    val filteredEntries = remember(entries, activeFilter, selectedDateFilter) {
+        entries.filter { e ->
+            val dateOk = selectedDateFilter == null || e.dateKey == selectedDateFilter
+            val filterOk = when (activeFilter) {
+                "ALL" -> true
+                "FAV" -> e.isFavorite
+                "PRIVATE" -> e.isPrivate
+                else -> e.moodTag == activeFilter
+            }
+            dateOk && filterOk
+        }
+    }
 
     val deviceUnlockLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -641,7 +670,115 @@ fun DiaryScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 112.dp + bottomNavPadding)
                 ) {
-                    if (entries.isEmpty()) {
+                    // View & Filter Controls (Timeline / Calendar / Insights / Favourites / Private / Mood)
+                    item(key = "diary_controls") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    FilterChip(
+                                        selected = !showCalendarView,
+                                        onClick = { showCalendarView = false },
+                                        leadingIcon = { Icon(Icons.Rounded.ViewAgenda, null, modifier = Modifier.size(15.dp)) },
+                                        label = { Text("Timeline", fontSize = 11.sp) }
+                                    )
+                                }
+                                item {
+                                    FilterChip(
+                                        selected = showCalendarView,
+                                        onClick = { showCalendarView = true },
+                                        leadingIcon = { Icon(Icons.Rounded.CalendarMonth, null, modifier = Modifier.size(15.dp)) },
+                                        label = { Text("Calendar", fontSize = 11.sp) },
+                                        modifier = Modifier.testTag("diary_calendar_toggle")
+                                    )
+                                }
+                                item {
+                                    FilterChip(
+                                        selected = showInsights,
+                                        onClick = { showInsights = !showInsights },
+                                        leadingIcon = { Icon(Icons.Rounded.Insights, null, modifier = Modifier.size(15.dp)) },
+                                        label = { Text("Insights", fontSize = 11.sp) }
+                                    )
+                                }
+                                item {
+                                    FilterChip(
+                                        selected = activeFilter == "FAV",
+                                        onClick = { activeFilter = if (activeFilter == "FAV") "ALL" else "FAV" },
+                                        leadingIcon = { Icon(Icons.Rounded.Star, null, modifier = Modifier.size(15.dp)) },
+                                        label = { Text("Favourites", fontSize = 11.sp) }
+                                    )
+                                }
+                                item {
+                                    FilterChip(
+                                        selected = activeFilter == "PRIVATE",
+                                        onClick = { activeFilter = if (activeFilter == "PRIVATE") "ALL" else "PRIVATE" },
+                                        leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null, modifier = Modifier.size(15.dp)) },
+                                        label = { Text("Private", fontSize = 11.sp) }
+                                    )
+                                }
+                                items(DiaryEntryEntity.ALL_MOODS) { mood ->
+                                    FilterChip(
+                                        selected = activeFilter == mood,
+                                        onClick = { activeFilter = if (activeFilter == mood) "ALL" else mood },
+                                        label = { Text("${moodEmoji(mood)} ${moodLabel(mood)}", fontSize = 11.sp) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (showCalendarView) {
+                        item(key = "diary_calendar") {
+                            DiaryMonthCalendarCard(
+                                entries = entries,
+                                selectedDateKey = selectedDateFilter,
+                                sheetBg = journal.sheetBg,
+                                borderColor = journal.sheetBorder,
+                                inkPrimary = journal.inkPrimary,
+                                inkMuted = journal.inkMuted,
+                                accentColor = journal.accent,
+                                onSelectDate = { selectedDateFilter = it },
+                                onCreateForDate = { key ->
+                                    editingEntry = null
+                                    newEntryDateKey = key
+                                    showEditor = true
+                                }
+                            )
+                        }
+                    }
+
+                    if (showInsights && entries.isNotEmpty()) {
+                        item(key = "diary_insights") {
+                            DiaryMoodStatsCard(
+                                entries = entries,
+                                sheetBg = journal.sheetBg,
+                                borderColor = journal.sheetBorder,
+                                inkPrimary = journal.inkPrimary,
+                                inkSecondary = journal.inkSecondary,
+                                accentColor = journal.accent
+                            )
+                        }
+                    }
+
+                    if (entries.size > 1 && selectedDateFilter == null && activeFilter == "ALL") {
+                        item(key = "diary_on_this_day") {
+                            DiaryOnThisDayCard(
+                                entries = entries,
+                                todayKey = todayKey,
+                                sheetBg = journal.sheetBg,
+                                borderColor = journal.sheetBorder,
+                                inkPrimary = journal.inkPrimary,
+                                inkSecondary = journal.inkSecondary,
+                                accentColor = journal.accent,
+                                onOpenEntry = { mem ->
+                                    editingEntry = mem
+                                    newEntryDateKey = null
+                                    showEditor = true
+                                }
+                            )
+                        }
+                    }
+
+                    if (filteredEntries.isEmpty()) {
                         item {
                             Surface(
                                 color = journal.sheetBg,
@@ -671,13 +808,13 @@ fun DiaryScreen(
                                         modifier = Modifier.size(44.dp)
                                     )
                                     Text(
-                                        text = strings.diaryEmptyTitle,
+                                        text = if (entries.isEmpty()) strings.diaryEmptyTitle else "No matching entries",
                                         style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
                                         fontWeight = FontWeight.Bold,
                                         color = journal.inkPrimary
                                     )
                                     Text(
-                                        text = strings.diaryEmptyBody,
+                                        text = if (entries.isEmpty()) strings.diaryEmptyBody else "Clear your date or mood filter to see all journal pages.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = journal.inkSecondary
                                     )
@@ -685,12 +822,22 @@ fun DiaryScreen(
                             }
                         }
                     } else {
-                        items(entries, key = { it.id }) { entry ->
+                        items(filteredEntries, key = { it.id }) { entry ->
+                            val isRevealed = !entry.isPrivate || revealedPrivateIds.contains(entry.id)
                             DiaryEntryCard(
                                 entry = entry,
                                 journal = journal,
+                                isRevealed = isRevealed,
+                                onToggleReveal = {
+                                    if (revealedPrivateIds.contains(entry.id)) revealedPrivateIds.remove(entry.id)
+                                    else revealedPrivateIds.add(entry.id)
+                                },
+                                onToggleFavorite = {
+                                    viewModel.saveDiaryEntry(entry.copy(isFavorite = !entry.isFavorite))
+                                },
                                 onClick = {
                                     editingEntry = entry
+                                    newEntryDateKey = null
                                     showEditor = true
                                 },
                                 onDelete = { entryPendingDelete = entry }
@@ -824,14 +971,21 @@ fun DiaryScreen(
         DiaryEditorDialog(
             journal = journal,
             initial = editingEntry,
+            initialDateKey = newEntryDateKey ?: todayKey,
+            availableNotes = allNotes,
+            onAutoSaveDraft = { draft ->
+                viewModel.saveDiaryEntry(draft)
+            },
             onSave = { saved ->
                 viewModel.saveDiaryEntry(saved)
                 showEditor = false
                 editingEntry = null
+                newEntryDateKey = null
             },
             onDismiss = {
                 showEditor = false
                 editingEntry = null
+                newEntryDateKey = null
             }
         )
     }
@@ -859,16 +1013,31 @@ fun DiaryScreen(
 private fun DiaryEntryCard(
     entry: DiaryEntryEntity,
     journal: DiaryJournalPalette,
+    isRevealed: Boolean,
+    onToggleReveal: () -> Unit,
+    onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    var thumb by remember(entry.photoPath) { mutableStateOf<android.graphics.Bitmap?>(null) }
-    LaunchedEffect(entry.photoPath) {
-        if (entry.photoPath.isNotBlank()) {
+    val photoPaths = remember(entry.photoPathsJson, entry.photoPath) {
+        LocalMediaStore.decodeStringList(entry.photoPathsJson, entry.photoPath)
+    }
+    val attachments = remember(entry.attachmentPathsJson) {
+        LocalMediaStore.decodeAttachments(entry.attachmentPathsJson)
+    }
+    val linkedNoteCount = remember(entry.linkedNoteIdsCsv) {
+        MarkdownLiteHelper.parseCsv(entry.linkedNoteIdsCsv).size
+    }
+    val firstPhoto = photoPaths.firstOrNull().orEmpty()
+    var thumb by remember(firstPhoto) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(firstPhoto) {
+        if (firstPhoto.isNotBlank()) {
             thumb = withContext(Dispatchers.IO) {
-                ReminderMediaManager.loadAlarmPhotoBitmap(entry.photoPath, maxDimension = 480)
+                ReminderMediaManager.loadAlarmPhotoBitmap(firstPhoto, maxDimension = 480)
             }
+        } else {
+            thumb = null
         }
     }
 
@@ -892,70 +1061,102 @@ private fun DiaryEntryCard(
                         size = Size(5.dp.toPx(), size.height)
                     )
                 }
-                .padding(start = 19.dp, end = 8.dp, top = 12.dp, bottom = 14.dp),
+                .padding(start = 19.dp, end = 6.dp, top = 10.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-                // Date stamp & mood seal row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = entry.dateKey,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = FontFamily.Serif,
+                        fontStyle = FontStyle.Italic
+                    ),
+                    color = journal.inkMuted
+                )
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    color = moodSealColor(entry.moodTag, journal.isDark),
+                    shape = RoundedCornerShape(AppRadii.full),
+                    border = BorderStroke(1.dp, journal.sheetBorder)
                 ) {
                     Text(
-                        text = entry.dateKey,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Serif,
-                            fontStyle = FontStyle.Italic
-                        ),
-                        color = journal.inkMuted
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Surface(
-                        color = moodSealColor(entry.moodTag, journal.isDark),
-                        shape = RoundedCornerShape(AppRadii.full),
-                        border = BorderStroke(1.dp, journal.sheetBorder)
-                    ) {
-                        Text(
-                            text = "${moodEmoji(entry.moodTag)} ${moodLabel(entry.moodTag)}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = journal.inkPrimary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = strings.delete,
-                            tint = journal.inkMuted,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                // Serif entry title
-                if (entry.title.isNotBlank()) {
-                    Text(
-                        text = entry.title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
-                        fontWeight = FontWeight.Bold,
+                        text = "${moodEmoji(entry.moodTag)} ${moodLabel(entry.moodTag)}",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
                         color = journal.inkPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(end = 6.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
+                Spacer(Modifier.weight(1f))
+                if (entry.isPrivate) {
+                    IconButton(onClick = onToggleReveal) {
+                        Icon(
+                            imageVector = if (isRevealed) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                            contentDescription = if (isRevealed) "Hide private entry" else "Reveal private entry",
+                            tint = journal.accent,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        imageVector = if (entry.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (entry.isFavorite) "Remove favourite" else "Mark favourite",
+                        tint = if (entry.isFavorite) Color(0xFFD99526) else journal.inkMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = strings.delete,
+                        tint = journal.inkMuted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
 
-                HorizontalDivider(
-                    color = journal.ruleLine,
-                    thickness = 1.dp,
+            if (entry.title.isNotBlank()) {
+                Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
+                    fontWeight = FontWeight.Bold,
+                    color = journal.inkPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(end = 6.dp)
                 )
+            }
 
-                // Body text with relaxed journal line spacing
+            HorizontalDivider(
+                color = journal.ruleLine,
+                thickness = 1.dp,
+                modifier = Modifier.padding(end = 6.dp)
+            )
+
+            if (!isRevealed) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(vertical = 6.dp)
+                ) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, tint = journal.inkMuted, modifier = Modifier.size(15.dp))
+                    Text(
+                        text = "Private entry hidden. Tap eye icon to preview.",
+                        fontSize = 12.sp,
+                        fontStyle = FontStyle.Italic,
+                        color = journal.inkMuted
+                    )
+                }
+            } else {
                 if (entry.body.isNotBlank()) {
                     Text(
-                        text = entry.body,
+                        text = remember(entry.body, journal.accent, journal.inkMuted) {
+                            MarkdownLiteHelper.toAnnotatedString(entry.body, journal.accent, journal.inkMuted)
+                        },
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontFamily = FontFamily.Serif,
                             lineHeight = 22.sp
@@ -967,29 +1168,67 @@ private fun DiaryEntryCard(
                     )
                 }
 
-                // Polaroid-style photo attachment frame
                 val bmp = thumb
                 if (bmp != null && !bmp.isRecycled) {
-                    Surface(
-                        color = journal.polaroidBg,
-                        border = BorderStroke(1.dp, journal.sheetBorder),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(end = 6.dp, top = 2.dp)
-                    ) {
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = "Diary photo",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(6.dp)
-                                .height(148.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                    Box(modifier = Modifier.fillMaxWidth().padding(end = 6.dp, top = 2.dp)) {
+                        Surface(
+                            color = journal.polaroidBg,
+                            border = BorderStroke(1.dp, journal.sheetBorder),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "Diary photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(6.dp)
+                                    .height(148.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                            )
+                        }
+                        if (photoPaths.size > 1) {
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
+                            ) {
+                                Text(
+                                    text = "+${photoPaths.size - 1} more",
+                                    fontSize = 10.sp,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (attachments.isNotEmpty() || linkedNoteCount > 0) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 2.dp)
+                ) {
+                    if (attachments.isNotEmpty()) {
+                        Text(
+                            text = "📎 ${attachments.size} file${if (attachments.size == 1) "" else "s"}",
+                            fontSize = 11.sp,
+                            color = journal.inkMuted
+                        )
+                    }
+                    if (linkedNoteCount > 0) {
+                        Text(
+                            text = "🔗 $linkedNoteCount note${if (linkedNoteCount == 1) "" else "s"}",
+                            fontSize = 11.sp,
+                            color = journal.accent
                         )
                     }
                 }
+            }
         }
     }
 }
@@ -998,6 +1237,9 @@ private fun DiaryEntryCard(
 private fun DiaryEditorDialog(
     journal: DiaryJournalPalette,
     initial: DiaryEntryEntity?,
+    initialDateKey: String,
+    availableNotes: List<StudyNoteEntity>,
+    onAutoSaveDraft: (DiaryEntryEntity) -> Unit,
     onSave: (DiaryEntryEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -1005,19 +1247,100 @@ private fun DiaryEditorDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var title by remember(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var body by remember(initial?.id) { mutableStateOf(initial?.body.orEmpty()) }
-    var mood by remember(initial?.id) { mutableStateOf(initial?.moodTag ?: DiaryEntryEntity.MOOD_CALM) }
-    var photoPath by remember(initial?.id) { mutableStateOf(initial?.photoPath.orEmpty()) }
-    var confirmRemovePhoto by remember { mutableStateOf(false) }
+    val draftId = remember(initial?.id) { initial?.id ?: UUID.randomUUID().toString() }
+    val draftDateKey = remember(initial?.id, initialDateKey) { initial?.dateKey ?: initialDateKey }
+
+    var title by remember(draftId) { mutableStateOf(initial?.title.orEmpty()) }
+    var body by remember(draftId) { mutableStateOf(initial?.body.orEmpty()) }
+    var mood by remember(draftId) { mutableStateOf(initial?.moodTag ?: DiaryEntryEntity.MOOD_CALM) }
+    var templateType by remember(draftId) { mutableStateOf(initial?.templateType ?: DiaryEntryEntity.TEMPLATE_FREE) }
+    var isFavorite by remember(draftId) { mutableStateOf(initial?.isFavorite ?: false) }
+    var isPrivate by remember(draftId) { mutableStateOf(initial?.isPrivate ?: false) }
+    var photoPaths by remember(draftId) {
+        mutableStateOf(
+            LocalMediaStore.decodeStringList(
+                initial?.photoPathsJson.orEmpty(),
+                initial?.photoPath.orEmpty()
+            )
+        )
+    }
+    var attachments by remember(draftId) {
+        mutableStateOf(LocalMediaStore.decodeAttachments(initial?.attachmentPathsJson.orEmpty()))
+    }
+    var linkedNoteIds by remember(draftId) {
+        mutableStateOf(MarkdownLiteHelper.parseCsv(initial?.linkedNoteIdsCsv.orEmpty()))
+    }
+
+    var isSavingPhoto by remember { mutableStateOf(false) }
+    var mediaError by remember { mutableStateOf<String?>(null) }
+    var photoPendingRemove by remember { mutableStateOf<String?>(null) }
+    var autoSavedHint by remember { mutableStateOf(false) }
+    var showNoteLinkPicker by remember { mutableStateOf(false) }
+
+    val wordCount = remember(body) { MarkdownLiteHelper.countWords(body) }
+
+    fun buildCurrentEntity(): DiaryEntryEntity = DiaryEntryEntity(
+        id = draftId,
+        dateKey = draftDateKey,
+        title = title.trim(),
+        body = body.trim(),
+        moodTag = mood,
+        photoPath = photoPaths.firstOrNull().orEmpty(),
+        photoPathsJson = LocalMediaStore.encodeStringList(photoPaths),
+        attachmentPathsJson = LocalMediaStore.encodeAttachments(attachments),
+        isFavorite = isFavorite,
+        isPrivate = isPrivate,
+        templateType = templateType,
+        linkedNoteIdsCsv = MarkdownLiteHelper.encodeCsv(linkedNoteIds),
+        createdAtMillis = initial?.createdAtMillis ?: System.currentTimeMillis(),
+        updatedAtMillis = System.currentTimeMillis()
+    )
+
+    // Debounced auto-save draft (strictly device-local Room)
+    LaunchedEffect(title, body, mood, photoPaths, attachments, isFavorite, isPrivate, linkedNoteIds) {
+        if (title.isBlank() && body.isBlank() && photoPaths.isEmpty() && attachments.isEmpty()) return@LaunchedEffect
+        delay(1200L)
+        onAutoSaveDraft(buildCurrentEntity())
+        autoSavedHint = true
+    }
 
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                val saved = DiaryLockManager.saveDiaryPhotoFromUri(context, uri)
-                if (saved != null) photoPath = saved
+                isSavingPhoto = true
+                mediaError = null
+                val res = DiaryLockManager.saveDiaryPhotoResult(context, uri)
+                if (res.success && res.path.isNotBlank()) {
+                    photoPaths = (photoPaths + res.path).distinct()
+                } else {
+                    mediaError = res.errorMessage.ifBlank { "Could not add photo. Please try another image." }
+                }
+                isSavingPhoto = false
+            }
+        }
+    }
+
+    val attachmentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                isSavingPhoto = true
+                mediaError = null
+                val res = LocalMediaStore.saveLocalAttachmentFromUri(
+                    context,
+                    uri,
+                    LocalMediaStore.DIR_DIARY_ATTACHMENTS
+                )
+                if (res.success && res.path.isNotBlank()) {
+                    attachments = (attachments + LocalAttachmentRef(res.path, res.displayName, res.mimeType))
+                        .distinctBy { it.path }
+                } else {
+                    mediaError = res.errorMessage.ifBlank { "Could not attach file." }
+                }
+                isSavingPhoto = false
             }
         }
     }
@@ -1032,8 +1355,8 @@ private fun DiaryEditorDialog(
             shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp, topEnd = 24.dp, bottomEnd = 24.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 24.dp)
-                .widthIn(max = 620.dp)
+                .padding(horizontal = 14.dp, vertical = 20.dp)
+                .widthIn(max = 640.dp)
         ) {
             Column(
                 modifier = Modifier
@@ -1045,136 +1368,252 @@ private fun DiaryEditorDialog(
                         )
                     }
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 24.dp, end = 18.dp, top = 18.dp, bottom = 18.dp),
+                    .padding(start = 22.dp, end = 16.dp, top = 14.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (initial == null) strings.diaryNewEntry else strings.diaryEditEntry,
                             style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Serif),
                             fontWeight = FontWeight.Bold,
-                            color = journal.inkPrimary,
-                            modifier = Modifier.weight(1f)
+                            color = journal.inkPrimary
                         )
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Rounded.Close, contentDescription = strings.close, tint = journal.inkSecondary)
-                        }
+                        Text(
+                            text = buildString {
+                                append(draftDateKey)
+                                append(" • $wordCount words")
+                                if (autoSavedHint) append(" • Draft saved")
+                            },
+                            fontSize = 11.sp,
+                            color = journal.inkMuted
+                        )
                     }
-                    Text(
-                        strings.diaryMoodLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = journal.inkSecondary
-                    )
+                    IconButton(onClick = { isFavorite = !isFavorite }) {
+                        Icon(
+                            imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            contentDescription = "Favourite entry",
+                            tint = if (isFavorite) Color(0xFFD99526) else journal.inkSecondary
+                        )
+                    }
+                    IconButton(onClick = { isPrivate = !isPrivate }) {
+                        Icon(
+                            imageVector = if (isPrivate) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = "Private entry toggle",
+                            tint = if (isPrivate) journal.accent else journal.inkSecondary
+                        )
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = strings.close, tint = journal.inkSecondary)
+                    }
+                }
+
+                // Daily reflection templates
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(DiaryEntryEntity.ALL_TEMPLATES) { tpl ->
+                        FilterChip(
+                            selected = templateType == tpl,
+                            onClick = {
+                                templateType = tpl
+                                val scaffold = DiaryTemplateHelper.scaffoldBody(tpl)
+                                if (scaffold.isNotBlank() && body.isBlank()) {
+                                    body = scaffold
+                                }
+                            },
+                            label = { Text(DiaryTemplateHelper.label(tpl), fontSize = 11.sp) }
+                        )
+                    }
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(DiaryEntryEntity.ALL_MOODS) { m ->
+                        FilterChip(
+                            selected = mood == m,
+                            onClick = { mood = m },
+                            label = { Text("${moodEmoji(m)} ${moodLabel(m)}", fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = journal.chipSelectedBg,
+                                selectedLabelColor = journal.inkPrimary
+                            )
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(strings.diaryTitleHint, color = journal.inkMuted) },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = journal.inkPrimary,
+                        unfocusedTextColor = journal.inkPrimary,
+                        focusedBorderColor = journal.accent,
+                        unfocusedBorderColor = journal.sheetBorder,
+                        cursorColor = journal.accent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("diary_editor_title_input")
+                )
+
+                MarkdownToolbarRow(
+                    tint = journal.accent,
+                    borderColor = journal.sheetBorder,
+                    chipBg = journal.pageTop,
+                    onInsertSnippet = { snippet ->
+                        body = MarkdownLiteHelper.appendSnippet(body, snippet)
+                    }
+                )
+
+                OutlinedTextField(
+                    value = body,
+                    onValueChange = { body = it },
+                    label = { Text(strings.diaryBodyHint, color = journal.inkMuted) },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = FontFamily.Serif,
+                        lineHeight = 22.sp
+                    ),
+                    minLines = 5,
+                    maxLines = 14,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = journal.inkPrimary,
+                        unfocusedTextColor = journal.inkPrimary,
+                        focusedBorderColor = journal.accent,
+                        unfocusedBorderColor = journal.sheetBorder,
+                        cursorColor = journal.accent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("diary_editor_body_input")
+                )
+
+                if (isSavingPhoto) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = journal.accent)
+                        Text("Saving locally...", fontSize = 12.sp, color = journal.inkSecondary)
+                    }
+                }
+
+                if (mediaError != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(AppRadii.xs),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = mediaError.orEmpty(),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                LocalPhotoThumbnailStrip(
+                    paths = photoPaths,
+                    borderColor = journal.sheetBorder,
+                    onRemove = { path -> photoPendingRemove = path }
+                )
+
+                LocalAttachmentsRow(
+                    attachments = attachments,
+                    containerColor = journal.pageTop,
+                    borderColor = journal.sheetBorder,
+                    textColor = journal.inkPrimary,
+                    accentColor = journal.accent,
+                    onRemove = { ref -> attachments = attachments.filterNot { it.path == ref.path } }
+                )
+
+                // Linked study notes chips
+                if (linkedNoteIds.isNotEmpty()) {
+                    val linkedMap = remember(availableNotes) { availableNotes.associateBy { it.id } }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(DiaryEntryEntity.ALL_MOODS) { m ->
-                            FilterChip(
-                                selected = mood == m,
-                                onClick = { mood = m },
-                                label = { Text("${moodEmoji(m)} ${moodLabel(m)}", fontSize = 12.sp) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = journal.chipSelectedBg,
-                                    selectedLabelColor = journal.inkPrimary
-                                )
+                        items(linkedNoteIds) { id ->
+                            val label = linkedMap[id]?.title?.ifBlank { "Untitled Note" } ?: "Linked Note"
+                            InputChip(
+                                selected = true,
+                                onClick = { linkedNoteIds = linkedNoteIds - id },
+                                label = { Text("🔗 $label", fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                trailingIcon = { Icon(Icons.Rounded.Close, null, modifier = Modifier.size(14.dp)) }
                             )
                         }
                     }
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text(strings.diaryTitleHint, color = journal.inkMuted) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = journal.inkPrimary,
-                            unfocusedTextColor = journal.inkPrimary,
-                            focusedBorderColor = journal.accent,
-                            unfocusedBorderColor = journal.sheetBorder,
-                            cursorColor = journal.accent
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("diary_editor_title_input")
-                    )
-                    OutlinedTextField(
-                        value = body,
-                        onValueChange = { body = it },
-                        label = { Text(strings.diaryBodyHint, color = journal.inkMuted) },
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = FontFamily.Serif,
-                            lineHeight = 22.sp
-                        ),
-                        minLines = 5,
-                        maxLines = 12,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = journal.inkPrimary,
-                            unfocusedTextColor = journal.inkPrimary,
-                            focusedBorderColor = journal.accent,
-                            unfocusedBorderColor = journal.sheetBorder,
-                            cursorColor = journal.accent
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("diary_editor_body_input")
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                }
+
+                // Media & Link buttons (strictly NO voice notes!)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
                         OutlinedButton(
                             onClick = {
                                 photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
+                            enabled = !isSavingPhoto,
                             border = BorderStroke(1.dp, journal.sheetBorder),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = journal.inkPrimary),
-                            modifier = Modifier.heightIn(min = 48.dp)
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("diary_add_photo_button")
                         ) {
                             Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(strings.diaryAddPhoto)
+                            Text(strings.diaryAddPhoto, fontSize = 12.sp)
                         }
-                        if (photoPath.isNotBlank()) {
-                            TextButton(
-                                onClick = { confirmRemovePhoto = true },
+                    }
+                    item {
+                        OutlinedButton(
+                            onClick = { attachmentPicker.launch(arrayOf("*/*")) },
+                            enabled = !isSavingPhoto,
+                            border = BorderStroke(1.dp, journal.sheetBorder),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = journal.inkPrimary),
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("diary_add_attachment_button")
+                        ) {
+                            Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Attach", fontSize = 12.sp)
+                        }
+                    }
+                    if (availableNotes.isNotEmpty()) {
+                        item {
+                            OutlinedButton(
+                                onClick = { showNoteLinkPicker = true },
+                                border = BorderStroke(1.dp, journal.sheetBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = journal.inkPrimary),
                                 modifier = Modifier.heightIn(min = 48.dp)
                             ) {
-                                Text(strings.diaryRemovePhoto, color = MaterialTheme.colorScheme.error)
+                                Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Link Note", fontSize = 12.sp)
                             }
                         }
                     }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TextButton(
-                            onClick = onDismiss,
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        ) {
-                            Text(strings.cancel, color = journal.inkSecondary)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            enabled = body.isNotBlank() || title.isNotBlank() || photoPath.isNotBlank(),
-                            onClick = {
-                                val base = initial ?: DiaryEntryEntity(dateKey = HabitStatsHelper.todayDateKey())
-                                onSave(
-                                    base.copy(
-                                        title = title.trim(),
-                                        body = body.trim(),
-                                        moodTag = mood,
-                                        photoPath = photoPath,
-                                        updatedAtMillis = System.currentTimeMillis()
-                                    )
-                                )
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = journal.accent,
-                                contentColor = journal.onAccent
-                            ),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .testTag("diary_editor_save_button")
-                        ) {
-                            Text(strings.save)
-                        }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(strings.cancel, color = journal.inkSecondary)
                     }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        enabled = !isSavingPhoto && (body.isNotBlank() || title.isNotBlank() || photoPaths.isNotEmpty() || attachments.isNotEmpty()),
+                        onClick = { onSave(buildCurrentEntity()) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = journal.accent,
+                            contentColor = journal.onAccent
+                        ),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("diary_editor_save_button")
+                    ) {
+                        Text(strings.save)
+                    }
+                }
             }
         }
     }
 
-    if (confirmRemovePhoto) {
+    val removePath = photoPendingRemove
+    if (removePath != null) {
         ConfirmDeleteDialog(
             title = strings.photoRemoveConfirmTitle,
             body = strings.photoRemoveConfirmBody,
@@ -1184,12 +1623,51 @@ private fun DiaryEditorDialog(
             bodyColor = journal.inkSecondary,
             fontFamily = FontFamily.Serif,
             onConfirm = {
-                // Only clear the draft path here; Repository.saveDiaryEntry cleans up the old owned file on save
-                // so tapping Cancel never destroys the existing photo.
-                photoPath = ""
-                confirmRemovePhoto = false
+                photoPaths = photoPaths.filterNot { it == removePath }
+                photoPendingRemove = null
             },
-            onDismiss = { confirmRemovePhoto = false }
+            onDismiss = { photoPendingRemove = null }
+        )
+    }
+
+    if (showNoteLinkPicker) {
+        AlertDialog(
+            onDismissRequest = { showNoteLinkPicker = false },
+            containerColor = journal.sheetBg,
+            title = { Text("Link Related Notes", fontFamily = FontFamily.Serif, color = journal.inkPrimary) },
+            text = {
+                Column(
+                    modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    availableNotes.forEach { n ->
+                        val checked = linkedNoteIds.contains(n.id)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    linkedNoteIds = if (checked) linkedNoteIds - n.id else linkedNoteIds + n.id
+                                }
+                                .padding(vertical = 6.dp)
+                        ) {
+                            Checkbox(checked = checked, onCheckedChange = {
+                                linkedNoteIds = if (it) linkedNoteIds + n.id else linkedNoteIds - n.id
+                            })
+                            Text(
+                                text = n.title.ifBlank { n.body.take(36) }.ifBlank { "Untitled Note" },
+                                fontSize = 13.sp,
+                                color = journal.inkPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNoteLinkPicker = false }) { Text("Done", color = journal.accent) }
+            }
         )
     }
 }

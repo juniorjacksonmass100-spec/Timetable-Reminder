@@ -99,7 +99,9 @@ fun SettingsScreen(
         fullScreenAlarmAllowed = NotificationHelper.canUseFullScreenIntent(context)
     }
 
-    val availableSounds = remember { viewModel.getAvailableSounds() }
+    var soundListRefreshKey by remember { mutableIntStateOf(0) }
+    val availableSounds = remember(soundListRefreshKey) { viewModel.getAvailableSounds() }
+    var pendingSoundTarget by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(syncMessage) {
         if (syncMessage != null) {
@@ -113,8 +115,37 @@ fun SettingsScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             viewModel.saveCustomAudio(uri, "custom_audio_${System.currentTimeMillis()}.mp3")
+            soundListRefreshKey++
             val msg = if (isSw) "Sauti yako imehifadhiwa kwenye simu!" else "Custom audio saved to local storage!"
             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val targetedAudioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        val target = pendingSoundTarget
+        pendingSoundTarget = null
+        if (uri != null && target != null) {
+            scope.launch {
+                val imported = viewModel.importCustomReminderAudio(uri)
+                if (imported != null) {
+                    soundListRefreshKey++
+                    val updated = when (target) {
+                        "LECTURE" -> academicSettings.copy(lectureSoundKey = imported.soundKey)
+                        "TUTORIAL" -> academicSettings.copy(tutorialSoundKey = imported.soundKey)
+                        "ASSIGNMENT" -> academicSettings.copy(assignmentSoundKey = imported.soundKey)
+                        "PERSONAL" -> academicSettings.copy(personalSoundKey = imported.soundKey)
+                        else -> academicSettings
+                    }
+                    viewModel.updateAcademicSettings(updated)
+                    viewModel.playSoundPreview(imported.soundKey)
+                    val msg = if (isSw) "Sauti imewekwa: ${imported.displayName}" else "Sound set: ${imported.displayName}"
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, strings.remindersAudioImportFailed, Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 
@@ -629,7 +660,12 @@ fun SettingsScreen(
                         label = strings.settingsLecturesSound,
                         currentSoundKey = academicSettings.lectureSoundKey,
                         sounds = availableSounds,
+                        chooseFromDeviceLabel = strings.remindersChooseDeviceAudio,
                         onSelect = { viewModel.updateAcademicSettings(academicSettings.copy(lectureSoundKey = it)) },
+                        onPickFromDevice = {
+                            pendingSoundTarget = "LECTURE"
+                            targetedAudioPickerLauncher.launch(arrayOf("audio/*"))
+                        },
                         palette = palette
                     )
 
@@ -637,7 +673,12 @@ fun SettingsScreen(
                         label = strings.settingsTutorialsSound,
                         currentSoundKey = academicSettings.tutorialSoundKey,
                         sounds = availableSounds,
+                        chooseFromDeviceLabel = strings.remindersChooseDeviceAudio,
                         onSelect = { viewModel.updateAcademicSettings(academicSettings.copy(tutorialSoundKey = it)) },
+                        onPickFromDevice = {
+                            pendingSoundTarget = "TUTORIAL"
+                            targetedAudioPickerLauncher.launch(arrayOf("audio/*"))
+                        },
                         palette = palette
                     )
 
@@ -645,7 +686,12 @@ fun SettingsScreen(
                         label = strings.settingsAssignmentsSound,
                         currentSoundKey = academicSettings.assignmentSoundKey,
                         sounds = availableSounds,
+                        chooseFromDeviceLabel = strings.remindersChooseDeviceAudio,
                         onSelect = { viewModel.updateAcademicSettings(academicSettings.copy(assignmentSoundKey = it)) },
+                        onPickFromDevice = {
+                            pendingSoundTarget = "ASSIGNMENT"
+                            targetedAudioPickerLauncher.launch(arrayOf("audio/*"))
+                        },
                         palette = palette
                     )
 
@@ -653,7 +699,12 @@ fun SettingsScreen(
                         label = strings.settingsPersonalSound,
                         currentSoundKey = academicSettings.personalSoundKey,
                         sounds = availableSounds,
+                        chooseFromDeviceLabel = strings.remindersChooseDeviceAudio,
                         onSelect = { viewModel.updateAcademicSettings(academicSettings.copy(personalSoundKey = it)) },
+                        onPickFromDevice = {
+                            pendingSoundTarget = "PERSONAL"
+                            targetedAudioPickerLauncher.launch(arrayOf("audio/*"))
+                        },
                         palette = palette
                     )
                 }
@@ -1423,7 +1474,9 @@ private fun SoundSelectorRow(
     label: String,
     currentSoundKey: String,
     sounds: List<SoundInfo>,
+    chooseFromDeviceLabel: String,
     onSelect: (String) -> Unit,
+    onPickFromDevice: () -> Unit,
     palette: com.example.ui.theme.TimeThemePalette
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -1446,9 +1499,10 @@ private fun SoundSelectorRow(
             FilledTonalButton(
                 onClick = { expanded = true },
                 shape = RoundedCornerShape(AppRadii.sm),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text(text = currentSoundName, fontSize = 12.sp)
+                Text(text = currentSoundName, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(16.dp))
             }
             DropdownMenu(
@@ -1464,6 +1518,24 @@ private fun SoundSelectorRow(
                         }
                     )
                 }
+                HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.5f))
+                DropdownMenuItem(
+                    leadingIcon = {
+                        Icon(Icons.Default.LibraryMusic, contentDescription = null, tint = palette.primary)
+                    },
+                    text = {
+                        Text(
+                            text = chooseFromDeviceLabel,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.primary
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onPickFromDevice()
+                    }
+                )
             }
         }
     }

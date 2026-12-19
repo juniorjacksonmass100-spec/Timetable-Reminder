@@ -41,6 +41,12 @@ import com.example.ui.components.premiumOutlinedFieldColors
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Locale
 
@@ -484,7 +490,26 @@ private fun AddEditRoutineDialog(
     var pickingStartTime by remember { mutableStateOf(false) }
     var pickingEndTime by remember { mutableStateOf(false) }
 
-    val availableSounds = remember { viewModel.getAvailableSounds() }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var soundListRefreshKey by remember { mutableIntStateOf(0) }
+    val availableSounds = remember(soundListRefreshKey) { viewModel.getAvailableSounds() }
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                val imported = viewModel.importCustomReminderAudio(uri)
+                if (imported != null) {
+                    soundListRefreshKey++
+                    soundKey = imported.soundKey
+                    viewModel.playSoundPreview(imported.soundKey)
+                } else {
+                    Toast.makeText(context, strings.remindersAudioImportFailed, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
     val scrollState = rememberScrollState()
 
     val dayLabels = remember(strings) {
@@ -697,7 +722,37 @@ private fun AddEditRoutineDialog(
                                 }
                             )
                         }
+                        HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.5f))
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(Icons.Rounded.AudioFile, contentDescription = null, tint = palette.primary)
+                            },
+                            text = {
+                                Text(
+                                    text = strings.remindersChooseDeviceAudio,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.primary
+                                )
+                            },
+                            onClick = {
+                                showSoundMenu = false
+                                audioPickerLauncher.launch(arrayOf("audio/*"))
+                            }
+                        )
                     }
+                }
+
+                OutlinedButton(
+                    onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
+                    shape = RoundedCornerShape(AppRadii.sm),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_routine_pick_device_audio")
+                ) {
+                    Icon(Icons.Rounded.AudioFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.remindersChooseDeviceAudio, style = MaterialTheme.typography.labelMedium)
                 }
             }
         },

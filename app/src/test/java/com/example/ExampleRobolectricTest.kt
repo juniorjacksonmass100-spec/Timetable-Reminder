@@ -2635,4 +2635,114 @@ class ExampleRobolectricTest {
         assertTrue(!com.example.ui.components.DailyWelcomePrefs.shouldShowForDate("2026-12-19", "2026-12-19"))
         assertTrue(com.example.ui.components.DailyWelcomePrefs.shouldShowForDate("2026-12-18", "2026-12-19"))
     }
+
+    @Test
+    fun `MarkdownLiteHelper handles snippets word count csv and formatting`() {
+        assertEquals(0, com.example.domain.MarkdownLiteHelper.countWords("   "))
+        assertEquals(4, com.example.domain.MarkdownLiteHelper.countWords("# Hello **world** today 1"))
+
+        assertEquals(
+            "Intro\n- Item",
+            com.example.domain.MarkdownLiteHelper.appendSnippet("Intro", "- Item")
+        )
+        assertEquals(
+            "Intro **bold**",
+            com.example.domain.MarkdownLiteHelper.appendSnippet("Intro", "**bold**")
+        )
+
+        val csv = com.example.domain.MarkdownLiteHelper.encodeCsv(listOf("exam", " formula ", "exam", "a,b"))
+        assertEquals(listOf("exam", "formula", "ab"), com.example.domain.MarkdownLiteHelper.parseCsv(csv))
+
+        val rendered = com.example.domain.MarkdownLiteHelper.toAnnotatedString(
+            "# Title\n- **Bold** and *italic* with `code`\n> Quote",
+            androidx.compose.ui.graphics.Color.Blue,
+            androidx.compose.ui.graphics.Color.Gray
+        )
+        assertTrue(rendered.text.contains("Title"))
+        assertTrue(rendered.text.contains("• Bold and italic with code"))
+        assertTrue(rendered.text.contains("│ Quote"))
+    }
+
+    @Test
+    fun `LocalMediaStore JSON codecs roundtrip photos and attachments safely`() {
+        val encodedPhotos = com.example.media.LocalMediaStore.encodeStringList(listOf("/a.jpg", "/b.jpg", "/a.jpg"))
+        assertEquals(
+            listOf("/legacy.jpg", "/a.jpg", "/b.jpg"),
+            com.example.media.LocalMediaStore.decodeStringList(encodedPhotos, legacySingle = "/legacy.jpg")
+        )
+
+        val refs = listOf(
+            com.example.media.LocalAttachmentRef(path = "/files/notes.pdf", displayName = "notes.pdf", mimeType = "application/pdf"),
+            com.example.media.LocalAttachmentRef(path = "/files/notes.pdf", displayName = "dup.pdf", mimeType = "application/pdf"),
+            com.example.media.LocalAttachmentRef(path = "/files/slides.pptx", displayName = "slides.pptx", mimeType = "application/vnd.ms-powerpoint")
+        )
+        val encodedAtt = com.example.media.LocalMediaStore.encodeAttachments(refs)
+        val decodedAtt = com.example.media.LocalMediaStore.decodeAttachments(encodedAtt)
+        assertEquals(2, decodedAtt.size)
+        assertEquals("notes.pdf", decodedAtt[0].displayName)
+        assertEquals("application/pdf", decodedAtt[0].mimeType)
+        assertEquals("slides.pptx", decodedAtt[1].displayName)
+    }
+
+    @Test
+    fun `Room persists v17 Diary and StudyNote metadata fields cleanly`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.appDao()
+            val diary = com.example.data.model.DiaryEntryEntity(
+                id = "d_v17",
+                dateKey = "2026-12-19",
+                title = "Great Study Day",
+                body = "# Morning\nFocused well",
+                isFavorite = true,
+                isPrivate = true,
+                templateType = com.example.data.model.DiaryEntryEntity.TEMPLATE_MORNING,
+                photoPathsJson = "[\"/p1.jpg\"]",
+                attachmentPathsJson = "[{\"path\":\"/a.pdf\",\"name\":\"a.pdf\",\"mime\":\"application/pdf\"}]",
+                linkedNoteIdsCsv = "n_v17"
+            )
+            dao.upsertDiaryEntry(diary)
+            val loadedDiary = dao.getDiaryEntryById("d_v17")
+            assertEquals(true, loadedDiary?.isFavorite)
+            assertEquals(true, loadedDiary?.isPrivate)
+            assertEquals("n_v17", loadedDiary?.linkedNoteIdsCsv)
+
+            val note = com.example.data.model.StudyNoteEntity(
+                id = "n_v17",
+                title = "Calculus Summary",
+                categoryType = com.example.data.model.StudyNoteEntity.CATEGORY_PERSONAL,
+                notebookName = "Ideas",
+                tagsCsv = "exam,calculus",
+                isFavorite = true,
+                templateType = com.example.data.model.StudyNoteEntity.TEMPLATE_CORNELL,
+                linkedDiaryEntryIdsCsv = "d_v17",
+                lastAccessedAtMillis = 123456L
+            )
+            dao.upsertStudyNote(note)
+            val loadedNote = dao.getStudyNoteById("n_v17")
+            assertEquals("Ideas", loadedNote?.notebookName)
+            assertEquals("exam,calculus", loadedNote?.tagsCsv)
+            assertEquals(true, loadedNote?.isFavorite)
+            assertEquals("d_v17", loadedNote?.linkedDiaryEntryIdsCsv)
+            assertEquals(123456L, loadedNote?.lastAccessedAtMillis)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `SessionPrefs caches signed in state accurately`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        com.example.ui.SessionPrefs.setLoggedIn(context, false)
+        assertTrue(!com.example.ui.SessionPrefs.isLoggedIn(context))
+        com.example.ui.SessionPrefs.setLoggedIn(context, true)
+        assertTrue(com.example.ui.SessionPrefs.isLoggedIn(context))
+        com.example.ui.SessionPrefs.setLoggedIn(context, false)
+        assertTrue(!com.example.ui.SessionPrefs.isLoggedIn(context))
+    }
 }
+
+

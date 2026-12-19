@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
         XpEventEntity::class,
         SmartPreferenceEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -420,6 +420,30 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_16_17 = object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Enriched Notes & Personal Library columns
+                db.execSQL("ALTER TABLE study_notes ADD COLUMN categoryType TEXT NOT NULL DEFAULT 'ACADEMIC'")
+                db.execSQL("ALTER TABLE study_notes ADD COLUMN notebookName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE study_notes ADD COLUMN tagsCsv TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE study_notes ADD COLUMN isFavorite INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE study_notes ADD COLUMN templateType TEXT NOT NULL DEFAULT 'BLANK'")
+                db.execSQL("ALTER TABLE study_notes ADD COLUMN photoPathsJson TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE study_notes ADD COLUMN attachmentPathsJson TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE study_notes ADD COLUMN linkedNoteIdsCsv TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE study_notes ADD COLUMN linkedDiaryEntryIdsCsv TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE study_notes ADD COLUMN lastAccessedAtMillis INTEGER NOT NULL DEFAULT 0")
+
+                // Enriched device-only Diary columns
+                db.execSQL("ALTER TABLE diary_entries ADD COLUMN photoPathsJson TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE diary_entries ADD COLUMN attachmentPathsJson TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE diary_entries ADD COLUMN isFavorite INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE diary_entries ADD COLUMN isPrivate INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE diary_entries ADD COLUMN templateType TEXT NOT NULL DEFAULT 'FREE'")
+                db.execSQL("ALTER TABLE diary_entries ADD COLUMN linkedNoteIdsCsv TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -441,7 +465,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_12_13,
                         MIGRATION_13_14,
                         MIGRATION_14_15,
-                        MIGRATION_15_16
+                        MIGRATION_15_16,
+                        MIGRATION_16_17
                     )
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {

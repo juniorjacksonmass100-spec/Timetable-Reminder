@@ -182,9 +182,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
     )
 
+    private val _isProfileLoaded = MutableStateFlow(false)
+    val isProfileLoaded: StateFlow<Boolean> = _isProfileLoaded.asStateFlow()
+
+    val cachedLoggedInHint: Boolean =
+        SessionPrefs.isLoggedIn(application)
+
     val userProfile: StateFlow<UserProfile> = repository.userProfile
+        .onEach { raw ->
+            SessionPrefs.setLoggedIn(getApplication(), raw?.isLoggedIn == true)
+            _isProfileLoaded.value = true
+        }
         .map { it ?: UserProfile() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserProfile())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, UserProfile())
 
     val allPrograms: StateFlow<List<ProgramEntity>> = repository.allPrograms
         .map { list ->
@@ -1864,6 +1874,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleStudyNotePinned(noteId: String, pinned: Boolean) {
         viewModelScope.launch {
             repository.toggleStudyNotePinned(noteId, pinned)
+        }
+    }
+
+    fun toggleStudyNoteFavorite(noteId: String, favorite: Boolean) {
+        viewModelScope.launch {
+            repository.toggleStudyNoteFavorite(noteId, favorite)
+        }
+    }
+
+    fun markStudyNoteAccessed(noteId: String) {
+        viewModelScope.launch {
+            repository.markStudyNoteAccessed(noteId)
         }
     }
 

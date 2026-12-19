@@ -318,7 +318,18 @@ data class StudyNoteEntity(
     val isPinned: Boolean = false,
     val isDeleted: Boolean = false,
     val pendingSync: Boolean = true,
-    val updatedAtMillis: Long = System.currentTimeMillis()
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+    // v17 structured Notes & Personal Library fields (synced except local file paths & diary links)
+    val categoryType: String = CATEGORY_ACADEMIC, // ACADEMIC or PERSONAL
+    val notebookName: String = "",
+    val tagsCsv: String = "",
+    val isFavorite: Boolean = false,
+    val templateType: String = TEMPLATE_BLANK,
+    val photoPathsJson: String = "[]", // strictly device-local
+    val attachmentPathsJson: String = "[]", // strictly device-local
+    val linkedNoteIdsCsv: String = "",
+    val linkedDiaryEntryIdsCsv: String = "", // strictly device-local cross-link
+    val lastAccessedAtMillis: Long = 0L
 ) {
     companion object {
         const val COLOR_DEFAULT = "DEFAULT"
@@ -328,6 +339,15 @@ data class StudyNoteEntity(
         const val COLOR_ROSE = "ROSE"
         const val COLOR_SKY = "SKY"
 
+        const val CATEGORY_ACADEMIC = "ACADEMIC"
+        const val CATEGORY_PERSONAL = "PERSONAL"
+
+        const val TEMPLATE_BLANK = "BLANK"
+        const val TEMPLATE_LECTURE = "LECTURE"
+        const val TEMPLATE_CORNELL = "CORNELL"
+        const val TEMPLATE_EXAM = "EXAM"
+        const val TEMPLATE_CHECKLIST = "CHECKLIST"
+
         val ALL_COLOR_TAGS = listOf(
             COLOR_DEFAULT,
             COLOR_LAVENDER,
@@ -335,6 +355,14 @@ data class StudyNoteEntity(
             COLOR_AMBER,
             COLOR_ROSE,
             COLOR_SKY
+        )
+
+        val ALL_TEMPLATES = listOf(
+            TEMPLATE_BLANK,
+            TEMPLATE_LECTURE,
+            TEMPLATE_CORNELL,
+            TEMPLATE_EXAM,
+            TEMPLATE_CHECKLIST
         )
     }
 }
@@ -559,9 +587,16 @@ data class DiaryEntryEntity(
     val title: String = "",
     val body: String = "",
     val moodTag: String = MOOD_CALM, // GREAT, GOOD, CALM, TIRED, STRESSED
-    val photoPath: String = "", // owned inside filesDir/diary_photos/
+    val photoPath: String = "", // legacy single photo inside filesDir/diary_photos/
     val createdAtMillis: Long = System.currentTimeMillis(),
-    val updatedAtMillis: Long = System.currentTimeMillis()
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+    // v17 enriched device-only Diary fields
+    val photoPathsJson: String = "[]",
+    val attachmentPathsJson: String = "[]",
+    val isFavorite: Boolean = false,
+    val isPrivate: Boolean = false,
+    val templateType: String = TEMPLATE_FREE,
+    val linkedNoteIdsCsv: String = ""
 ) {
     companion object {
         const val MOOD_GREAT = "GREAT"
@@ -570,12 +605,24 @@ data class DiaryEntryEntity(
         const val MOOD_TIRED = "TIRED"
         const val MOOD_STRESSED = "STRESSED"
 
+        const val TEMPLATE_FREE = "FREE"
+        const val TEMPLATE_MORNING = "MORNING"
+        const val TEMPLATE_EVENING = "EVENING"
+        const val TEMPLATE_STUDY = "STUDY"
+
         val ALL_MOODS = listOf(
             MOOD_GREAT,
             MOOD_GOOD,
             MOOD_CALM,
             MOOD_TIRED,
             MOOD_STRESSED
+        )
+
+        val ALL_TEMPLATES = listOf(
+            TEMPLATE_FREE,
+            TEMPLATE_MORNING,
+            TEMPLATE_EVENING,
+            TEMPLATE_STUDY
         )
     }
 }

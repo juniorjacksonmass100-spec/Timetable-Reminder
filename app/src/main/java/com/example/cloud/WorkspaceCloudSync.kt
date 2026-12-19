@@ -43,7 +43,14 @@ data class CloudStudyNoteRow(
     val linkedDocId: String,
     val isPinned: Boolean,
     val isDeleted: Boolean,
-    val updatedAtMillis: Long
+    val updatedAtMillis: Long,
+    val categoryType: String = StudyNoteEntity.CATEGORY_ACADEMIC,
+    val notebookName: String = "",
+    val tagsCsv: String = "",
+    val isFavorite: Boolean = false,
+    val templateType: String = StudyNoteEntity.TEMPLATE_BLANK,
+    val linkedNoteIdsCsv: String = "",
+    val lastAccessedAtMillis: Long = 0L
 ) {
     fun toEntity(): StudyNoteEntity = StudyNoteEntity(
         id = id,
@@ -56,7 +63,14 @@ data class CloudStudyNoteRow(
         isPinned = isPinned,
         isDeleted = isDeleted,
         pendingSync = false,
-        updatedAtMillis = updatedAtMillis
+        updatedAtMillis = updatedAtMillis,
+        categoryType = categoryType.ifBlank { StudyNoteEntity.CATEGORY_ACADEMIC },
+        notebookName = notebookName,
+        tagsCsv = tagsCsv,
+        isFavorite = isFavorite,
+        templateType = templateType.ifBlank { StudyNoteEntity.TEMPLATE_BLANK },
+        linkedNoteIdsCsv = linkedNoteIdsCsv,
+        lastAccessedAtMillis = lastAccessedAtMillis
     )
 }
 
@@ -348,7 +362,7 @@ object WorkspaceCloudSync {
                 return@withContext Result.failure(IllegalStateException("Not signed in."))
             }
             try {
-                val url = "$baseUrl/rest/v1/study_notes?select=id,title,body,checklist_json,color_tag,course_code,linked_doc_id,is_pinned,is_deleted,updated_at_millis&order=updated_at_millis.desc&limit=500"
+                val url = "$baseUrl/rest/v1/study_notes?select=*&order=updated_at_millis.desc&limit=500"
                 val req = Request.Builder()
                     .url(url)
                     .header("apikey", apiKey)
@@ -379,7 +393,14 @@ object WorkspaceCloudSync {
                                     linkedDocId = obj.optString("linked_doc_id", ""),
                                     isPinned = obj.optBoolean("is_pinned", false),
                                     isDeleted = obj.optBoolean("is_deleted", false),
-                                    updatedAtMillis = obj.optLong("updated_at_millis", 0L)
+                                    updatedAtMillis = obj.optLong("updated_at_millis", 0L),
+                                    categoryType = obj.optString("category_type", StudyNoteEntity.CATEGORY_ACADEMIC),
+                                    notebookName = obj.optString("notebook_name", ""),
+                                    tagsCsv = obj.optString("tags_csv", ""),
+                                    isFavorite = obj.optBoolean("is_favorite", false),
+                                    templateType = obj.optString("template_type", StudyNoteEntity.TEMPLATE_BLANK),
+                                    linkedNoteIdsCsv = obj.optString("linked_note_ids_csv", ""),
+                                    lastAccessedAtMillis = obj.optLong("last_accessed_at_millis", 0L)
                                 )
                             )
                         }
@@ -400,7 +421,7 @@ object WorkspaceCloudSync {
             return@withContext Result.failure(IllegalStateException("Not signed in."))
         }
         try {
-            val payload = JSONObject().apply {
+            val basePayload = JSONObject().apply {
                 put("id", note.id)
                 put("user_id", userId)
                 put("title", note.title)
@@ -413,21 +434,40 @@ object WorkspaceCloudSync {
                 put("is_deleted", note.isDeleted)
                 put("updated_at_millis", note.updatedAtMillis)
             }
-            val req = Request.Builder()
+            val fullPayload = JSONObject(basePayload.toString()).apply {
+                put("category_type", note.categoryType.ifBlank { StudyNoteEntity.CATEGORY_ACADEMIC })
+                put("notebook_name", note.notebookName)
+                put("tags_csv", note.tagsCsv)
+                put("is_favorite", note.isFavorite)
+                put("template_type", note.templateType.ifBlank { StudyNoteEntity.TEMPLATE_BLANK })
+                put("linked_note_ids_csv", note.linkedNoteIdsCsv)
+                put("last_accessed_at_millis", note.lastAccessedAtMillis)
+            }
+
+            fun buildReq(payload: JSONObject) = Request.Builder()
                 .url("$baseUrl/rest/v1/study_notes?on_conflict=id")
                 .header("apikey", apiKey)
                 .header("Authorization", "Bearer $accessToken")
                 .header("Prefer", "resolution=merge-duplicates,return=minimal")
                 .post(payload.toString().toRequestBody(JSON_MEDIA))
                 .build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) {
-                    return@withContext Result.failure(
-                        IllegalStateException("Note upload failed (${resp.code}).")
-                    )
+
+            client.newCall(buildReq(fullPayload)).execute().use { resp ->
+                if (resp.isSuccessful) return@withContext Result.success(Unit)
+                val errBody = resp.body?.string().orEmpty()
+                // Graceful fallback if supabase_v1_39_notes_upgrade.sql hasn't been executed yet
+                if (resp.code == 400 && (errBody.contains("column", true) || errBody.contains("schema cache", true))) {
+                    client.newCall(buildReq(basePayload)).execute().use { retryResp ->
+                        if (retryResp.isSuccessful) return@withContext Result.success(Unit)
+                        return@withContext Result.failure(
+                            IllegalStateException("Note upload failed (${retryResp.code}).")
+                        )
+                    }
                 }
+                return@withContext Result.failure(
+                    IllegalStateException("Note upload failed (${resp.code}).")
+                )
             }
-            Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }
