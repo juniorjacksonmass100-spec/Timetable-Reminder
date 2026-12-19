@@ -96,13 +96,14 @@ object ReminderMediaManager {
         return try {
             val file = File(path)
             if (!file.exists() || !file.isFile) return null
+            val bytes = com.example.security.AppCryptoHelper.readDecryptedBytes(file) ?: return null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             val options = BitmapFactory.Options().apply {
                 inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, maxDimension)
             }
-            BitmapFactory.decodeFile(file.absolutePath, options)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         } catch (_: OutOfMemoryError) {
             null
         } catch (_: Exception) {

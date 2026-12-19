@@ -5,8 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -81,7 +82,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private var latestIntentState by mutableStateOf<Intent?>(null)
 
@@ -162,6 +163,18 @@ class MainActivity : ComponentActivity() {
                 if (profile.isLoggedIn && profile.role == "admin" && profile.accessToken.isNotBlank()) {
                     viewModel.checkAdminPasswordResetAlerts(this@MainActivity)
                     viewModel.checkAdminLibrarySubmissionAlerts(this@MainActivity)
+                }
+            }
+
+            val requireSecureWindow = (isProfileLoaded && profile.isLoggedIn && currentScreen == AppScreen.DIARY) || showAdminPortal
+            DisposableEffect(requireSecureWindow) {
+                if (requireSecureWindow) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+                onDispose {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
             }
 

@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import android.os.Build
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -8,9 +9,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.dao.AppDao
 import com.example.data.model.*
+import com.example.security.AppCryptoHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import java.io.File
 
 @Database(
     entities = [
@@ -444,10 +449,73 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private fun isRobolectricRuntime(): Boolean =
+            Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+
+        /**
+         * Atomically migrates a legacy unencrypted SQLite file (`SQLite format 3\0`) to
+         * SQLCipher AES-256 encryption while preserving PRAGMA user_version so existing
+         * students keep all local timetable, notes, diary, and routine data cleanly.
+         */
+        private fun migratePlaintextDbIfNeeded(
+            context: Context,
+            dbName: String,
+            passphrase: ByteArray
+        ) {
+            val dbFile = context.getDatabasePath(dbName)
+            if (!dbFile.exists() || !dbFile.isFile || dbFile.length() < 16L) return
+            val header = ByteArray(16)
+            val isPlaintext = runCatching {
+                dbFile.inputStream().use { it.read(header) == 16 } &&
+                    String(header, Charsets.US_ASCII) == "SQLite format 3\u0000"
+            }.getOrDefault(false)
+            if (!isPlaintext) return
+
+            val tempEncrypted = File(dbFile.parentFile, "${dbName}_enc_tmp")
+            if (tempEncrypted.exists()) tempEncrypted.delete()
+
+            val hexKey = passphrase.joinToString("") { "%02x".format(it) }
+            val safePath = tempEncrypted.absolutePath.replace("'", "''")
+            val plainDb = SQLiteDatabase.openDatabase(
+                dbFile.absolutePath,
+                ByteArray(0),
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+                null,
+                null
+            )
+            try {
+                var userVersion = 0
+                plainDb.rawQuery("PRAGMA user_version;", null)?.use { c ->
+                    if (c.moveToFirst()) userVersion = c.getInt(0)
+                }
+                plainDb.rawExecSQL("ATTACH DATABASE '$safePath' AS encrypted KEY \"x'$hexKey'\";")
+                plainDb.rawExecSQL("SELECT sqlcipher_export('encrypted');")
+                if (userVersion > 0) {
+                    plainDb.rawExecSQL("PRAGMA encrypted.user_version = $userVersion;")
+                }
+                plainDb.rawExecSQL("DETACH DATABASE encrypted;")
+            } finally {
+                plainDb.close()
+            }
+
+            if (tempEncrypted.exists() && tempEncrypted.length() > 0L) {
+                File("${dbFile.absolutePath}-wal").delete()
+                File("${dbFile.absolutePath}-shm").delete()
+                File("${dbFile.absolutePath}-journal").delete()
+                dbFile.delete()
+                if (!tempEncrypted.renameTo(dbFile)) {
+                    tempEncrypted.copyTo(dbFile, overwrite = true)
+                    tempEncrypted.delete()
+                }
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
-                    context.applicationContext,
+                val appCtx = context.applicationContext
+                val builder = Room.databaseBuilder(
+                    appCtx,
                     AppDatabase::class.java,
                     "studysync_local.db"
                 )
@@ -472,12 +540,25 @@ abstract class AppDatabase : RoomDatabase() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)
                             CoroutineScope(Dispatchers.IO).launch {
-                                getInstance(context).populateInitialDefaults()
+                                getInstance(appCtx).populateInitialDefaults()
                             }
                         }
                     })
                     .fallbackToDestructiveMigration()
-                    .build()
+
+                if (!isRobolectricRuntime()) {
+                    val sqlCipherLoaded = runCatching {
+                        System.loadLibrary("sqlcipher")
+                        true
+                    }.getOrDefault(false)
+                    if (sqlCipherLoaded) {
+                        val passphrase = AppCryptoHelper.getOrCreateDatabasePassphrase(appCtx)
+                        runCatching { migratePlaintextDbIfNeeded(appCtx, "studysync_local.db", passphrase) }
+                        builder.openHelperFactory(SupportOpenHelperFactory(passphrase))
+                    }
+                }
+
+                val instance = builder.build()
                 INSTANCE = instance
                 instance
             }

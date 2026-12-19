@@ -18,6 +18,7 @@ import com.example.domain.SmartCompanionEngine
 import com.example.media.LibraryPdfManager
 import com.example.media.PdfImportResult
 import com.example.security.DiaryLockManager
+import com.example.security.EncryptedTokenStore
 import com.example.data.dao.AppDao
 import com.example.data.model.*
 import com.example.i18n.LanguagePrefs
@@ -32,6 +33,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -57,8 +59,23 @@ class Repository(private val dao: AppDao, private val context: Context) {
         private const val NOTIFICATION_ID_APP_UPDATE = 8802
     }
 
+    private suspend fun hydrateAndMigrateProfile(raw: UserProfile?): UserProfile? {
+        if (raw == null) return null
+        if (raw.accessToken.isNotBlank() || raw.refreshToken.isNotBlank()) {
+            EncryptedTokenStore.saveTokens(context, raw.accessToken, raw.refreshToken)
+            dao.saveUserProfile(raw.copy(accessToken = "", refreshToken = ""))
+            return raw
+        }
+        if (!raw.isLoggedIn) return raw
+        val access = EncryptedTokenStore.getAccessToken(context)
+        val refresh = EncryptedTokenStore.getRefreshToken(context)
+        return raw.copy(accessToken = access, refreshToken = refresh)
+    }
+
     // --- Profile, Catalog & Announcements ---
-    val userProfile: Flow<UserProfile?> = dao.getUserProfile()
+    val userProfile: Flow<UserProfile?> = dao.getUserProfile().map { raw ->
+        hydrateAndMigrateProfile(raw)
+    }
     val allPrograms: Flow<List<ProgramEntity>> = dao.getAllActivePrograms()
     val allLectureCheckIns: Flow<List<LectureCheckInEntity>> = dao.getAllLectureCheckIns()
     val allRoutineLogs: Flow<List<RoutineLogEntity>> = dao.getAllRoutineLogs()
@@ -75,18 +92,24 @@ class Repository(private val dao: AppDao, private val context: Context) {
     val activeAnnouncements: Flow<List<AnnouncementEntity>> =
         dao.getActiveAnnouncements(System.currentTimeMillis())
 
-    suspend fun getUserProfileSync(): UserProfile? = dao.getUserProfileSync()
+    suspend fun getUserProfileSync(): UserProfile? =
+        hydrateAndMigrateProfile(dao.getUserProfileSync())
 
     suspend fun saveUserProfile(profile: UserProfile) {
         LanguagePrefs.setLanguage(context, profile.language)
-        dao.saveUserProfile(profile)
+        if (!profile.isLoggedIn) {
+            EncryptedTokenStore.clear(context)
+        } else if (profile.accessToken.isNotBlank() || profile.refreshToken.isNotBlank()) {
+            EncryptedTokenStore.saveTokens(context, profile.accessToken, profile.refreshToken)
+        }
+        dao.saveUserProfile(profile.copy(accessToken = "", refreshToken = ""))
     }
 
     suspend fun updateLanguage(languageCode: String) = withContext(Dispatchers.IO) {
         val normalized = if (languageCode == "sw") "sw" else "en"
         LanguagePrefs.setLanguage(context, normalized)
-        val current = dao.getUserProfileSync() ?: UserProfile()
-        dao.saveUserProfile(current.copy(language = normalized))
+        val current = getUserProfileSync() ?: UserProfile()
+        saveUserProfile(current.copy(language = normalized))
         AlarmScheduler.rescheduleAll(context)
     }
 
@@ -96,7 +119,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
         if (currentDb.size < localBundled.size || currentDb.any { it.stream.equals("CE 2", ignoreCase = true) }) {
             dao.replacePrograms(localBundled)
         }
-        val token = dao.getUserProfileSync()?.accessToken?.takeIf { it.isNotBlank() }
+        val token = getUserProfileSync()?.accessToken?.takeIf { it.isNotBlank() }
         val cloudPrograms = CloudSyncClient.fetchProgramsCatalog(token)
         if (!cloudPrograms.isNullOrEmpty()) {
             // Merge bundled multi-university catalog with active cloud rows so newly bundled
@@ -154,7 +177,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
         ) {
             is CloudAuthResult.Success -> {
                 val cloudProfile = res.profile
-                val currentLocal = dao.getUserProfileSync() ?: UserProfile()
+                val currentLocal = getUserProfileSync() ?: UserProfile()
                 if (currentLocal.authUserId.isNotBlank() && currentLocal.authUserId != cloudProfile.userId) {
                     dao.clearSyncedRoutines()
                     dao.clearSyncedStudyNotes()
@@ -170,7 +193,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                     createdAtMillis = com.example.cloud.ReviewOutreachHelper.parseIsoToEpochMillis(cloudProfile.createdAtIso),
                     existingLocalGraceEndsAtMillis = if (sameUser) currentLocal.graceEndsAtMillis else 0L
                 )
-                dao.saveUserProfile(
+                saveUserProfile(
                     currentLocal.copy(
                         name = cloudProfile.fullName,
                         email = cloudProfile.email,
@@ -222,7 +245,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 val cloudProfile = res.profile
                 val normalizedStream = UniversityTimetablesCatalog.normalizeLegacyStream(cloudProfile.stream)
                 val normalizedGroup = UniversityTimetablesCatalog.normalizeLegacyGroup(normalizedStream, cloudProfile.groupName)
-                val currentLocal = dao.getUserProfileSync() ?: UserProfile()
+                val currentLocal = getUserProfileSync() ?: UserProfile()
                 if (currentLocal.authUserId.isNotBlank() && currentLocal.authUserId != cloudProfile.userId) {
                     dao.clearSyncedRoutines()
                     dao.clearSyncedStudyNotes()
@@ -238,7 +261,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                     createdAtMillis = com.example.cloud.ReviewOutreachHelper.parseIsoToEpochMillis(cloudProfile.createdAtIso),
                     existingLocalGraceEndsAtMillis = if (sameUser) currentLocal.graceEndsAtMillis else 0L
                 )
-                dao.saveUserProfile(
+                saveUserProfile(
                     currentLocal.copy(
                         name = cloudProfile.fullName,
                         email = cloudProfile.email.ifBlank { currentLocal.email.takeIf { it.isNotBlank() && currentLocal.authUserId == cloudProfile.userId }.orEmpty() },
@@ -306,7 +329,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
         newStream: String,
         newGroup: String
     ): Boolean = withContext(Dispatchers.IO) {
-        val current = dao.getUserProfileSync() ?: return@withContext false
+        val current = getUserProfileSync() ?: return@withContext false
         if (current.accessToken.isNotBlank() && current.authUserId.isNotBlank()) {
             CloudSyncClient.upsertProfile(
                 accessToken = current.accessToken,
@@ -320,7 +343,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 groupName = newGroup
             )
         }
-        dao.saveUserProfile(
+        saveUserProfile(
             current.copy(
                 university = university,
                 campus = campus,
@@ -346,8 +369,12 @@ class Repository(private val dao: AppDao, private val context: Context) {
     }
 
     suspend fun signOut() = withContext(Dispatchers.IO) {
-        val current = dao.getUserProfileSync() ?: UserProfile()
-        dao.saveUserProfile(
+        val current = getUserProfileSync() ?: UserProfile()
+        if (current.accessToken.isNotBlank()) {
+            CloudSyncClient.signOutRemote(current.accessToken)
+        }
+        EncryptedTokenStore.clear(context)
+        saveUserProfile(
             current.copy(
                 isLoggedIn = false,
                 accessToken = "",
@@ -360,7 +387,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
      * Updates the signed-in user's password, refreshing the access token once if needed.
      */
     suspend fun changePassword(newPassword: String): Result<Unit> = withContext(Dispatchers.IO) {
-        var current = dao.getUserProfileSync() ?: return@withContext Result.failure(
+        var current = getUserProfileSync() ?: return@withContext Result.failure(
             Exception("No active account found.")
         )
         var token = current.accessToken
@@ -369,7 +396,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
             if (refreshed != null) {
                 token = refreshed.first
                 current = current.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
-                dao.saveUserProfile(current)
+                saveUserProfile(current)
             }
         }
         var res = CloudSyncClient.updateMyPassword(token, newPassword)
@@ -378,7 +405,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
             if (refreshed != null) {
                 token = refreshed.first
                 current = current.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
-                dao.saveUserProfile(current)
+                saveUserProfile(current)
                 res = CloudSyncClient.updateMyPassword(token, newPassword)
             }
         }
@@ -390,7 +417,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
      * and wipes all local scheduled alarms, notifications, files, preferences, and Room records.
      */
     suspend fun deleteAccount(): Result<Unit> = withContext(Dispatchers.IO) {
-        var current = dao.getUserProfileSync() ?: return@withContext Result.failure(
+        var current = getUserProfileSync() ?: return@withContext Result.failure(
             Exception("No active account found.")
         )
         var token = current.accessToken
@@ -399,7 +426,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
             if (refreshed != null) {
                 token = refreshed.first
                 current = current.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
-                dao.saveUserProfile(current)
+                saveUserProfile(current)
             }
         }
 
@@ -409,7 +436,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
             if (refreshed != null) {
                 token = refreshed.first
                 current = current.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
-                dao.saveUserProfile(current)
+                saveUserProfile(current)
                 cloudResult = CloudSyncClient.deleteMyAccount(token)
             }
         }
@@ -434,6 +461,11 @@ class Repository(private val dao: AppDao, private val context: Context) {
         runCatching { File(context.filesDir, "custom_sounds").deleteRecursively() }
         runCatching { File(context.filesDir, "library_pdfs").deleteRecursively() }
         runCatching { File(context.filesDir, "diary_photos").deleteRecursively() }
+        runCatching { File(context.filesDir, "diary_attachments").deleteRecursively() }
+        runCatching { File(context.filesDir, "note_photos").deleteRecursively() }
+        runCatching { File(context.filesDir, "note_attachments").deleteRecursively() }
+        runCatching { File(context.cacheDir, "dec_preview").deleteRecursively() }
+        EncryptedTokenStore.clear(appCtx)
         DiaryLockManager.clearAllLockPrefs(appCtx)
 
         dao.clearAllTimetableItems()
@@ -455,7 +487,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
         dao.clearAllXpEvents()
         dao.clearSmartPreferences()
         SmartDailyWorker.cancel(appCtx)
-        dao.saveUserProfile(UserProfile(id = 1, language = current.language))
+        saveUserProfile(UserProfile(id = 1, language = current.language))
 
         Result.success(Unit)
     }
@@ -480,7 +512,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
             CloudSyncClient.cacheVersionInfo(context, versionInfo)
         }
 
-        val currentProfile = dao.getUserProfileSync()
+        val currentProfile = getUserProfileSync()
         val usableCloudRows = cloudRows?.filter { it.isUsableClassRow() }
         val hasSuspendedPlaceholder = cloudRows?.any {
             !it.isUsableClassRow() && it.courseCode.equals("SUSPENDED", ignoreCase = true)
@@ -506,7 +538,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 .ifBlank { placeholderMsg }
                 .ifBlank { stringsFor(lang).timetableSuspendedDefaultBody }
             val baseProfile = currentProfile ?: UserProfile()
-            dao.saveUserProfile(
+            saveUserProfile(
                 baseProfile.copy(
                     stream = resolvedStream,
                     groupName = resolvedGroup,
@@ -523,7 +555,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
         if (usableCloudRows != null && usableCloudRows.isNotEmpty()) {
             applyOfficialTimetableSync(usableCloudRows.map { it.toTimetableItem() })
             val baseProfile = currentProfile ?: UserProfile()
-            dao.saveUserProfile(
+            saveUserProfile(
                 baseProfile.copy(
                     stream = resolvedStream,
                     groupName = resolvedGroup,
@@ -547,7 +579,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 FreeVenuesFinder.clearCachedIfmTimetables(context)
             }
             if (currentProfile.stream != resolvedStream || currentProfile.groupName != resolvedGroup) {
-                dao.saveUserProfile(currentProfile.copy(stream = resolvedStream, groupName = resolvedGroup))
+                saveUserProfile(currentProfile.copy(stream = resolvedStream, groupName = resolvedGroup))
             }
             return@withContext false
         }
@@ -560,7 +592,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
         }
         if (hasMatchingCachedOffline) {
             if (currentProfile != null && (currentProfile.stream != resolvedStream || currentProfile.groupName != resolvedGroup)) {
-                dao.saveUserProfile(currentProfile.copy(stream = resolvedStream, groupName = resolvedGroup))
+                saveUserProfile(currentProfile.copy(stream = resolvedStream, groupName = resolvedGroup))
             }
             return@withContext true
         }
@@ -570,7 +602,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
 
         applyOfficialTimetableSync(fallbackItems)
         if (currentProfile != null) {
-            dao.saveUserProfile(
+            saveUserProfile(
                 currentProfile.copy(
                     stream = resolvedStream,
                     groupName = resolvedGroup,
@@ -596,7 +628,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
         rescheduleAlarms: Boolean = true
     ): Boolean = withContext(Dispatchers.IO) {
         officialTestsSyncMutex.withLock {
-            val profile = dao.getUserProfileSync()
+            val profile = getUserProfileSync()
             val resolvedUni = university.ifBlank { profile?.university.orEmpty() }
             val resolvedStream = UniversityTimetablesCatalog.normalizeLegacyStream(
                 stream.ifBlank { profile?.stream.orEmpty() }
@@ -724,7 +756,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
     }
 
     suspend fun restoreOfficialTimetable(): Boolean = withContext(Dispatchers.IO) {
-        val profile = dao.getUserProfileSync() ?: return@withContext false
+        val profile = getUserProfileSync() ?: return@withContext false
         val ok = provisionTimetableForUser(
             stream = profile.stream,
             groupName = profile.groupName,
@@ -742,7 +774,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
         officialTestsEnabled: Boolean? = null
     ): Boolean = withContext(Dispatchers.IO) {
         ensureAndRefreshProgramsCatalog()
-        val profile = dao.getUserProfileSync() ?: return@withContext false
+        val profile = getUserProfileSync() ?: return@withContext false
         if (!profile.stream.equals(stream, ignoreCase = true)) return@withContext false
         val suspendChanged = isSuspended != null && isSuspended != profile.isTimetableSuspended
         val testsChanged = officialTestsEnabled != null && officialTestsEnabled != profile.officialTestsEnabled
@@ -772,12 +804,12 @@ class Repository(private val dao: AppDao, private val context: Context) {
      */
     suspend fun checkForRemoteUpdates(notifyOnUpdate: Boolean = true): CloudVersionInfo? = withContext(Dispatchers.IO) {
         ensureAndRefreshProgramsCatalog()
-        val profile = dao.getUserProfileSync() ?: return@withContext CloudSyncClient.loadCachedVersionInfo(context)
+        val profile = getUserProfileSync() ?: return@withContext CloudSyncClient.loadCachedVersionInfo(context)
         val effectiveStream = UniversityTimetablesCatalog.normalizeLegacyStream(profile.stream)
         val effectiveGroup = UniversityTimetablesCatalog.normalizeLegacyGroup(effectiveStream, profile.groupName)
         val streamMigrated = effectiveStream != profile.stream || effectiveGroup != profile.groupName
         if (streamMigrated) {
-            dao.saveUserProfile(profile.copy(stream = effectiveStream, groupName = effectiveGroup))
+            saveUserProfile(profile.copy(stream = effectiveStream, groupName = effectiveGroup))
         }
 
         if (!profile.isLoggedIn) {
@@ -786,7 +818,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
             if (publicVersion != null) {
                 CloudSyncClient.cacheVersionInfo(context, publicVersion)
                 if (profile.graceEndsAtMillis <= 0L || profile.billingEnabled != publicVersion.billingEnabled) {
-                    val latest = dao.getUserProfileSync() ?: profile
+                    val latest = getUserProfileSync() ?: profile
                     val resolvedGrace = if (latest.graceEndsAtMillis > 0L) {
                         latest.graceEndsAtMillis
                     } else {
@@ -794,7 +826,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                             createdAtMillis = latest.termsAcceptedAtMillis.takeIf { it > 0L }
                         )
                     }
-                    dao.saveUserProfile(
+                    saveUserProfile(
                         latest.copy(
                             graceEndsAtMillis = resolvedGrace,
                             billingEnabled = publicVersion.billingEnabled
@@ -835,7 +867,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                     val refreshed = CloudSyncClient.refreshSession(profile.refreshToken)
                     if (refreshed != null) {
                         token = refreshed.first
-                        dao.saveUserProfile(
+                        saveUserProfile(
                             profile.copy(stream = effectiveStream, groupName = effectiveGroup, accessToken = refreshed.first, refreshToken = refreshed.second)
                         )
                         CloudSyncClient.fetchVersionInfo(effectiveStream, token)
@@ -857,7 +889,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
             }
 
         CloudSyncClient.cacheVersionInfo(context, versionInfo)
-        val latestSignedIn = dao.getUserProfileSync() ?: profile
+        val latestSignedIn = getUserProfileSync() ?: profile
         if (latestSignedIn.graceEndsAtMillis <= 0L || latestSignedIn.billingEnabled != versionInfo.billingEnabled) {
             val resolvedGrace = if (latestSignedIn.graceEndsAtMillis > 0L) {
                 latestSignedIn.graceEndsAtMillis
@@ -866,7 +898,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                     createdAtMillis = latestSignedIn.termsAcceptedAtMillis.takeIf { it > 0L }
                 )
             }
-            dao.saveUserProfile(
+            saveUserProfile(
                 latestSignedIn.copy(
                     graceEndsAtMillis = resolvedGrace,
                     billingEnabled = versionInfo.billingEnabled
@@ -901,7 +933,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
     ) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         dao.pruneExpiredAnnouncements(now)
-        val profile = dao.getUserProfileSync() ?: return@withContext
+        val profile = getUserProfileSync() ?: return@withContext
         val token = tokenOverride ?: profile.accessToken.takeIf { it.isNotBlank() }
         val remote = CloudSyncClient.fetchActiveAnnouncements(
             university = profile.university,
@@ -955,7 +987,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
         announcement: AnnouncementEntity,
         notifySystemShade: Boolean
     ) = withContext(Dispatchers.IO) {
-        val profile = dao.getUserProfileSync()
+        val profile = getUserProfileSync()
         val uniOk = announcement.targetUniversity.equals("ALL", true) ||
             profile == null ||
             announcement.targetUniversity.equals(profile.university, true)
@@ -998,7 +1030,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
         rating: String,
         note: String
     ) = withContext(Dispatchers.IO) {
-        val profile = dao.getUserProfileSync()
+        val profile = getUserProfileSync()
         val stream = profile?.stream ?: "BEF 2A"
         dao.insertLectureCheckIn(
             LectureCheckInEntity(
@@ -1206,7 +1238,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
 
     suspend fun deleteRoutineItem(item: RoutineItem) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
-        val profile = dao.getUserProfileSync()
+        val profile = getUserProfileSync()
         if (profile != null && profile.isLoggedIn && profile.authUserId.isNotBlank()) {
             dao.softDeleteRoutineById(item.id, now)
             AlarmScheduler.rescheduleAll(context)
@@ -1224,7 +1256,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
     }
 
     private suspend fun pushRoutineIfLoggedIn(item: RoutineItem) {
-        val profile = dao.getUserProfileSync() ?: return
+        val profile = getUserProfileSync() ?: return
         if (!profile.isLoggedIn || profile.authUserId.isBlank() || profile.accessToken.isBlank()) return
         var token = profile.accessToken
         var ok = CloudSyncClient.upsertUserRoutine(token, profile.authUserId, item)
@@ -1232,7 +1264,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
             val refreshed = CloudSyncClient.refreshSession(profile.refreshToken)
             if (refreshed != null) {
                 token = refreshed.first
-                dao.saveUserProfile(
+                saveUserProfile(
                     profile.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
                 )
                 ok = CloudSyncClient.upsertUserRoutine(token, profile.authUserId, item)
@@ -1248,7 +1280,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
     }
 
     suspend fun syncRoutines(tokenOverride: String? = null) = withContext(Dispatchers.IO) {
-        val profile = dao.getUserProfileSync() ?: return@withContext
+        val profile = getUserProfileSync() ?: return@withContext
         if (!profile.isLoggedIn || profile.authUserId.isBlank()) return@withContext
         var token = tokenOverride ?: profile.accessToken
         if (token.isBlank()) return@withContext
@@ -1261,7 +1293,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 val refreshed = CloudSyncClient.refreshSession(profile.refreshToken)
                 if (refreshed != null) {
                     token = refreshed.first
-                    dao.saveUserProfile(
+                    saveUserProfile(
                         profile.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
                     )
                     pushed = CloudSyncClient.upsertUserRoutine(token, profile.authUserId, local)
@@ -1388,7 +1420,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
 
     // --- Local Backup & Export (JSON) ---
     suspend fun exportDataToJson(): String = withContext(Dispatchers.IO) {
-        val profile = dao.getUserProfileSync() ?: UserProfile()
+        val profile = getUserProfileSync() ?: UserProfile()
         val timetables = dao.getAllTimetableItemsSync()
         val assignments = dao.getAllAssignmentsSync()
         val settings = dao.getAcademicSettingsSync() ?: AcademicNotificationSettings()
@@ -1453,7 +1485,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
 
     // --- Daily App Visit Streak & Cloud Sync ---
     suspend fun recordAndSyncDailyAppVisit(): StreakVisitOutcome? = withContext(Dispatchers.IO) {
-        val profile = dao.getUserProfileSync() ?: return@withContext null
+        val profile = getUserProfileSync() ?: return@withContext null
         if (!profile.isLoggedIn && !profile.isOnboarded) return@withContext null
         val userKey = profile.authUserId.ifBlank { "guest" }
         var token = profile.accessToken
@@ -1470,7 +1502,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                         accessToken = refreshed.first,
                         refreshToken = refreshed.second
                     )
-                    dao.saveUserProfile(currentProfile)
+                    saveUserProfile(currentProfile)
                     cloudStreak = CloudSyncClient.fetchAppStreak(token, profile.authUserId)
                 }
             }
@@ -1500,7 +1532,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                         accessToken = refreshed.first,
                         refreshToken = refreshed.second
                     )
-                    dao.saveUserProfile(currentProfile)
+                    saveUserProfile(currentProfile)
                     synced = CloudSyncClient.syncAppStreak(token, currentProfile.authUserId, outcome.state)
                 }
             }
@@ -1546,7 +1578,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
     }
 
     suspend fun fetchAdminLibraryCatalog(): Result<List<CloudLibraryDocumentRow>> = withContext(Dispatchers.IO) {
-        val profile = dao.getUserProfileSync()
+        val profile = getUserProfileSync()
         val uni = profile?.university.orEmpty()
         val course = profile?.course.orEmpty()
         val year = profile?.yearLevel ?: 0
@@ -1568,7 +1600,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
             if (existing != null && existing.isDownloadedLocally) {
                 return@withContext Result.success(existing)
             }
-            val profile = dao.getUserProfileSync()
+            val profile = getUserProfileSync()
             val destFile = LibraryPdfManager.createCloudDownloadFile(context, row.id)
             val dlResult = WorkspaceCloudSync.downloadLibraryPdf(
                 storagePath = row.storagePath,
@@ -1681,7 +1713,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
     }
 
     suspend fun syncStudyNotes(tokenOverride: String? = null): Result<Int> = withContext(Dispatchers.IO) {
-        var profile = dao.getUserProfileSync() ?: return@withContext Result.success(0)
+        var profile = getUserProfileSync() ?: return@withContext Result.success(0)
         var token = tokenOverride?.takeIf { it.isNotBlank() } ?: profile.accessToken
         val userId = profile.authUserId
         if (!profile.isLoggedIn || token.isBlank() || userId.isBlank() || !WorkspaceCloudSync.isConfigured) {
@@ -1699,7 +1731,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 if (refreshed != null) {
                     token = refreshed.first
                     profile = profile.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
-                    dao.saveUserProfile(profile)
+                    saveUserProfile(profile)
                     res = WorkspaceCloudSync.upsertStudyNote(token, userId, note)
                 }
             }
@@ -1751,7 +1783,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
     }
 
     suspend fun syncGoals(): Result<Int> = withContext(Dispatchers.IO) {
-        var profile = dao.getUserProfileSync() ?: return@withContext Result.success(0)
+        var profile = getUserProfileSync() ?: return@withContext Result.success(0)
         var token = profile.accessToken
         val userId = profile.authUserId
         if (!profile.isLoggedIn || token.isBlank() || userId.isBlank() || !GrowthCloudSync.isConfigured) {
@@ -1765,7 +1797,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 if (refreshed != null) {
                     token = refreshed.first
                     profile = profile.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
-                    dao.saveUserProfile(profile)
+                    saveUserProfile(profile)
                     res = GrowthCloudSync.upsertGoal(token, userId, goal)
                 }
             }
@@ -1828,7 +1860,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
     }
 
     suspend fun syncHabitsAndLogs(): Result<Int> = withContext(Dispatchers.IO) {
-        var profile = dao.getUserProfileSync() ?: return@withContext Result.success(0)
+        var profile = getUserProfileSync() ?: return@withContext Result.success(0)
         var token = profile.accessToken
         val userId = profile.authUserId
         if (!profile.isLoggedIn || token.isBlank() || userId.isBlank() || !GrowthCloudSync.isConfigured) {
@@ -1841,7 +1873,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 if (refreshed != null) {
                     token = refreshed.first
                     profile = profile.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
-                    dao.saveUserProfile(profile)
+                    saveUserProfile(profile)
                     res = GrowthCloudSync.upsertHabit(token, userId, habit)
                 }
             }
@@ -1973,7 +2005,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
             bonusXpEventsTotal = bonusXp
         )
 
-        val profile = dao.getUserProfileSync()
+        val profile = getUserProfileSync()
         val userKey = profile?.authUserId?.ifBlank { "guest" } ?: "guest"
         var changed = false
 
@@ -2025,7 +2057,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
     }
 
     suspend fun syncAchievementsAndXp(): Result<Int> = withContext(Dispatchers.IO) {
-        var profile = dao.getUserProfileSync() ?: return@withContext Result.success(0)
+        var profile = getUserProfileSync() ?: return@withContext Result.success(0)
         var token = profile.accessToken
         val userId = profile.authUserId
         if (!profile.isLoggedIn || token.isBlank() || userId.isBlank() || !ProgressCloudSync.isConfigured) {
@@ -2039,7 +2071,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 if (refreshed != null) {
                     token = refreshed.first
                     profile = profile.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
-                    dao.saveUserProfile(profile)
+                    saveUserProfile(profile)
                     res = ProgressCloudSync.upsertAchievement(token, userId, state)
                 }
             }
@@ -2055,7 +2087,7 @@ class Repository(private val dao: AppDao, private val context: Context) {
                 if (refreshed != null) {
                     token = refreshed.first
                     profile = profile.copy(accessToken = refreshed.first, refreshToken = refreshed.second)
-                    dao.saveUserProfile(profile)
+                    saveUserProfile(profile)
                     res = ProgressCloudSync.upsertXpEvent(token, userId, event)
                 }
             }

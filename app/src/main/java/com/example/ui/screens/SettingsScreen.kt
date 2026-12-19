@@ -1249,7 +1249,7 @@ fun SettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(AppRadii.sm))
-                            .clickable {
+                            .clickable(enabled = profile.role.equals("admin", ignoreCase = true)) {
                                 versionTapCount++
                                 if (versionTapCount >= 5) {
                                     versionTapCount = 0

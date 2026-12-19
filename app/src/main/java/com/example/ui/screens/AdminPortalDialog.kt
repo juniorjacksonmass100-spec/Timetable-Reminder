@@ -13,7 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import android.view.WindowManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -21,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.example.BuildConfig
 import com.example.cloud.CloudActiveUserRow
 import com.example.cloud.CloudAuthResult
@@ -46,8 +49,6 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-private const val ADMIN_PIN = "2552"
 
 private enum class AdminTab(val label: String) {
     USERS("Users"),
@@ -75,12 +76,15 @@ fun AdminPortalDialog(
     val programs by viewModel.allPrograms.collectAsState()
     val scope = rememberCoroutineScope()
 
-    var pinUnlocked by remember { mutableStateOf(false) }
-    var pinInput by remember { mutableStateOf("") }
-    var pinError by remember { mutableStateOf<String?>(null) }
-
+    var isVerifyingSession by remember { mutableStateOf(false) }
     var adminToken by remember(profile.accessToken, profile.role) {
-        mutableStateOf(if (profile.role == "admin") profile.accessToken else "")
+        mutableStateOf(
+            if (profile.isLoggedIn && profile.role.equals("admin", ignoreCase = true)) {
+                profile.accessToken
+            } else {
+                ""
+            }
+        )
     }
     var adminEmail by remember { mutableStateOf(profile.email) }
     var adminPassword by remember { mutableStateOf("") }
@@ -192,14 +196,26 @@ fun AdminPortalDialog(
         }
     }
 
-    LaunchedEffect(pinUnlocked, adminToken, selectedStream) {
-        if (pinUnlocked && adminToken.isNotBlank()) {
+    LaunchedEffect(adminToken) {
+        if (adminToken.isNotBlank()) {
+            isVerifyingSession = true
+            val stillAdmin = CloudSyncClient.verifyAdminSession(adminToken)
+            isVerifyingSession = false
+            if (!stillAdmin) {
+                adminToken = ""
+                statusMessage = "Admin session expired or lacks server privileges. Sign in again."
+            }
+        }
+    }
+
+    LaunchedEffect(adminToken, selectedStream) {
+        if (adminToken.isNotBlank()) {
             loadStreamRows()
         }
     }
 
-    LaunchedEffect(pinUnlocked, adminToken, adminUsersRefreshTick) {
-        if (pinUnlocked && adminToken.isNotBlank()) {
+    LaunchedEffect(adminToken, adminUsersRefreshTick) {
+        if (adminToken.isNotBlank()) {
             loadActiveUsers()
             loadPhoneReviewQueue()
             CloudSyncClient.adminFetchPasswordResetRequests(adminToken)
@@ -211,65 +227,18 @@ fun AdminPortalDialog(
         }
     }
 
-    if (!pinUnlocked) {
-        AlertDialog(
-            onDismissRequest = onDismiss,
-            containerColor = palette.surface,
-            shape = RoundedCornerShape(AppRadii.xl),
-            title = {
-                Text("Developer Access", fontWeight = FontWeight.Bold, color = palette.textPrimary)
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Enter administrator PIN to continue.",
-                        fontSize = 13.sp,
-                        color = palette.textSecondary
-                    )
-                    OutlinedTextField(
-                        value = pinInput,
-                        onValueChange = {
-                            pinInput = it
-                            pinError = null
-                        },
-                        label = { Text("Access PIN") },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (pinError != null) {
-                        Text(pinError!!, color = Color(0xFFD63031), fontSize = 12.sp)
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (pinInput == ADMIN_PIN) {
-                            pinUnlocked = true
-                        } else {
-                            pinError = "Incorrect PIN."
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.primary)
-                ) {
-                    Text("Unlock", color = Color.White)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss) {
-                    Text("Cancel", color = palette.textSecondary)
-                }
-            }
-        )
-        return
-    }
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        val dialogView = LocalView.current
+        DisposableEffect(dialogView) {
+            val window = (dialogView.parent as? DialogWindowProvider)?.window
+            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            onDispose {
+                window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        }
         Surface(
             color = palette.surface,
             shape = RoundedCornerShape(AppRadii.xl),

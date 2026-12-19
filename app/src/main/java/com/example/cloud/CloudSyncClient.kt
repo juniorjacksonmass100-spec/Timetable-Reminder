@@ -2876,4 +2876,45 @@ object CloudSyncClient {
             fallback
         }
     }
+
+    /**
+     * Verifies with Supabase Auth + public.profiles that the given access token
+     * is currently active and belongs to a user whose server-side role is `admin`.
+     */
+    suspend fun verifyAdminSession(accessToken: String): Boolean = withContext(Dispatchers.IO) {
+        if (!isConfigured() || accessToken.isBlank()) return@withContext false
+        try {
+            val userReq = Request.Builder()
+                .url("$baseUrl/auth/v1/user")
+                .addHeader("apikey", apiKey)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .get()
+                .build()
+            val userId = client.newCall(userReq).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext false
+                JSONObject(resp.body?.string().orEmpty()).optString("id", "").trim()
+            }
+            if (userId.isBlank()) return@withContext false
+            val profile = fetchProfile(accessToken, userId) ?: return@withContext false
+            profile.role.equals("admin", ignoreCase = true)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Revokes the current user's session on Supabase Auth upon sign-out.
+     */
+    suspend fun signOutRemote(accessToken: String): Unit = withContext(Dispatchers.IO) {
+        if (!isConfigured() || accessToken.isBlank()) return@withContext
+        runCatching {
+            val req = Request.Builder()
+                .url("$baseUrl/auth/v1/logout")
+                .addHeader("apikey", apiKey)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .post("{}".toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().close()
+        }
+    }
 }

@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -616,12 +617,15 @@ fun DiaryScreen(
                                 }
                                 Button(
                                     onClick = {
-                                        if (DiaryLockManager.verifyPin(context, pinInput)) {
+                                        val res = DiaryLockManager.verifyPinDetailed(context, pinInput)
+                                        if (res.success) {
                                             isUnlocked = true
                                             pinInput = ""
                                             pinError = null
+                                        } else if (res.isLockedOut) {
+                                            pinError = "Too many wrong PIN attempts. Wait ${res.lockoutSecondsRemaining}s before retrying."
                                         } else {
-                                            pinError = strings.diaryPinWrong
+                                            pinError = "${strings.diaryPinWrong} (${res.remainingAttemptsBeforeLockout} left)"
                                         }
                                     },
                                     colors = ButtonDefaults.buttonColors(
@@ -640,13 +644,36 @@ fun DiaryScreen(
                             if (deviceLockEnabled) {
                                 OutlinedButton(
                                     onClick = {
-                                        val intent = DiaryLockManager.createDeviceUnlockIntent(
-                                            context,
-                                            strings.diaryTitle,
-                                            strings.diaryUnlockBody
-                                        )
-                                        if (intent != null) {
-                                            runCatching { deviceUnlockLauncher.launch(intent) }
+                                        val activity = context as? FragmentActivity
+                                        if (activity != null) {
+                                            DiaryLockManager.authenticateWithBiometric(
+                                                activity = activity,
+                                                title = strings.diaryTitle,
+                                                subtitle = strings.diaryUnlockBody,
+                                                onSuccess = {
+                                                    isUnlocked = true
+                                                    pinError = null
+                                                },
+                                                onFallbackToKeyguardOrError = {
+                                                    val fallback = DiaryLockManager.createDeviceUnlockIntent(
+                                                        context,
+                                                        strings.diaryTitle,
+                                                        strings.diaryUnlockBody
+                                                    )
+                                                    if (fallback != null) {
+                                                        runCatching { deviceUnlockLauncher.launch(fallback) }
+                                                    }
+                                                }
+                                            )
+                                        } else {
+                                            val intent = DiaryLockManager.createDeviceUnlockIntent(
+                                                context,
+                                                strings.diaryTitle,
+                                                strings.diaryUnlockBody
+                                            )
+                                            if (intent != null) {
+                                                runCatching { deviceUnlockLauncher.launch(intent) }
+                                            }
                                         }
                                     },
                                     border = BorderStroke(1.dp, journal.sheetBorder),
@@ -1330,9 +1357,10 @@ private fun DiaryEditorDialog(
                 isSavingPhoto = true
                 mediaError = null
                 val res = LocalMediaStore.saveLocalAttachmentFromUri(
-                    context,
-                    uri,
-                    LocalMediaStore.DIR_DIARY_ATTACHMENTS
+                    context = context,
+                    uri = uri,
+                    subdirName = LocalMediaStore.DIR_DIARY_ATTACHMENTS,
+                    encryptAtRest = true
                 )
                 if (res.success && res.path.isNotBlank()) {
                     attachments = (attachments + LocalAttachmentRef(res.path, res.displayName, res.mimeType))

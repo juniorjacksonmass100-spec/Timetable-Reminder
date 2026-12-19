@@ -56,7 +56,8 @@ object LocalMediaStore {
         context: Context,
         uri: Uri,
         subdirName: String,
-        prefix: String = "img"
+        prefix: String = "img",
+        encryptAtRest: Boolean = false
     ): MediaSaveResult = withContext(Dispatchers.IO) {
         val dir = subdir(context, subdirName)
         val destFile = File(dir, "${prefix}_${UUID.randomUUID()}.jpg")
@@ -89,15 +90,28 @@ object LocalMediaStore {
                 )
 
             try {
-                FileOutputStream(destFile).use { out ->
-                    val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
-                    out.flush()
+                if (encryptAtRest) {
+                    val baos = java.io.ByteArrayOutputStream()
+                    val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, 86, baos)
                     if (!ok) {
                         runCatching { destFile.delete() }
                         return@withContext MediaSaveResult(
                             success = false,
                             errorMessage = "Could not compress image for local saving."
                         )
+                    }
+                    com.example.security.AppCryptoHelper.encryptFile(baos.toByteArray(), destFile)
+                } else {
+                    FileOutputStream(destFile).use { out ->
+                        val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, 86, out)
+                        out.flush()
+                        if (!ok) {
+                            runCatching { destFile.delete() }
+                            return@withContext MediaSaveResult(
+                                success = false,
+                                errorMessage = "Could not compress image for local saving."
+                            )
+                        }
                     }
                 }
             } finally {
@@ -187,7 +201,8 @@ object LocalMediaStore {
     suspend fun saveLocalAttachmentFromUri(
         context: Context,
         uri: Uri,
-        subdirName: String
+        subdirName: String,
+        encryptAtRest: Boolean = false
     ): MediaSaveResult = withContext(Dispatchers.IO) {
         val displayName = resolveDisplayName(context, uri, "attachment")
         val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
@@ -202,9 +217,11 @@ object LocalMediaStore {
         val destFile = File(dir, "att_${UUID.randomUUID()}$ext")
 
         try {
+            val baos = if (encryptAtRest) java.io.ByteArrayOutputStream() else null
             var total = 0L
             val opened = context.contentResolver.openInputStream(uri)?.use { input ->
-                FileOutputStream(destFile).use { output ->
+                val targetOut = baos ?: FileOutputStream(destFile)
+                targetOut.use { output ->
                     val buffer = ByteArray(16 * 1024)
                     while (true) {
                         val read = input.read(buffer)
@@ -228,6 +245,10 @@ object LocalMediaStore {
                 )
             }
 
+            if (encryptAtRest && baos != null) {
+                com.example.security.AppCryptoHelper.encryptFile(baos.toByteArray(), destFile)
+            }
+
             MediaSaveResult(
                 success = true,
                 path = destFile.absolutePath,
@@ -247,10 +268,34 @@ object LocalMediaStore {
         val file = File(ref.path)
         if (!file.exists()) return false
         return runCatching {
+            val rawHeader = ByteArray(4)
+            val isEncrypted = file.inputStream().use { it.read(rawHeader) == 4 } &&
+                com.example.security.AppCryptoHelper.isEncryptedBytes(rawHeader + ByteArray(16))
+
+            val fileToShare = if (isEncrypted) {
+                val plainBytes = com.example.security.AppCryptoHelper.readDecryptedBytes(file) ?: return false
+                val previewDir = File(context.cacheDir, "dec_preview").apply { mkdirs() }
+                // Prune older decrypted preview files first
+                previewDir.listFiles()?.forEach { old ->
+                    if (System.currentTimeMillis() - old.lastModified() > 15 * 60_000L) {
+                        runCatching { old.delete() }
+                    }
+                }
+                val safeName = ref.displayName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { file.name }
+                File(previewDir, safeName).also { temp ->
+                    FileOutputStream(temp).use { out ->
+                        out.write(plainBytes)
+                        out.flush()
+                    }
+                }
+            } else {
+                file
+            }
+
             val contentUri = FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
-                file
+                fileToShare
             )
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(contentUri, ref.mimeType.ifBlank { "*/*" })

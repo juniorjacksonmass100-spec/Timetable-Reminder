@@ -2781,6 +2781,86 @@ class ExampleRobolectricTest {
             com.example.cloud.LibrarySubmissionsCloudSync.MAX_SUBMISSION_BYTES
         )
     }
+
+    @Test
+    fun `AppCryptoHelper and EncryptedTokenStore protect tokens and keep SQLite columns empty`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        com.example.security.EncryptedTokenStore.clear(context)
+
+        val secretPayload = "sensitive-diary-bytes".toByteArray(Charsets.UTF_8)
+        val encrypted = com.example.security.AppCryptoHelper.encryptBytes(secretPayload)
+        assertTrue(com.example.security.AppCryptoHelper.isEncryptedBytes(encrypted))
+        assertEquals(
+            "sensitive-diary-bytes",
+            String(com.example.security.AppCryptoHelper.decryptBytes(encrypted), Charsets.UTF_8)
+        )
+        // Legacy plaintext bytes pass through untouched
+        assertEquals(
+            "plain",
+            String(com.example.security.AppCryptoHelper.decryptBytes("plain".toByteArray()), Charsets.UTF_8)
+        )
+
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.appDao()
+            val repo = Repository(dao, context)
+            repo.saveUserProfile(
+                com.example.data.model.UserProfile(
+                    name = "Student",
+                    isLoggedIn = true,
+                    accessToken = "jwt-access-123",
+                    refreshToken = "jwt-refresh-456"
+                )
+            )
+            // SQLite table must NOT contain plaintext bearer tokens
+            val rawDbRow = dao.getUserProfileSync()
+            assertEquals("", rawDbRow?.accessToken)
+            assertEquals("", rawDbRow?.refreshToken)
+
+            // Repository hydrates tokens cleanly in memory
+            val hydrated = repo.getUserProfileSync()
+            assertEquals("jwt-access-123", hydrated?.accessToken)
+            assertEquals("jwt-refresh-456", hydrated?.refreshToken)
+
+            // Signing out clears EncryptedTokenStore completely
+            repo.signOut()
+            assertEquals("", com.example.security.EncryptedTokenStore.getAccessToken(context))
+            assertEquals("", com.example.security.EncryptedTokenStore.getRefreshToken(context))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun `DiaryLockManager uses PBKDF2 hashing and enforces brute-force lockout`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        com.example.security.DiaryLockManager.clearAllLockPrefs(context)
+
+        val hash = com.example.security.DiaryLockManager.hashPinHex("1357", ByteArray(16) { 7 })
+        assertTrue(hash.startsWith("v2$120000$"))
+
+        assertTrue(com.example.security.DiaryLockManager.setPin(context, "1357"))
+        val t0 = 1_000_000L
+        for (attempt in 1..4) {
+            val fail = com.example.security.DiaryLockManager.verifyPinDetailed(context, "0000", nowMillis = t0)
+            assertTrue(!fail.success && !fail.isLockedOut)
+            assertEquals(5 - attempt, fail.remainingAttemptsBeforeLockout)
+        }
+        val fifthFail = com.example.security.DiaryLockManager.verifyPinDetailed(context, "0000", nowMillis = t0)
+        assertTrue(!fifthFail.success && fifthFail.isLockedOut && fifthFail.lockoutSecondsRemaining == 30)
+
+        // Even the correct PIN is blocked during the 30s lockout window
+        val duringLock = com.example.security.DiaryLockManager.verifyPinDetailed(context, "1357", nowMillis = t0 + 10_000L)
+        assertTrue(!duringLock.success && duringLock.isLockedOut)
+
+        // Unlocks after lockout expires
+        val afterLock = com.example.security.DiaryLockManager.verifyPinDetailed(context, "1357", nowMillis = t0 + 31_000L)
+        assertTrue(afterLock.success && !afterLock.isLockedOut)
+
+        com.example.security.DiaryLockManager.clearAllLockPrefs(context)
+    }
 }
 
 
