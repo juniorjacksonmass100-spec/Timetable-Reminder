@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
             val currentScreen by viewModel.currentScreen.collectAsState()
             val showAdminPortal by viewModel.showAdminPortal.collectAsState()
             val adminOpenResetsTab by viewModel.adminOpenResetsTab.collectAsState()
+            val adminOpenSubmissionsTab by viewModel.adminOpenSubmissionsTab.collectAsState()
             val availableUpdate by viewModel.availableUpdate.collectAsState()
             val latestUpdateCandidate by viewModel.latestUpdateCandidate.collectAsState()
             val appReleases by viewModel.appReleases.collectAsState()
@@ -154,11 +155,13 @@ class MainActivity : ComponentActivity() {
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshDailyStates()
                 viewModel.checkAdminPasswordResetAlerts(this@MainActivity)
+                viewModel.checkAdminLibrarySubmissionAlerts(this@MainActivity)
             }
 
             LaunchedEffect(profile.isLoggedIn, profile.role, profile.accessToken) {
                 if (profile.isLoggedIn && profile.role == "admin" && profile.accessToken.isNotBlank()) {
                     viewModel.checkAdminPasswordResetAlerts(this@MainActivity)
+                    viewModel.checkAdminLibrarySubmissionAlerts(this@MainActivity)
                 }
             }
 
@@ -225,6 +228,12 @@ class MainActivity : ComponentActivity() {
                 if (currentIntent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_ADMIN_RESETS, false) == true) {
                     viewModel.openAdminPortal(openResetsTab = true)
                     currentIntent.removeExtra(NotificationHelper.EXTRA_OPEN_ADMIN_RESETS)
+                    latestIntentState = null
+                }
+
+                if (currentIntent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_ADMIN_SUBMISSIONS, false) == true) {
+                    viewModel.openAdminPortal(openSubmissionsTab = true)
+                    currentIntent.removeExtra(NotificationHelper.EXTRA_OPEN_ADMIN_SUBMISSIONS)
                     latestIntentState = null
                 }
 
@@ -459,6 +468,7 @@ class MainActivity : ComponentActivity() {
                             AdminPortalDialog(
                                 viewModel = viewModel,
                                 openResetsInitially = adminOpenResetsTab,
+                                openSubmissionsInitially = adminOpenSubmissionsTab,
                                 onDismiss = { viewModel.closeAdminPortal() }
                             )
                         }

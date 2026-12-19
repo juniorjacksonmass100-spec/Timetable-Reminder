@@ -148,6 +148,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _adminOpenResetsTab = MutableStateFlow(false)
     val adminOpenResetsTab: StateFlow<Boolean> = _adminOpenResetsTab.asStateFlow()
 
+    private val _adminOpenSubmissionsTab = MutableStateFlow(false)
+    val adminOpenSubmissionsTab: StateFlow<Boolean> = _adminOpenSubmissionsTab.asStateFlow()
+
     private val _pendingLectureCheckIn = MutableStateFlow<PendingLectureCheckIn?>(null)
     val pendingLectureCheckIn: StateFlow<PendingLectureCheckIn?> = _pendingLectureCheckIn.asStateFlow()
 
@@ -854,14 +857,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // --- Hidden Admin Portal ---
-    fun openAdminPortal(openResetsTab: Boolean = false) {
+    fun openAdminPortal(openResetsTab: Boolean = false, openSubmissionsTab: Boolean = false) {
         _adminOpenResetsTab.value = openResetsTab
+        _adminOpenSubmissionsTab.value = openSubmissionsTab
         _showAdminPortal.value = true
     }
 
     fun closeAdminPortal() {
         _showAdminPortal.value = false
         _adminOpenResetsTab.value = false
+        _adminOpenSubmissionsTab.value = false
         checkForUpdates(manual = false)
     }
 
@@ -886,6 +891,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         pendingCount = pending.size,
                         latestCreatedAtMillis = latest.createdAtMillis,
                         latestRequesterLabel = label
+                    )
+                }
+        }
+    }
+
+    fun checkAdminLibrarySubmissionAlerts(context: android.content.Context) {
+        val current = userProfile.value
+        if (!current.isLoggedIn || current.role != "admin" || current.accessToken.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            com.example.cloud.LibrarySubmissionsCloudSync.adminFetchSubmissions(current.accessToken)
+                .onSuccess { rows ->
+                    val pending = rows.filter { it.status == com.example.cloud.CloudLibrarySubmissionRow.STATUS_PENDING }
+                    val latest = pending.maxByOrNull { it.createdAtMillis } ?: return@onSuccess
+                    val submitter = latest.submitterName.ifBlank { "Student" }
+                    com.example.notification.NotificationHelper.notifyAdminIfNewLibrarySubmission(
+                        context = context.applicationContext,
+                        pendingCount = pending.size,
+                        latestCreatedAtMillis = latest.createdAtMillis,
+                        latestTitle = latest.title,
+                        submitterLabel = submitter
                     )
                 }
         }

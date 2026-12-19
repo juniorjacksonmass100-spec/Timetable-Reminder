@@ -26,6 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.cloud.CloudLibraryDocumentRow
+import com.example.cloud.CloudLibrarySubmissionRow
+import com.example.cloud.LibrarySubmissionsCloudSync
+import com.example.data.UniversityTimetablesCatalog
 import com.example.data.model.LibraryDocumentEntity
 import com.example.data.model.TimetableItem
 import com.example.i18n.LocalAppStrings
@@ -33,12 +36,15 @@ import com.example.media.LibraryPdfManager
 import com.example.media.ReminderMediaManager
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.CatalogLookupHelper
 import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.PdfViewerDialog
 import com.example.ui.components.ScreenBackHeader
+import com.example.ui.components.SearchablePickerDialog
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
+import kotlinx.coroutines.launch
 
 /**
  * Pure helper to derive normalized course module labels from the student's timetable,
@@ -159,6 +165,9 @@ fun LibraryScreen(
     val context = LocalContext.current
     val bottomNavPadding = LocalBottomNavPadding.current
 
+    val scope = rememberCoroutineScope()
+    val profile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val programs by viewModel.allPrograms.collectAsStateWithLifecycle()
     val timetables by viewModel.allTimetables.collectAsStateWithLifecycle()
     val localDocs by viewModel.allLibraryDocuments.collectAsStateWithLifecycle()
     val cloudCatalog by viewModel.cloudLibraryCatalog.collectAsStateWithLifecycle()
@@ -166,16 +175,35 @@ fun LibraryScreen(
     val downloadingIds by viewModel.downloadingDocIds.collectAsStateWithLifecycle()
     val catalogOffline by viewModel.libraryCatalogOffline.collectAsStateWithLifecycle()
 
+    val catalogEntries = remember(context) {
+        runCatching { UniversityTimetablesCatalog.getAllEntries(context) }.getOrDefault(emptyList())
+    }
+
     // 0 = Course Modules, 1 = Personal Library, 2 = Admin Catalog (shared downloads)
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedModule by remember { mutableStateOf(LibraryOrganizationHelper.ALL_MODULES) }
     var selectedCategory by remember { mutableStateOf("ALL") }
     var searchQuery by remember { mutableStateOf("") }
+    var showModulePickerDialog by remember { mutableStateOf(false) }
 
     var activeViewerDoc by remember { mutableStateOf<LibraryDocumentEntity?>(null) }
     var docPendingDelete by remember { mutableStateOf<LibraryDocumentEntity?>(null) }
     var docPendingEdit by remember { mutableStateOf<LibraryDocumentEntity?>(null) }
+    var docPendingSubmit by remember { mutableStateOf<LibraryDocumentEntity?>(null) }
     var statusBanner by remember { mutableStateOf<String?>(null) }
+
+    var mySubmissions by remember { mutableStateOf<List<CloudLibrarySubmissionRow>>(emptyList()) }
+    var isLoadingSubmissions by remember { mutableStateOf(false) }
+
+    fun refreshMySubmissions() {
+        if (!profile.isLoggedIn || profile.accessToken.isBlank() || profile.authUserId.isBlank()) return
+        scope.launch {
+            isLoadingSubmissions = true
+            LibrarySubmissionsCloudSync.fetchMySubmissions(profile.accessToken, profile.authUserId)
+                .onSuccess { mySubmissions = it }
+            isLoadingSubmissions = false
+        }
+    }
 
     // Pending import metadata dialog state
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
@@ -184,11 +212,24 @@ fun LibraryScreen(
     var pendingCourseCode by remember { mutableStateOf("") }
     var isImporting by remember { mutableStateOf(false) }
 
+    val subjectNameByCode = remember(timetables, catalogEntries) {
+        val fromCatalog = CatalogLookupHelper.buildAllSubjectNameMap(catalogEntries)
+        val fromUser = LibraryOrganizationHelper.buildSubjectNameMap(timetables)
+        fromCatalog + fromUser
+    }
     val moduleCodes = remember(timetables, localDocs, cloudCatalog) {
         LibraryOrganizationHelper.extractModuleCodes(timetables, localDocs, cloudCatalog)
     }
-    val subjectNameByCode = remember(timetables) {
-        LibraryOrganizationHelper.buildSubjectNameMap(timetables)
+    val searchableModuleOptions = remember(programs, catalogEntries, moduleCodes) {
+        CatalogLookupHelper.buildModuleOptions(
+            programs = programs,
+            catalogEntries = catalogEntries,
+            extraCodes = moduleCodes,
+            selectedUniversity = "ALL",
+            selectedCourse = "ALL",
+            selectedYear = 0,
+            allLabel = strings.libraryAllModules
+        )
     }
 
     val pdfPickerLauncher = rememberLauncherForActivityResult(
@@ -208,6 +249,12 @@ fun LibraryScreen(
 
     LaunchedEffect(Unit) {
         viewModel.refreshAdminLibraryCatalog()
+    }
+
+    LaunchedEffect(profile.isLoggedIn, profile.authUserId) {
+        if (profile.isLoggedIn && profile.authUserId.isNotBlank()) {
+            refreshMySubmissions()
+        }
     }
 
     val localById = remember(localDocs) { localDocs.associateBy { it.id } }
@@ -413,41 +460,63 @@ fun LibraryScreen(
                     .testTag("library_search_input")
             )
 
-            // Course Module filter chips (visible on Course Modules & Shared Catalog tabs)
-            if ((selectedTab == 0 || selectedTab == 2) && moduleCodes.isNotEmpty()) {
-                LazyRow(
+            // Course Module filter chips + searchable full-name module browser
+            if (selectedTab == 0 || selectedTab == 2) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    val chips = listOf(LibraryOrganizationHelper.ALL_MODULES) + moduleCodes
-                    items(chips, key = { "mod_$it" }) { mod ->
-                        val isAll = mod == LibraryOrganizationHelper.ALL_MODULES
-                        val chipLabel = if (isAll) {
-                            strings.libraryAllModules
-                        } else {
-                            LibraryOrganizationHelper.formatModuleLabel(mod, subjectNameByCode)
-                        }
-                        FilterChip(
-                            selected = selectedModule == mod,
-                            onClick = { selectedModule = mod },
-                            label = {
-                                Text(
-                                    text = chipLabel,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (selectedModule == mod) FontWeight.Bold else FontWeight.Medium,
-                                    modifier = Modifier.widthIn(max = 240.dp)
+                    AssistChip(
+                        onClick = { showModulePickerDialog = true },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                        },
+                        label = {
+                            Text(
+                                text = if (selectedModule == LibraryOrganizationHelper.ALL_MODULES) "Modules" else selectedModule,
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.testTag("library_browse_modules_button")
+                    )
+                    if (moduleCodes.isNotEmpty()) {
+                        LazyRow(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val chips = listOf(LibraryOrganizationHelper.ALL_MODULES) + moduleCodes
+                            items(chips, key = { "mod_$it" }) { mod ->
+                                val isAll = mod == LibraryOrganizationHelper.ALL_MODULES
+                                val chipLabel = if (isAll) {
+                                    strings.libraryAllModules
+                                } else {
+                                    LibraryOrganizationHelper.formatModuleLabel(mod, subjectNameByCode)
+                                }
+                                FilterChip(
+                                    selected = selectedModule == mod,
+                                    onClick = { selectedModule = mod },
+                                    label = {
+                                        Text(
+                                            text = chipLabel,
+                                            fontSize = 12.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            fontWeight = if (selectedModule == mod) FontWeight.Bold else FontWeight.Medium,
+                                            modifier = Modifier.widthIn(max = 240.dp)
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = palette.primaryContainer,
+                                        selectedLabelColor = palette.primary
+                                    ),
+                                    modifier = Modifier.testTag("library_module_${mod.lowercase().replace(" ", "_")}")
                                 )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = palette.primaryContainer,
-                                selectedLabelColor = palette.primary
-                            ),
-                            modifier = Modifier.testTag("library_module_${mod.lowercase().replace(" ", "_")}")
-                        )
+                            }
+                        }
                     }
                 }
             }
@@ -561,7 +630,9 @@ fun LibraryScreen(
                                     doc = doc,
                                     categoryText = categoryLabel(doc.category),
                                     moduleLabel = LibraryOrganizationHelper.formatModuleLabel(doc.courseCode, subjectNameByCode),
+                                    canSubmitToCloud = profile.isLoggedIn && doc.source == LibraryDocumentEntity.SOURCE_LOCAL,
                                     onOpen = { activeViewerDoc = doc },
+                                    onSubmit = { docPendingSubmit = doc },
                                     onEditMove = { docPendingEdit = doc },
                                     onToggleBookmark = {
                                         viewModel.toggleLibraryBookmark(doc.id, !doc.isBookmarked)
@@ -573,6 +644,16 @@ fun LibraryScreen(
                     }
 
                     1 -> {
+                        if (mySubmissions.isNotEmpty()) {
+                            item(key = "my_submissions_personal") {
+                                MySubmissionsCard(
+                                    submissions = mySubmissions,
+                                    isLoading = isLoadingSubmissions,
+                                    subjectNameByCode = subjectNameByCode,
+                                    onRefresh = { refreshMySubmissions() }
+                                )
+                            }
+                        }
                         if (filteredPersonalDocs.isEmpty()) {
                             item {
                                 LibraryEmptyStateCard(
@@ -588,7 +669,9 @@ fun LibraryScreen(
                                     doc = doc,
                                     categoryText = categoryLabel(doc.category),
                                     moduleLabel = LibraryOrganizationHelper.formatModuleLabel(doc.courseCode, subjectNameByCode),
+                                    canSubmitToCloud = profile.isLoggedIn && doc.source == LibraryDocumentEntity.SOURCE_LOCAL,
                                     onOpen = { activeViewerDoc = doc },
+                                    onSubmit = { docPendingSubmit = doc },
                                     onEditMove = { docPendingEdit = doc },
                                     onToggleBookmark = {
                                         viewModel.toggleLibraryBookmark(doc.id, !doc.isBookmarked)
@@ -600,6 +683,16 @@ fun LibraryScreen(
                     }
 
                     else -> {
+                        if (mySubmissions.isNotEmpty() || profile.isLoggedIn) {
+                            item(key = "my_submissions_cloud") {
+                                MySubmissionsCard(
+                                    submissions = mySubmissions,
+                                    isLoading = isLoadingSubmissions,
+                                    subjectNameByCode = subjectNameByCode,
+                                    onRefresh = { refreshMySubmissions() }
+                                )
+                            }
+                        }
                         if (isSyncing && filteredCloud.isEmpty()) {
                             item {
                                 Box(
@@ -901,6 +994,37 @@ fun LibraryScreen(
             onDismiss = { activeViewerDoc = null }
         )
     }
+
+    // Searchable full-name module picker dialog (student Library)
+    if (showModulePickerDialog) {
+        SearchablePickerDialog(
+            title = "Search Courses & Modules",
+            searchPlaceholder = "Type module code or subject name...",
+            options = searchableModuleOptions,
+            selectedValue = selectedModule,
+            onSelected = { opt ->
+                selectedModule = opt.value
+                showModulePickerDialog = false
+            },
+            onDismiss = { showModulePickerDialog = false }
+        )
+    }
+
+    // Optional hybrid submit-for-review dialog
+    val submitDoc = docPendingSubmit
+    if (submitDoc != null) {
+        SubmitLibraryPdfDialog(
+            doc = submitDoc,
+            profile = profile,
+            programs = programs,
+            onSubmitted = { msg ->
+                docPendingSubmit = null
+                statusBanner = msg
+                refreshMySubmissions()
+            },
+            onDismiss = { docPendingSubmit = null }
+        )
+    }
 }
 
 @Composable
@@ -908,7 +1032,9 @@ private fun LocalLibraryDocCard(
     doc: LibraryDocumentEntity,
     categoryText: String,
     moduleLabel: String,
+    canSubmitToCloud: Boolean,
     onOpen: () -> Unit,
+    onSubmit: () -> Unit,
     onEditMove: () -> Unit,
     onToggleBookmark: () -> Unit,
     onDelete: () -> Unit
@@ -1005,6 +1131,18 @@ private fun LocalLibraryDocCard(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (canSubmitToCloud) {
+                    TextButton(
+                        onClick = onSubmit,
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("library_submit_doc_${doc.id}")
+                    ) {
+                        Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Submit", fontSize = 12.sp)
+                    }
+                }
                 TextButton(
                     onClick = onEditMove,
                     modifier = Modifier

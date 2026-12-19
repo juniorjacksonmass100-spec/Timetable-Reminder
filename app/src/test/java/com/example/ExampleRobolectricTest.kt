@@ -2743,6 +2743,44 @@ class ExampleRobolectricTest {
         com.example.ui.SessionPrefs.setLoggedIn(context, false)
         assertTrue(!com.example.ui.SessionPrefs.isLoggedIn(context))
     }
+
+    @Test
+    fun `CatalogLookupHelper builds full-name options and matches 10MB submission limit`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val programs = UniversityTimetablesCatalog.getPrograms(context)
+        val entries = UniversityTimetablesCatalog.getAllEntries(context)
+
+        val uniOptions = com.example.ui.components.CatalogLookupHelper.buildUniversityOptions(programs, includeAll = true)
+        assertEquals(15, uniOptions.size) // ALL + 14 universities
+        assertTrue(uniOptions.any { it.value == "IFM" && it.title.contains("Institute of Finance Management") })
+        assertTrue(uniOptions.any { it.value == "UDOM" && it.title.contains("Dodoma") })
+
+        val ifmCourses = com.example.ui.components.CatalogLookupHelper.buildCourseOptions(programs, "IFM", includeAll = false)
+        assertTrue("IFM should expose more than 3 courses in picker", ifmCourses.size > 3)
+        assertTrue(ifmCourses.any { it.value == "BEF" && it.title.contains("—") })
+
+        val allModules = com.example.ui.components.CatalogLookupHelper.buildModuleOptions(
+            programs = programs,
+            catalogEntries = entries,
+            extraCodes = listOf("CUSTOM101"),
+            selectedUniversity = "ALL",
+            selectedCourse = "ALL",
+            selectedYear = 0,
+            includeAll = false
+        )
+        assertTrue("All catalog modules should be browsable", allModules.size > 50)
+        assertTrue(allModules.any { it.value == "CUSTOM101" })
+        assertTrue(allModules.any { it.subtitle.isNotBlank() && it.title.contains("—") })
+
+        assertEquals(
+            10L * 1024L * 1024L,
+            com.example.cloud.LibrarySubmissionsCloudSync.MAX_SUBMISSION_BYTES
+        )
+        assertEquals(
+            com.example.media.LibraryPdfManager.MAX_SUBMISSION_PDF_BYTES,
+            com.example.cloud.LibrarySubmissionsCloudSync.MAX_SUBMISSION_BYTES
+        )
+    }
 }
 
 

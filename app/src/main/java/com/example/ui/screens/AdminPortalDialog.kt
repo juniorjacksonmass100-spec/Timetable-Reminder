@@ -24,9 +24,11 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.BuildConfig
 import com.example.cloud.CloudActiveUserRow
 import com.example.cloud.CloudAuthResult
+import com.example.cloud.CloudLibrarySubmissionRow
 import com.example.cloud.CloudPhoneReviewUser
 import com.example.cloud.CloudSyncClient
 import com.example.cloud.CloudTimetableRow
+import com.example.cloud.LibrarySubmissionsCloudSync
 import com.example.cloud.ReviewOutreachHelper
 import com.example.data.AppReleaseNote
 import com.example.data.CatalogTimetableEntry
@@ -56,6 +58,7 @@ private enum class AdminTab(val label: String) {
     CATALOG("Catalog"),
     NEWS("News"),
     LIBRARY("Library"),
+    SUBMISSIONS("Review"),
     FEEDBACK("Inbox")
 }
 
@@ -63,6 +66,7 @@ private enum class AdminTab(val label: String) {
 fun AdminPortalDialog(
     viewModel: MainViewModel,
     openResetsInitially: Boolean = false,
+    openSubmissionsInitially: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
@@ -81,14 +85,21 @@ fun AdminPortalDialog(
     var adminEmail by remember { mutableStateOf(profile.email) }
     var adminPassword by remember { mutableStateOf("") }
 
-    var activeTab by remember(openResetsInitially) {
-        mutableStateOf(if (openResetsInitially) AdminTab.RESETS else AdminTab.USERS)
+    var activeTab by remember(openResetsInitially, openSubmissionsInitially) {
+        mutableStateOf(
+            when {
+                openSubmissionsInitially -> AdminTab.SUBMISSIONS
+                openResetsInitially -> AdminTab.RESETS
+                else -> AdminTab.USERS
+            }
+        )
     }
     val adminUsersRefreshTick by viewModel.adminUsersRefreshTick.collectAsState()
     var activeUsers by remember { mutableStateOf<List<CloudActiveUserRow>>(emptyList()) }
     var isLoadingUsers by remember { mutableStateOf(false) }
     var usersLoadError by remember { mutableStateOf<String?>(null) }
     var pendingResetCount by remember { mutableIntStateOf(0) }
+    var pendingSubmissionCount by remember { mutableIntStateOf(0) }
 
     val currentReviewMonthKey = remember { ReviewOutreachHelper.currentEastAfricaMonthKey() }
     var phoneReviewQueue by remember { mutableStateOf<List<CloudPhoneReviewUser>>(emptyList()) }
@@ -193,6 +204,10 @@ fun AdminPortalDialog(
             loadPhoneReviewQueue()
             CloudSyncClient.adminFetchPasswordResetRequests(adminToken)
                 .onSuccess { rows -> pendingResetCount = rows.count { it.status == "PENDING" } }
+            LibrarySubmissionsCloudSync.adminFetchSubmissions(adminToken)
+                .onSuccess { rows ->
+                    pendingSubmissionCount = rows.count { it.status == CloudLibrarySubmissionRow.STATUS_PENDING }
+                }
         }
     }
 
@@ -385,6 +400,7 @@ fun AdminPortalDialog(
                                 AdminTab.USERS -> if (activeUsers.isNotEmpty()) "${tab.label} (${activeUsers.size})" else tab.label
                                 AdminTab.RESETS -> if (pendingResetCount > 0) "${tab.label} ($pendingResetCount)" else tab.label
                                 AdminTab.REVIEWS -> if (pendingReviewCount > 0) "${tab.label} ($pendingReviewCount)" else tab.label
+                                AdminTab.SUBMISSIONS -> if (pendingSubmissionCount > 0) "${tab.label} ($pendingSubmissionCount)" else tab.label
                                 else -> tab.label
                             }
                             FilterChip(
@@ -959,6 +975,15 @@ fun AdminPortalDialog(
                                 AdminLibraryTab(
                                     adminToken = adminToken,
                                     programs = programs,
+                                    onStatusMessage = { statusMessage = it }
+                                )
+                            }
+
+                            AdminTab.SUBMISSIONS -> {
+                                AdminSubmissionsTab(
+                                    adminToken = adminToken,
+                                    programs = programs,
+                                    onPendingCountChanged = { pendingSubmissionCount = it },
                                     onStatusMessage = { statusMessage = it }
                                 )
                             }

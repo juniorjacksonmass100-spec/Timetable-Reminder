@@ -36,6 +36,7 @@ sealed class PdfImportResult {
 object LibraryPdfManager {
 
     const val MAX_PDF_BYTES = 50L * 1024L * 1024L // 50 MB limit
+    const val MAX_SUBMISSION_PDF_BYTES = 10L * 1024L * 1024L // 10 MB limit for student submissions
     private const val DIR_NAME = "library_pdfs"
     private val PDF_MAGIC = byteArrayOf(0x25, 0x50, 0x44, 0x46, 0x2D) // "%PDF-"
 
