@@ -452,62 +452,150 @@ abstract class AppDatabase : RoomDatabase() {
         private fun isRobolectricRuntime(): Boolean =
             Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
 
+        private fun isPlaintextSqliteFile(dbFile: File): Boolean {
+            if (!dbFile.exists() || !dbFile.isFile || dbFile.length() < 16L) return false
+            val header = ByteArray(16)
+            return runCatching {
+                dbFile.inputStream().use { it.read(header) == 16 } &&
+                    String(header, Charsets.US_ASCII) == "SQLite format 3\u0000"
+            }.getOrDefault(false)
+        }
+
         /**
          * Atomically migrates a legacy unencrypted SQLite file (`SQLite format 3\0`) to
-         * SQLCipher AES-256 encryption while preserving PRAGMA user_version so existing
-         * students keep all local timetable, notes, diary, and routine data cleanly.
+         * SQLCipher AES-256 encryption using the exact same PBKDF2 key derivation as
+         * [SupportOpenHelperFactory], while checkpointing WAL journals and preserving
+         * PRAGMA user_version so existing students keep all local timetable, notes,
+         * diary, and routine data cleanly on app update.
          */
         private fun migratePlaintextDbIfNeeded(
             context: Context,
             dbName: String,
             passphrase: ByteArray
-        ) {
+        ): Boolean {
             val dbFile = context.getDatabasePath(dbName)
-            if (!dbFile.exists() || !dbFile.isFile || dbFile.length() < 16L) return
-            val header = ByteArray(16)
-            val isPlaintext = runCatching {
-                dbFile.inputStream().use { it.read(header) == 16 } &&
-                    String(header, Charsets.US_ASCII) == "SQLite format 3\u0000"
-            }.getOrDefault(false)
-            if (!isPlaintext) return
+            if (!isPlaintextSqliteFile(dbFile)) return true
 
             val tempEncrypted = File(dbFile.parentFile, "${dbName}_enc_tmp")
-            if (tempEncrypted.exists()) tempEncrypted.delete()
-
-            val hexKey = passphrase.joinToString("") { "%02x".format(it) }
-            val safePath = tempEncrypted.absolutePath.replace("'", "''")
-            val plainDb = SQLiteDatabase.openDatabase(
-                dbFile.absolutePath,
-                ByteArray(0),
-                null,
-                SQLiteDatabase.OPEN_READWRITE,
-                null,
-                null
-            )
-            try {
-                var userVersion = 0
-                plainDb.rawQuery("PRAGMA user_version;", null)?.use { c ->
-                    if (c.moveToFirst()) userVersion = c.getInt(0)
-                }
-                plainDb.rawExecSQL("ATTACH DATABASE '$safePath' AS encrypted KEY \"x'$hexKey'\";")
-                plainDb.rawExecSQL("SELECT sqlcipher_export('encrypted');")
-                if (userVersion > 0) {
-                    plainDb.rawExecSQL("PRAGMA encrypted.user_version = $userVersion;")
-                }
-                plainDb.rawExecSQL("DETACH DATABASE encrypted;")
-            } finally {
-                plainDb.close()
+            val backupPlain = File(dbFile.parentFile, "${dbName}_plain_bak")
+            fun cleanupTempFiles(base: File) {
+                if (base.exists()) base.delete()
+                File("${base.absolutePath}-wal").delete()
+                File("${base.absolutePath}-shm").delete()
+                File("${base.absolutePath}-journal").delete()
             }
+            cleanupTempFiles(tempEncrypted)
 
-            if (tempEncrypted.exists() && tempEncrypted.length() > 0L) {
+            return try {
+                var userVersion = 0
+                var plainTableCount = 0
+                val plainDb = SQLiteDatabase.openDatabase(
+                    dbFile.absolutePath,
+                    ByteArray(0),
+                    null,
+                    SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                    null,
+                    null
+                )
+                try {
+                    plainDb.rawQuery("PRAGMA wal_checkpoint(TRUNCATE);", null)?.use { c ->
+                        c.moveToFirst()
+                    }
+                    plainDb.rawQuery("PRAGMA journal_mode=DELETE;", null)?.use { c ->
+                        c.moveToFirst()
+                    }
+                    plainDb.rawQuery("PRAGMA user_version;", null)?.use { c ->
+                        if (c.moveToFirst()) userVersion = c.getInt(0)
+                    }
+                    plainDb.rawQuery("SELECT count(*) FROM sqlite_master;", null)?.use { c ->
+                        if (c.moveToFirst()) plainTableCount = c.getInt(0)
+                    }
+                } finally {
+                    plainDb.close()
+                }
+
+                val safePlainPath = dbFile.absolutePath.replace("'", "''")
+                val encDb = SQLiteDatabase.openDatabase(
+                    tempEncrypted.absolutePath,
+                    passphrase,
+                    null,
+                    SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                    null,
+                    null
+                )
+                try {
+                    encDb.rawExecSQL("DROP TABLE IF EXISTS android_metadata;")
+                    encDb.rawExecSQL("ATTACH DATABASE '$safePlainPath' AS plaintext KEY '';")
+                    encDb.rawQuery("SELECT sqlcipher_export('main', 'plaintext');", null)?.use { c ->
+                        c.moveToFirst()
+                    }
+                    if (userVersion > 0) {
+                        encDb.rawExecSQL("PRAGMA main.user_version = $userVersion;")
+                    }
+                    encDb.rawExecSQL("DETACH DATABASE plaintext;")
+                } finally {
+                    encDb.close()
+                }
+
+                var verifiedTableCount = 0
+                var verifiedVersion = 0
+                val verifyDb = SQLiteDatabase.openDatabase(
+                    tempEncrypted.absolutePath,
+                    passphrase,
+                    null,
+                    SQLiteDatabase.OPEN_READONLY or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+                    null,
+                    null
+                )
+                try {
+                    verifyDb.rawQuery("SELECT count(*) FROM sqlite_master;", null)?.use { c ->
+                        if (c.moveToFirst()) verifiedTableCount = c.getInt(0)
+                    }
+                    verifyDb.rawQuery("PRAGMA user_version;", null)?.use { c ->
+                        if (c.moveToFirst()) verifiedVersion = c.getInt(0)
+                    }
+                } finally {
+                    verifyDb.close()
+                }
+                check(
+                    tempEncrypted.exists() &&
+                        tempEncrypted.length() > 0L &&
+                        verifiedTableCount >= plainTableCount &&
+                        verifiedVersion == userVersion
+                )
+
+                cleanupTempFiles(backupPlain)
                 File("${dbFile.absolutePath}-wal").delete()
                 File("${dbFile.absolutePath}-shm").delete()
                 File("${dbFile.absolutePath}-journal").delete()
-                dbFile.delete()
-                if (!tempEncrypted.renameTo(dbFile)) {
+                File("${tempEncrypted.absolutePath}-wal").delete()
+                File("${tempEncrypted.absolutePath}-shm").delete()
+                File("${tempEncrypted.absolutePath}-journal").delete()
+
+                val backedUp = dbFile.renameTo(backupPlain)
+                if (!backedUp) {
+                    dbFile.copyTo(backupPlain, overwrite = true)
+                    dbFile.delete()
+                }
+                val promoted = tempEncrypted.renameTo(dbFile) || run {
                     tempEncrypted.copyTo(dbFile, overwrite = true)
                     tempEncrypted.delete()
+                    true
                 }
+                if (promoted) {
+                    backupPlain.delete()
+                } else {
+                    backupPlain.renameTo(dbFile)
+                    return false
+                }
+                true
+            } catch (t: Throwable) {
+                android.util.Log.e("AppDatabase", "SQLCipher plaintext migration failed", t)
+                cleanupTempFiles(tempEncrypted)
+                if (!dbFile.exists() && backupPlain.exists()) {
+                    backupPlain.renameTo(dbFile)
+                }
+                false
             }
         }
 
@@ -553,8 +641,10 @@ abstract class AppDatabase : RoomDatabase() {
                     }.getOrDefault(false)
                     if (sqlCipherLoaded) {
                         val passphrase = AppCryptoHelper.getOrCreateDatabasePassphrase(appCtx)
-                        runCatching { migratePlaintextDbIfNeeded(appCtx, "studysync_local.db", passphrase) }
-                        builder.openHelperFactory(SupportOpenHelperFactory(passphrase))
+                        val readyForSqlCipher = migratePlaintextDbIfNeeded(appCtx, "studysync_local.db", passphrase)
+                        if (readyForSqlCipher) {
+                            builder.openHelperFactory(SupportOpenHelperFactory(passphrase))
+                        }
                     }
                 }
 
