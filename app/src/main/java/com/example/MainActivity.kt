@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -42,14 +43,18 @@ import com.example.i18n.LocalAppStrings
 import com.example.i18n.stringsFor
 import com.example.notification.AlarmScheduler
 import com.example.notification.NotificationHelper
+import com.example.data.model.LibraryDocumentEntity
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.components.AdaptiveNavigationShell
 import com.example.ui.components.AppUpdatesDialog
 import com.example.ui.components.CampusNewsBottomSheet
 import com.example.ui.components.DailyStreakCelebrationDialog
+import com.example.ui.components.DailyWelcomeOverlay
+import com.example.ui.components.DailyWelcomePrefs
 import com.example.ui.components.FreeVenuesDialog
 import com.example.ui.components.LectureCheckInDialog
+import com.example.ui.components.PdfViewerDialog
 import com.example.ui.components.ReportErrorDialog
 import com.example.ui.components.StatusUpdatesCategoryDialog
 import com.example.ui.components.StudySyncBackground
@@ -121,6 +126,15 @@ class MainActivity : ComponentActivity() {
             var showMoreReportError by remember { mutableStateOf(false) }
             var showMoreAppUpdates by remember { mutableStateOf(false) }
 
+            // External PDF viewer state (strictly local import when opened via ACTION_VIEW)
+            var externalPdfToOpen by remember { mutableStateOf<LibraryDocumentEntity?>(null) }
+            var lastHandledPdfUri by remember { mutableStateOf<String?>(null) }
+
+            // Full-screen daily welcome overlay (once per calendar day)
+            var showDailyWelcome by remember {
+                mutableStateOf(DailyWelcomePrefs.shouldShowToday(this@MainActivity))
+            }
+
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshDailyStates()
             }
@@ -184,6 +198,38 @@ class MainActivity : ComponentActivity() {
                     currentIntent.removeExtra(NotificationHelper.EXTRA_OPEN_SMART_PLAN)
                     latestIntentState = null
                 }
+
+                // Handle external PDF opens (WPS-like "Open with Timetable Reminder")
+                val intentUri = currentIntent?.data
+                val isPdfViewIntent = currentIntent?.action == Intent.ACTION_VIEW &&
+                    intentUri != null && (
+                    currentIntent.type?.equals("application/pdf", ignoreCase = true) == true ||
+                        intentUri.toString().lowercase(Locale.US).endsWith(".pdf")
+                    )
+                if (isPdfViewIntent && intentUri != null) {
+                    val uriKey = intentUri.toString()
+                    if (uriKey != lastHandledPdfUri) {
+                        lastHandledPdfUri = uriKey
+                        currentIntent.action = null
+                        currentIntent.data = null
+                        latestIntentState = null
+                        viewModel.importLocalPdf(
+                            uri = intentUri,
+                            category = LibraryDocumentEntity.CATEGORY_NOTES,
+                            courseCode = ""
+                        ) { res ->
+                            res.onSuccess { importedDoc ->
+                                externalPdfToOpen = importedDoc
+                            }.onFailure { err ->
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    err.message ?: "Could not open this PDF file.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    }
+                }
             }
 
             CompositionLocalProvider(LocalAppStrings provides appStrings) {
@@ -210,7 +256,7 @@ class MainActivity : ComponentActivity() {
                         ScheduleStateHelper.calendarDayToIsoDay(Calendar.getInstance().get(Calendar.DAY_OF_WEEK))
                     }
                     val todayTimetables = remember(timetables, currentDayOfWeek) {
-                        timetables
+                        ScheduleStateHelper.filterUpcomingTimetables(timetables)
                             .filter { it.dayOfWeek == currentDayOfWeek && it.isEnabled }
                             .sortedBy { it.startTime }
                     }
@@ -377,6 +423,40 @@ class MainActivity : ComponentActivity() {
                                     onDismiss = { viewModel.dismissStreakCelebration() }
                                 )
                             }
+                        }
+
+                        // Built-in PDF viewer when opened externally via ACTION_VIEW (SOURCE_LOCAL -> screenshots allowed)
+                        val openExternalDoc = externalPdfToOpen
+                        if (openExternalDoc != null) {
+                            PdfViewerDialog(
+                                document = openExternalDoc,
+                                onPageChanged = { page -> viewModel.updateLibraryReadingProgress(openExternalDoc.id, page) },
+                                onDismiss = { externalPdfToOpen = null }
+                            )
+                        }
+
+                        // Warm full-screen daily welcome shown once on the first open of a new calendar day
+                        val canShowDailyWelcome = showDailyWelcome &&
+                            profile.isLoggedIn &&
+                            !showAdminPortal &&
+                            pendingCheckIn == null &&
+                            pendingStreakCelebration == null &&
+                            openExternalDoc == null
+                        if (canShowDailyWelcome) {
+                            LaunchedEffect(Unit) {
+                                DailyWelcomePrefs.markShownToday(this@MainActivity)
+                            }
+                            DailyWelcomeOverlay(
+                                studentName = profile.name,
+                                streamLabel = profile.stream,
+                                classesTodayCount = todayTimetables.size,
+                                pendingTasksCount = pendingAssignmentsCount,
+                                reducedMotion = profile.reducedMotion,
+                                onDismiss = {
+                                    DailyWelcomePrefs.markShownToday(this@MainActivity)
+                                    showDailyWelcome = false
+                                }
+                            )
                         }
 
                         availableUpdate?.let { update ->

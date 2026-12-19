@@ -83,44 +83,211 @@ private data class DiaryJournalPalette(
     val polaroidBg: Color
 )
 
-private fun diaryJournalPalette(isDark: Boolean): DiaryJournalPalette = if (isDark) {
-    DiaryJournalPalette(
-        isDark = true,
-        pageTop = Color(0xFF1F1611),
-        pageBottom = Color(0xFF150F0B),
-        sheetBg = Color(0xFF2A1F18),
-        sheetBorder = Color(0xFF433226),
-        spineAccent = Color(0xFFD99B66),
-        ruleLine = Color(0xFF3A2B21),
-        inkPrimary = Color(0xFFF5EBDC),
-        inkSecondary = Color(0xFFC5B09B),
-        inkMuted = Color(0xFF96806D),
-        accent = Color(0xFFD99B66),
-        onAccent = Color(0xFF24160C),
-        sealBg = Color(0xFF3B2B1F),
-        sealTint = Color(0xFFE8B47E),
-        chipSelectedBg = Color(0xFF523927),
-        polaroidBg = Color(0xFF35281F)
-    )
-} else {
-    DiaryJournalPalette(
-        isDark = false,
-        pageTop = Color(0xFFFCF7EE),
-        pageBottom = Color(0xFFF3E9D8),
-        sheetBg = Color(0xFFFFFCF6),
-        sheetBorder = Color(0xFFE4D5BE),
-        spineAccent = Color(0xFFA65A32),
-        ruleLine = Color(0xFFEDE0CC),
-        inkPrimary = Color(0xFF2E2017),
-        inkSecondary = Color(0xFF6B5443),
-        inkMuted = Color(0xFF8F7663),
-        accent = Color(0xFF9C4F28),
-        onAccent = Color(0xFFFFF8EE),
-        sealBg = Color(0xFFF2E5D2),
-        sealTint = Color(0xFF8C4521),
-        chipSelectedBg = Color(0xFFECD9C1),
-        polaroidBg = Color(0xFFF6EFE2)
-    )
+/**
+ * Selectable cozy paper themes scoped exclusively to the device-only Personal Diary.
+ */
+private enum class DiaryPaperTheme(
+    val key: String,
+    val label: String,
+    val subtitle: String,
+    val lightSwatch: Color,
+    val darkSwatch: Color
+) {
+    PARCHMENT(
+        key = "PARCHMENT",
+        label = "Parchment & Espresso",
+        subtitle = "Warm cream paper & roasted espresso ink",
+        lightSwatch = Color(0xFFA65A32),
+        darkSwatch = Color(0xFFD99B66)
+    ),
+    SAGE(
+        key = "SAGE",
+        label = "Sage Botanical",
+        subtitle = "Soft linen & calm forest leaf tones",
+        lightSwatch = Color(0xFF3E6E58),
+        darkSwatch = Color(0xFF82B89A)
+    ),
+    MIDNIGHT(
+        key = "MIDNIGHT",
+        label = "Midnight Ink",
+        subtitle = "Cool stationery & deep sapphire ink",
+        lightSwatch = Color(0xFF355070),
+        darkSwatch = Color(0xFF8AB4F8)
+    ),
+    BLUSH(
+        key = "BLUSH",
+        label = "Warm Blush",
+        subtitle = "Rosewood cotton paper & plum ink",
+        lightSwatch = Color(0xFFA04B66),
+        darkSwatch = Color(0xFFE097AE)
+    );
+
+    companion object {
+        fun fromKey(raw: String): DiaryPaperTheme =
+            entries.firstOrNull { it.key.equals(raw, ignoreCase = true) } ?: PARCHMENT
+    }
+}
+
+private fun diaryJournalPalette(theme: DiaryPaperTheme, isDark: Boolean): DiaryJournalPalette = when (theme) {
+    DiaryPaperTheme.PARCHMENT -> if (isDark) {
+        DiaryJournalPalette(
+            isDark = true,
+            pageTop = Color(0xFF1F1611),
+            pageBottom = Color(0xFF150F0B),
+            sheetBg = Color(0xFF2A1F18),
+            sheetBorder = Color(0xFF433226),
+            spineAccent = Color(0xFFD99B66),
+            ruleLine = Color(0xFF3A2B21),
+            inkPrimary = Color(0xFFF5EBDC),
+            inkSecondary = Color(0xFFC5B09B),
+            inkMuted = Color(0xFF96806D),
+            accent = Color(0xFFD99B66),
+            onAccent = Color(0xFF24160C),
+            sealBg = Color(0xFF3B2B1F),
+            sealTint = Color(0xFFE8B47E),
+            chipSelectedBg = Color(0xFF523927),
+            polaroidBg = Color(0xFF35281F)
+        )
+    } else {
+        DiaryJournalPalette(
+            isDark = false,
+            pageTop = Color(0xFFFCF7EE),
+            pageBottom = Color(0xFFF3E9D8),
+            sheetBg = Color(0xFFFFFCF6),
+            sheetBorder = Color(0xFFE4D5BE),
+            spineAccent = Color(0xFFA65A32),
+            ruleLine = Color(0xFFEDE0CC),
+            inkPrimary = Color(0xFF2E2017),
+            inkSecondary = Color(0xFF6B5443),
+            inkMuted = Color(0xFF8F7663),
+            accent = Color(0xFF9C4F28),
+            onAccent = Color(0xFFFFF8EE),
+            sealBg = Color(0xFFF2E5D2),
+            sealTint = Color(0xFF8C4521),
+            chipSelectedBg = Color(0xFFECD9C1),
+            polaroidBg = Color(0xFFF6EFE2)
+        )
+    }
+
+    DiaryPaperTheme.SAGE -> if (isDark) {
+        DiaryJournalPalette(
+            isDark = true,
+            pageTop = Color(0xFF141D18),
+            pageBottom = Color(0xFF0E1511),
+            sheetBg = Color(0xFF1D2922),
+            sheetBorder = Color(0xFF314439),
+            spineAccent = Color(0xFF82B89A),
+            ruleLine = Color(0xFF28382F),
+            inkPrimary = Color(0xFFEAF3ED),
+            inkSecondary = Color(0xFFB3C7BA),
+            inkMuted = Color(0xFF829A8B),
+            accent = Color(0xFF79B493),
+            onAccent = Color(0xFF102118),
+            sealBg = Color(0xFF27392E),
+            sealTint = Color(0xFF95CAAE),
+            chipSelectedBg = Color(0xFF314B3C),
+            polaroidBg = Color(0xFF24332A)
+        )
+    } else {
+        DiaryJournalPalette(
+            isDark = false,
+            pageTop = Color(0xFFF4F8F3),
+            pageBottom = Color(0xFFE6EFE5),
+            sheetBg = Color(0xFFFCFFFC),
+            sheetBorder = Color(0xFFCCDCCB),
+            spineAccent = Color(0xFF3E6E58),
+            ruleLine = Color(0xFFDCE8DC),
+            inkPrimary = Color(0xFF1E3228),
+            inkSecondary = Color(0xFF4F695B),
+            inkMuted = Color(0xFF738B7E),
+            accent = Color(0xFF35634E),
+            onAccent = Color(0xFFF4FBF6),
+            sealBg = Color(0xFFE2EDE1),
+            sealTint = Color(0xFF2F5B46),
+            chipSelectedBg = Color(0xFFD3E5D2),
+            polaroidBg = Color(0xFFEBF3EB)
+        )
+    }
+
+    DiaryPaperTheme.MIDNIGHT -> if (isDark) {
+        DiaryJournalPalette(
+            isDark = true,
+            pageTop = Color(0xFF121824),
+            pageBottom = Color(0xFF0C111A),
+            sheetBg = Color(0xFF1A2233),
+            sheetBorder = Color(0xFF2D3A54),
+            spineAccent = Color(0xFF8AB4F8),
+            ruleLine = Color(0xFF253047),
+            inkPrimary = Color(0xFFEDF2FC),
+            inkSecondary = Color(0xFFB3C0D9),
+            inkMuted = Color(0xFF7F90B0),
+            accent = Color(0xFF82AEF5),
+            onAccent = Color(0xFF0D1B33),
+            sealBg = Color(0xFF23304A),
+            sealTint = Color(0xFFA0C3FC),
+            chipSelectedBg = Color(0xFF2D3F61),
+            polaroidBg = Color(0xFF202A3E)
+        )
+    } else {
+        DiaryJournalPalette(
+            isDark = false,
+            pageTop = Color(0xFFF4F6FA),
+            pageBottom = Color(0xFFE7ECF5),
+            sheetBg = Color(0xFFFBFCFF),
+            sheetBorder = Color(0xFFCFD8E6),
+            spineAccent = Color(0xFF355070),
+            ruleLine = Color(0xFFDCE3EE),
+            inkPrimary = Color(0xFF1B273A),
+            inkSecondary = Color(0xFF4D5E78),
+            inkMuted = Color(0xFF72839E),
+            accent = Color(0xFF2E4968),
+            onAccent = Color(0xFFF4F8FF),
+            sealBg = Color(0xFFE1E8F2),
+            sealTint = Color(0xFF294260),
+            chipSelectedBg = Color(0xFFD3DFEE),
+            polaroidBg = Color(0xFFEAEEF6)
+        )
+    }
+
+    DiaryPaperTheme.BLUSH -> if (isDark) {
+        DiaryJournalPalette(
+            isDark = true,
+            pageTop = Color(0xFF20151A),
+            pageBottom = Color(0xFF160E12),
+            sheetBg = Color(0xFF2C1E25),
+            sheetBorder = Color(0xFF47303B),
+            spineAccent = Color(0xFFE097AE),
+            ruleLine = Color(0xFF3D2832),
+            inkPrimary = Color(0xFFF8ECF0),
+            inkSecondary = Color(0xFFCBB1BA),
+            inkMuted = Color(0xFF9C7E88),
+            accent = Color(0xFFDC90A8),
+            onAccent = Color(0xFF2A121A),
+            sealBg = Color(0xFF3D2732),
+            sealTint = Color(0xFFEBADC0),
+            chipSelectedBg = Color(0xFF523342),
+            polaroidBg = Color(0xFF36242D)
+        )
+    } else {
+        DiaryJournalPalette(
+            isDark = false,
+            pageTop = Color(0xFFFCF4F6),
+            pageBottom = Color(0xFFF4E6EA),
+            sheetBg = Color(0xFFFFFAFB),
+            sheetBorder = Color(0xFFE5CDD5),
+            spineAccent = Color(0xFFA04B66),
+            ruleLine = Color(0xFFEFDCE2),
+            inkPrimary = Color(0xFF331D25),
+            inkSecondary = Color(0xFF6E4E5A),
+            inkMuted = Color(0xFF94737F),
+            accent = Color(0xFF94415C),
+            onAccent = Color(0xFFFFF5F8),
+            sealBg = Color(0xFFF2DFE5),
+            sealTint = Color(0xFF833750),
+            chipSelectedBg = Color(0xFFECD1DA),
+            polaroidBg = Color(0xFFF6EBEF)
+        )
+    }
 }
 
 private fun moodLabel(mood: String): String = when (mood.uppercase()) {
@@ -161,10 +328,14 @@ fun DiaryScreen(
     modifier: Modifier = Modifier
 ) {
     val appPalette = LocalTimeThemePalette.current
-    val journal = remember(appPalette.isDark) { diaryJournalPalette(appPalette.isDark) }
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     val bottomNavPadding = LocalBottomNavPadding.current
+
+    var selectedTheme by remember { mutableStateOf(DiaryPaperTheme.fromKey(DiaryLockManager.getDiaryTheme(context))) }
+    val journal = remember(selectedTheme, appPalette.isDark) {
+        diaryJournalPalette(selectedTheme, appPalette.isDark)
+    }
 
     val entries by viewModel.allDiaryEntries.collectAsStateWithLifecycle()
 
@@ -174,6 +345,7 @@ fun DiaryScreen(
     var pinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf<String?>(null) }
 
+    var showThemeDialog by remember { mutableStateOf(false) }
     var showLockDialog by remember { mutableStateOf(false) }
     var showEditor by remember { mutableStateOf(false) }
     var editingEntry by remember { mutableStateOf<DiaryEntryEntity?>(null) }
@@ -246,6 +418,26 @@ fun DiaryScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+
+                Surface(
+                    color = journal.sealBg,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, journal.sheetBorder),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    IconButton(
+                        onClick = { showThemeDialog = true },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("diary_theme_picker_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Palette,
+                            contentDescription = "Diary paper theme",
+                            tint = journal.sealTint
+                        )
+                    }
                 }
 
                 Surface(
@@ -532,6 +724,87 @@ fun DiaryScreen(
                     .testTag("diary_add_fab")
             )
         }
+    }
+
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            containerColor = journal.sheetBg,
+            title = {
+                Text(
+                    text = "Journal Paper Theme",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    color = journal.inkPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DiaryPaperTheme.entries.forEach { preset ->
+                        val isSelected = selectedTheme == preset
+                        val swatch = if (appPalette.isDark) preset.darkSwatch else preset.lightSwatch
+                        Surface(
+                            onClick = {
+                                selectedTheme = preset
+                                DiaryLockManager.setDiaryTheme(context, preset.key)
+                                showThemeDialog = false
+                            },
+                            color = if (isSelected) journal.chipSelectedBg else journal.pageTop,
+                            border = BorderStroke(
+                                width = if (isSelected) 1.5.dp else 1.dp,
+                                color = if (isSelected) swatch else journal.sheetBorder
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 56.dp)
+                                .testTag("diary_theme_${preset.key.lowercase()}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(swatch)
+                                        .border(1.dp, journal.sheetBorder, CircleShape)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = preset.label,
+                                        fontFamily = FontFamily.Serif,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.sp,
+                                        color = journal.inkPrimary
+                                    )
+                                    Text(
+                                        text = preset.subtitle,
+                                        fontSize = 11.sp,
+                                        color = journal.inkSecondary
+                                    )
+                                }
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = "Selected",
+                                        tint = swatch,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemeDialog = false }) {
+                    Text(strings.close, color = journal.accent)
+                }
+            }
+        )
     }
 
     if (showLockDialog) {

@@ -74,6 +74,43 @@ object LibraryOrganizationHelper {
         return ordered.toList()
     }
 
+    private val BRACKETED_DATE_PREFIX = Regex("""^\[[^\]]+\]\s*""")
+
+    /**
+     * Builds a lookup map from normalized course code -> clean subject name
+     * using the student's enrolled timetable rows. Codes without a distinct name are omitted.
+     */
+    fun buildSubjectNameMap(timetables: List<TimetableItem>): Map<String, String> {
+        val map = linkedMapOf<String, String>()
+        timetables.forEach { item ->
+            val code = normalizeModuleCode(item.courseCode)
+            if (code.isBlank() || map.containsKey(code)) return@forEach
+            val cleanedName = item.courseName
+                .trim()
+                .replace(BRACKETED_DATE_PREFIX, "")
+                .trim()
+            if (cleanedName.isNotBlank() && !cleanedName.equals(code, ignoreCase = true)) {
+                map[code] = cleanedName
+            }
+        }
+        return map
+    }
+
+    /**
+     * Formats a module label as `"CODE • Subject Name"` when a name exists in the database,
+     * falling back to code-only (`"CODE"`) when no subject name data is available.
+     */
+    fun formatModuleLabel(rawCode: String, subjectNameByCode: Map<String, String>): String {
+        val code = normalizeModuleCode(rawCode)
+        if (code.isBlank()) return ""
+        val name = subjectNameByCode[code]?.trim().orEmpty()
+        return if (name.isNotBlank() && !name.equals(code, ignoreCase = true)) {
+            "$code • $name"
+        } else {
+            code
+        }
+    }
+
     fun filterModuleDocs(
         localDocs: List<LibraryDocumentEntity>,
         selectedModule: String,
@@ -149,6 +186,9 @@ fun LibraryScreen(
 
     val moduleCodes = remember(timetables, localDocs, cloudCatalog) {
         LibraryOrganizationHelper.extractModuleCodes(timetables, localDocs, cloudCatalog)
+    }
+    val subjectNameByCode = remember(timetables) {
+        LibraryOrganizationHelper.buildSubjectNameMap(timetables)
     }
 
     val pdfPickerLauncher = rememberLauncherForActivityResult(
@@ -384,14 +424,22 @@ fun LibraryScreen(
                     val chips = listOf(LibraryOrganizationHelper.ALL_MODULES) + moduleCodes
                     items(chips, key = { "mod_$it" }) { mod ->
                         val isAll = mod == LibraryOrganizationHelper.ALL_MODULES
+                        val chipLabel = if (isAll) {
+                            strings.libraryAllModules
+                        } else {
+                            LibraryOrganizationHelper.formatModuleLabel(mod, subjectNameByCode)
+                        }
                         FilterChip(
                             selected = selectedModule == mod,
                             onClick = { selectedModule = mod },
                             label = {
                                 Text(
-                                    text = if (isAll) strings.libraryAllModules else mod,
+                                    text = chipLabel,
                                     fontSize = 12.sp,
-                                    fontWeight = if (selectedModule == mod) FontWeight.Bold else FontWeight.Medium
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontWeight = if (selectedModule == mod) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.widthIn(max = 240.dp)
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -512,6 +560,7 @@ fun LibraryScreen(
                                 LocalLibraryDocCard(
                                     doc = doc,
                                     categoryText = categoryLabel(doc.category),
+                                    moduleLabel = LibraryOrganizationHelper.formatModuleLabel(doc.courseCode, subjectNameByCode),
                                     onOpen = { activeViewerDoc = doc },
                                     onEditMove = { docPendingEdit = doc },
                                     onToggleBookmark = {
@@ -538,6 +587,7 @@ fun LibraryScreen(
                                 LocalLibraryDocCard(
                                     doc = doc,
                                     categoryText = categoryLabel(doc.category),
+                                    moduleLabel = LibraryOrganizationHelper.formatModuleLabel(doc.courseCode, subjectNameByCode),
                                     onOpen = { activeViewerDoc = doc },
                                     onEditMove = { docPendingEdit = doc },
                                     onToggleBookmark = {
@@ -578,6 +628,7 @@ fun LibraryScreen(
                                 CloudLibraryDocCard(
                                     row = row,
                                     categoryText = categoryLabel(row.category),
+                                    moduleLabel = LibraryOrganizationHelper.formatModuleLabel(row.courseCode, subjectNameByCode),
                                     isSavedOffline = isSaved,
                                     isDownloading = isDownloading,
                                     onDownloadOrOpen = {
@@ -652,7 +703,15 @@ fun LibraryScreen(
                                 FilterChip(
                                     selected = LibraryOrganizationHelper.normalizeModuleCode(pendingCourseCode) == code,
                                     onClick = { pendingCourseCode = if (pendingCourseCode == code) "" else code },
-                                    label = { Text(code, fontSize = 11.sp) }
+                                    label = {
+                                        Text(
+                                            text = LibraryOrganizationHelper.formatModuleLabel(code, subjectNameByCode),
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 200.dp)
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -745,7 +804,15 @@ fun LibraryScreen(
                                 FilterChip(
                                     selected = LibraryOrganizationHelper.normalizeModuleCode(editCourse) == code,
                                     onClick = { editCourse = code },
-                                    label = { Text(code, fontSize = 11.sp) }
+                                    label = {
+                                        Text(
+                                            text = LibraryOrganizationHelper.formatModuleLabel(code, subjectNameByCode),
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.widthIn(max = 200.dp)
+                                        )
+                                    }
                                 )
                             }
                         }
@@ -840,6 +907,7 @@ fun LibraryScreen(
 private fun LocalLibraryDocCard(
     doc: LibraryDocumentEntity,
     categoryText: String,
+    moduleLabel: String,
     onOpen: () -> Unit,
     onEditMove: () -> Unit,
     onToggleBookmark: () -> Unit,
@@ -899,8 +967,15 @@ private fun LocalLibraryDocCard(
                             color = palette.primary,
                             fontWeight = FontWeight.Medium
                         )
-                        if (doc.courseCode.isNotBlank()) {
-                            Text("• ${doc.courseCode}", fontSize = 11.sp, color = palette.textSecondary)
+                        if (moduleLabel.isNotBlank()) {
+                            Text(
+                                text = "• $moduleLabel",
+                                fontSize = 11.sp,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
                         }
                         Text(
                             text = "• ${LibraryPdfManager.formatFileSize(doc.fileSizeBytes)}",
@@ -957,6 +1032,7 @@ private fun LocalLibraryDocCard(
 private fun CloudLibraryDocCard(
     row: CloudLibraryDocumentRow,
     categoryText: String,
+    moduleLabel: String,
     isSavedOffline: Boolean,
     isDownloading: Boolean,
     onDownloadOrOpen: () -> Unit
@@ -1014,11 +1090,13 @@ private fun CloudLibraryDocCard(
                 Text(
                     text = buildString {
                         append(categoryText)
-                        if (row.courseCode.isNotBlank()) append(" • ${row.courseCode}")
+                        if (moduleLabel.isNotBlank()) append(" • $moduleLabel")
                         if (row.fileSizeBytes > 0) append(" • ${LibraryPdfManager.formatFileSize(row.fileSizeBytes)}")
                         if (isSavedOffline) append(" • ${strings.librarySavedOffline}")
                     },
                     fontSize = 11.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                     color = if (isSavedOffline) AppStatusColors.Success else palette.textSecondary
                 )
             }

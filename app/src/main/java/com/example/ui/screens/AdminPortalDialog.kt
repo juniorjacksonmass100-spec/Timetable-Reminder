@@ -143,7 +143,11 @@ fun AdminPortalDialog(
         if (adminToken.isBlank()) return
         scope.launch {
             isBusy = true
-            cloudRows = CloudSyncClient.adminFetchStreamRows(selectedStream, adminToken)
+            CloudSyncClient.adminFetchStreamRowsResult(selectedStream, adminToken)
+                .onSuccess { cloudRows = it }
+                .onFailure { err ->
+                    statusMessage = err.message ?: "Failed to load sessions for $selectedStream."
+                }
             isBusy = false
         }
     }
@@ -272,7 +276,7 @@ fun AdminPortalDialog(
                         )
                         Text(
                             text = if (adminToken.isNotBlank()) {
-                                "${activeUsers.size} / $DECEMBER_20_USER_GOAL students active • Live cloud sync"
+                                "${activeUsers.size} active students • Live cloud sync"
                             } else {
                                 "Edit modules, rooms & news — syncs live to online & offline devices"
                             },
@@ -457,8 +461,15 @@ fun AdminPortalDialog(
                                                     programs = programs,
                                                     selection = selection,
                                                     onSelectionChange = { next ->
+                                                        val streamChanged = next.stream != selection.stream
                                                         selection = next
-                                                        selectedGroup = if (next.groupName == "ALL") "ALL" else selectedGroup
+                                                        val validGroups = listOf("ALL") + (programs.find { it.stream == next.stream }?.availableGroups().orEmpty())
+                                                        selectedGroup = when {
+                                                            next.groupName == "ALL" -> "ALL"
+                                                            streamChanged && selectedGroup !in validGroups -> "ALL"
+                                                            next.groupName in validGroups -> next.groupName
+                                                            else -> "ALL"
+                                                        }
                                                     }
                                                 )
                                                 val filterGroups = (listOf("ALL") + (programs.find { it.stream == selectedStream }?.availableGroups().orEmpty()))
@@ -961,7 +972,8 @@ fun AdminPortalDialog(
                         accessToken = adminToken,
                         rowId = editTarget.id,
                         entry = updatedEntry,
-                        autoBumpVersion = true
+                        autoBumpVersion = true,
+                        sessionDate = editTarget.sessionDate.ifBlank { null }
                     )
                     if (res.isSuccess) {
                         statusMessage = "Updated ${updatedEntry.courseName} (${updatedEntry.room}) & synced live!"

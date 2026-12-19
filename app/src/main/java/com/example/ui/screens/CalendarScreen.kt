@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.ScheduleStateHelper
 import com.example.data.model.AssignmentEntity
 import com.example.data.model.ReminderItem
 import com.example.data.model.TimetableItem
@@ -85,8 +86,11 @@ fun CalendarScreen(
         list
     }
 
-    val weekdaysWithClasses = remember(timetables) {
-        timetables.map { it.dayOfWeek }.toSet()
+    val activeTimetables = remember(timetables) {
+        ScheduleStateHelper.filterUpcomingTimetables(timetables)
+    }
+    val weekdaysWithClasses = remember(activeTimetables) {
+        activeTimetables.map { it.dayOfWeek }.toSet()
     }
 
     val reminderDateKeys = remember(reminders, assignments) {
@@ -114,9 +118,9 @@ fun CalendarScreen(
         }
     }
 
-    val selectedDayClasses by remember(timetables, selectedDayOfWeek) {
+    val selectedDayClasses by remember(activeTimetables, selectedDayOfWeek) {
         derivedStateOf {
-            timetables.filter { it.dayOfWeek == selectedDayOfWeek }.sortedBy { it.startTime }
+            activeTimetables.filter { it.dayOfWeek == selectedDayOfWeek }.sortedBy { it.startTime }
         }
     }
 

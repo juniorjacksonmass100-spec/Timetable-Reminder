@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.ScheduleStateHelper
 import com.example.domain.HabitStatsHelper
 import com.example.domain.SmartCompanionEngine
 import com.example.domain.SmartSuggestion
@@ -60,8 +61,9 @@ fun SmartPlanScreen(
         smartPrefs.dismissedCooldownsJson,
         isSw
     ) {
+        val activeTimetables = ScheduleStateHelper.filterUpcomingTimetables(timetables)
         SmartCompanionEngine.buildSnapshot(
-            allTimetables = timetables,
+            allTimetables = activeTimetables,
             assignments = assignments,
             habits = habits,
             habitLogs = habitLogs,

@@ -45,52 +45,12 @@ import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
 import com.example.ui.theme.ThemeStyle
 import java.util.Calendar
-import kotlin.math.ceil
 import kotlin.math.sin
-
-const val DECEMBER_20_USER_GOAL = 200
 
 private enum class UserContactFilter(val label: String) {
     ALL("All"),
     PHONE("Phone"),
     EMAIL("Email")
-}
-
-private data class Dec20GoalStatus(
-    val daysRemaining: Int,
-    val hoursRemaining: Int,
-    val remainingNeeded: Int,
-    val dailyPaceNeeded: Int,
-    val targetLabel: String
-)
-
-private fun computeDec20GoalStatus(activeCount: Int): Dec20GoalStatus {
-    val now = Calendar.getInstance()
-    val target = Calendar.getInstance().apply {
-        val currentYear = now.get(Calendar.YEAR)
-        val dec20ThisYear = Calendar.getInstance().apply {
-            set(currentYear, Calendar.DECEMBER, 20, 23, 59, 59)
-            set(Calendar.MILLISECOND, 999)
-        }
-        val useYear = if (now.after(dec20ThisYear)) currentYear + 1 else currentYear
-        set(useYear, Calendar.DECEMBER, 20, 23, 59, 59)
-        set(Calendar.MILLISECOND, 999)
-    }
-
-    val diffMs = (target.timeInMillis - now.timeInMillis).coerceAtLeast(0L)
-    val totalHours = (diffMs / 3_600_000L).toInt()
-    val days = totalHours / 24
-    val hours = totalHours % 24
-    val remaining = (DECEMBER_20_USER_GOAL - activeCount).coerceAtLeast(0)
-    val effectiveDays = days.coerceAtLeast(1)
-    val pace = if (remaining == 0) 0 else ceil(remaining.toDouble() / effectiveDays.toDouble()).toInt()
-    return Dec20GoalStatus(
-        daysRemaining = days,
-        hoursRemaining = hours,
-        remainingNeeded = remaining,
-        dailyPaceNeeded = pace,
-        targetLabel = "20 Dec ${target.get(Calendar.YEAR)}"
-    )
 }
 
 private fun formatShortDate(isoRaw: String): String {
@@ -153,9 +113,9 @@ fun AdminUsersTab(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 16.dp)
     ) {
-        // 1. Live Active Users & Dec 20 200-Student Goal Hero Card
-        item(key = "live_goal_card") {
-            LiveActiveUsersGoalCard(
+        // 1. Live Organic Active Users Hero Card
+        item(key = "live_users_card") {
+            LiveActiveUsersCard(
                 activeCount = totalUsers,
                 phoneCount = users.count { it.contactType.equals("Phone", ignoreCase = true) || it.phoneNumber.isNotBlank() },
                 emailCount = users.count { it.email.isNotBlank() },
@@ -316,7 +276,7 @@ fun AdminUsersTab(
 }
 
 @Composable
-private fun LiveActiveUsersGoalCard(
+private fun LiveActiveUsersCard(
     activeCount: Int,
     phoneCount: Int,
     emailCount: Int,
@@ -328,35 +288,17 @@ private fun LiveActiveUsersGoalCard(
 ) {
     val palette = LocalTimeThemePalette.current
     val perf = LocalDevicePerformance.current
-    val goalStatus = remember(activeCount) { computeDec20GoalStatus(activeCount) }
-    val targetFraction = (activeCount.toFloat() / DECEMBER_20_USER_GOAL.toFloat()).coerceIn(0f, 1f)
-    val goalReached = activeCount >= DECEMBER_20_USER_GOAL
 
-    // Live spring counter & progress animations
     val animatedCount by animateIntAsState(
         targetValue = activeCount,
-        animationSpec = tween(durationMillis = if (perf.reducedMotion) 200 else 850, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (perf.reducedMotion) 200 else 750, easing = FastOutSlowInEasing),
         label = "active_users_counter"
     )
-    val animatedProgress by animateFloatAsState(
-        targetValue = targetFraction,
-        animationSpec = if (perf.reducedMotion) {
-            tween(durationMillis = 150)
-        } else {
-            spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessLow
-            )
-        },
-        label = "goal_progress_spring"
-    )
 
-    // Continuous cute live animations (gated for low-end / reduced-motion devices)
     val livePulseScale: Float
     val mascotFloat: Float
-    val shimmerShift: Float
     if (perf.allowDecorativeInfiniteAnim) {
-        val infinite = rememberInfiniteTransition(label = "live_goal_animations")
+        val infinite = rememberInfiniteTransition(label = "live_users_animations")
         val pulseAnim by infinite.animateFloat(
             initialValue = 0.88f,
             targetValue = 1.28f,
@@ -373,29 +315,16 @@ private fun LiveActiveUsersGoalCard(
                 animation = tween(2600, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
-            label = "mascot_float_phase"
-        )
-        val shimmerAnim by infinite.animateFloat(
-            initialValue = -0.35f,
-            targetValue = 1.35f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1900, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "progress_shimmer"
+            label = "badge_float_phase"
         )
         livePulseScale = pulseAnim
         mascotFloat = floatAnim
-        shimmerShift = shimmerAnim
     } else {
         livePulseScale = 1f
         mascotFloat = 0f
-        shimmerShift = -1f
     }
 
-    val percentText = ((activeCount * 100f) / DECEMBER_20_USER_GOAL).toInt().coerceAtMost(999)
     val liveGreen = AppStatusColors.Success
-    val accentGold = AppStatusColors.Gold
 
     Card(
         shape = RoundedCornerShape(AppRadii.lg),
@@ -403,7 +332,7 @@ private fun LiveActiveUsersGoalCard(
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("admin_live_users_goal_card")
+            .testTag("admin_live_users_card")
     ) {
         Box(
             modifier = Modifier
@@ -419,51 +348,33 @@ private fun LiveActiveUsersGoalCard(
                 .padding(16.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Header Row: Live Pulse Indicator + Title + Refresh Button
+                // Header Row: Live Pulse Indicator + Refresh Button
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Surface(
+                        color = liveGreen.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(20.dp)
                     ) {
-                        Surface(
-                            color = liveGreen.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(20.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .scale(livePulseScale)
-                                        .clip(CircleShape)
-                                        .background(liveGreen)
-                                )
-                                Text(
-                                    text = "LIVE USERS",
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = liveGreen
-                                )
-                            }
-                        }
-
-                        Surface(
-                            color = palette.primary.copy(alpha = 0.14f),
-                            shape = RoundedCornerShape(20.dp)
-                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .scale(livePulseScale)
+                                    .clip(CircleShape)
+                                    .background(liveGreen)
+                            )
                             Text(
-                                text = "Goal: ${goalStatus.targetLabel}",
+                                text = "LIVE ACTIVE USERS",
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.primary,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                fontWeight = FontWeight.ExtraBold,
+                                color = liveGreen
                             )
                         }
                     }
@@ -472,13 +383,12 @@ private fun LiveActiveUsersGoalCard(
                         onClick = onRefresh,
                         enabled = !isLoading,
                         modifier = Modifier
-                            .size(34.dp)
                             .clip(CircleShape)
                             .background(palette.cardBackground.copy(alpha = 0.75f))
                     ) {
                         if (isLoading) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
                                 color = palette.primary
                             )
@@ -487,95 +397,56 @@ private fun LiveActiveUsersGoalCard(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = "Refresh Users",
                                 tint = palette.primary,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 }
 
-                // Main Metric Row + Cute Animated Goal Mascot
+                // Organic Active User Count Row
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.Bottom) {
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
                                 text = "$animatedCount",
-                                fontSize = 36.sp,
+                                fontSize = 40.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = palette.onPrimaryContainer
                             )
                             Text(
-                                text = " / $DECEMBER_20_USER_GOAL students",
+                                text = "active students",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = palette.onPrimaryContainer.copy(alpha = 0.78f),
-                                modifier = Modifier.padding(bottom = 6.dp)
+                                modifier = Modifier.padding(bottom = 7.dp)
                             )
                         }
                         Text(
-                            text = if (goalReached) {
-                                "Milestone reached: $activeCount students active before ${goalStatus.targetLabel}"
+                            text = if (universitiesBreakdown.size == 1) {
+                                "Organic live count across 1 university"
                             } else {
-                                "${goalStatus.remainingNeeded} more to go • ${goalStatus.daysRemaining}d ${goalStatus.hoursRemaining}h left (~${goalStatus.dailyPaceNeeded}/day)"
+                                "Organic live count across ${universitiesBreakdown.size} universities"
                             },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            color = if (goalReached) liveGreen else palette.onPrimaryContainer.copy(alpha = 0.85f)
+                            color = palette.onPrimaryContainer.copy(alpha = 0.85f)
                         )
                     }
 
                     Spacer(modifier = Modifier.width(10.dp))
 
-                    // Cute Animated Campus Goal Companion Canvas
-                    CuteGoalMascotBadge(
-                        progress = animatedProgress,
+                    OrganicUsersPulseBadge(
                         phase = mascotFloat,
-                        percentText = percentText,
                         primaryColor = palette.primary,
-                        liveGreen = liveGreen,
-                        goldColor = accentGold
+                        liveGreen = liveGreen
                     )
-                }
-
-                // Shimmering Animated Goal Progress Bar
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(14.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(palette.cardBackground.copy(alpha = 0.6f))
-                ) {
-                    val primaryCol = palette.primary
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val barWidth = (size.width * animatedProgress).coerceAtLeast(
-                            if (activeCount > 0) size.height else 0f
-                        )
-                        if (barWidth > 0f) {
-                            drawRoundRect(
-                                brush = Brush.horizontalGradient(
-                                    colors = if (goalReached) {
-                                        listOf(liveGreen, Color(0xFF55EFC4))
-                                    } else {
-                                        listOf(primaryCol, liveGreen)
-                                    }
-                                ),
-                                size = Size(barWidth, size.height),
-                                cornerRadius = CornerRadius(size.height / 2f, size.height / 2f)
-                            )
-                            // Moving cute highlight streak inside progress fill
-                            val streakX = barWidth * shimmerShift
-                            if (streakX in -30f..barWidth) {
-                                drawCircle(
-                                    color = Color.White.copy(alpha = 0.42f),
-                                    radius = size.height * 0.75f,
-                                    center = Offset(streakX, size.height / 2f)
-                                )
-                            }
-                        }
-                    }
                 }
 
                 // Contact Split Summary Row (Symmetric 3-column mini stats)
@@ -620,6 +491,7 @@ private fun LiveActiveUsersGoalCard(
                                     if (isSelected) palette.primary else palette.cardBorder.copy(alpha = 0.3f)
                                 ),
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable { onSelectUniversity(uni) }
                             ) {
@@ -628,7 +500,7 @@ private fun LiveActiveUsersGoalCard(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (isSelected) Color.White else palette.textPrimary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
                         }
@@ -640,161 +512,51 @@ private fun LiveActiveUsersGoalCard(
 }
 
 @Composable
-private fun CuteGoalMascotBadge(
-    progress: Float,
+private fun OrganicUsersPulseBadge(
     phase: Float,
-    percentText: Int,
     primaryColor: Color,
-    liveGreen: Color,
-    goldColor: Color
+    liveGreen: Color
 ) {
     val palette = LocalTimeThemePalette.current
-    val isGents = palette.style == ThemeStyle.GENTS
-    val ringColor = if (progress >= 1f) liveGreen else primaryColor
-    val clamped = progress.coerceIn(0f, 1f)
-    val bob = sin(phase.toDouble()).toFloat() * 3.5f
-
+    val pulse = 0.82f + 0.18f * ((sin(phase.toDouble()).toFloat() + 1f) / 2f)
     Box(
-        modifier = Modifier.size(72.dp),
+        modifier = Modifier.size(64.dp),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeW = 6.dp.toPx()
-            val pad = strokeW / 2f + 2.dp.toPx()
-            val diameter = (size.minDimension - pad * 2f).coerceAtLeast(0f)
-            val topLeft = Offset((size.width - diameter) / 2f, (size.height - diameter) / 2f)
-            val arcSize = Size(diameter, diameter)
             val center = Offset(size.width / 2f, size.height / 2f)
-
-            drawArc(
-                color = ringColor.copy(alpha = 0.16f),
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokeW, cap = StrokeCap.Round)
-            )
-            if (clamped > 0f) {
-                drawArc(
-                    color = ringColor,
-                    startAngle = -90f,
-                    sweepAngle = 360f * clamped.coerceAtLeast(0.02f),
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                )
-            }
-
-            if (isGents) {
-                val pulse = 0.80f + 0.20f * ((sin(phase.toDouble()).toFloat() + 1f) / 2f)
-                val glowRadius = 22.dp.toPx().coerceAtLeast(1f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colorStops = arrayOf(
-                            0f to ringColor.copy(alpha = 0.34f * pulse),
-                            0.55f to ringColor.copy(alpha = 0.12f * pulse),
-                            1f to Color.Transparent
-                        ),
-                        center = center,
-                        radius = glowRadius
+            val glowRadius = (size.minDimension / 2f).coerceAtLeast(1f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0f to liveGreen.copy(alpha = 0.32f * pulse),
+                        0.6f to primaryColor.copy(alpha = 0.14f * pulse),
+                        1f to Color.Transparent
                     ),
-                    radius = glowRadius,
-                    center = center
-                )
-                drawCircle(
-                    color = ringColor.copy(alpha = 0.14f),
-                    radius = 16.dp.toPx(),
-                    center = center
-                )
-            } else {
-                // Floating star accent dots
-                drawCircle(
-                    color = goldColor,
-                    radius = 3.2.dp.toPx(),
-                    center = Offset(size.width * 0.86f, size.height * 0.16f + bob)
-                )
-                drawCircle(
-                    color = liveGreen.copy(alpha = 0.85f),
-                    radius = 2.6.dp.toPx(),
-                    center = Offset(size.width * 0.14f, size.height * 0.22f - bob * 0.8f)
-                )
-
-                // White center face disc
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.88f),
-                    radius = 19.dp.toPx(),
-                    center = center
-                )
-
-                // Eyes
-                val eyeOffsetX = 6.dp.toPx()
-                val eyeY = center.y - 3.dp.toPx()
-                drawCircle(
-                    color = primaryColor,
-                    radius = 2.dp.toPx(),
-                    center = Offset(center.x - eyeOffsetX, eyeY)
-                )
-                drawCircle(
-                    color = primaryColor,
-                    radius = 2.dp.toPx(),
-                    center = Offset(center.x + eyeOffsetX, eyeY)
-                )
-
-                // Rosy cheeks
-                val cheekOffsetX = 10.dp.toPx()
-                val cheekY = center.y + 1.5.dp.toPx()
-                drawCircle(
-                    color = Color(0xFFFF7675).copy(alpha = 0.45f),
-                    radius = 2.5.dp.toPx(),
-                    center = Offset(center.x - cheekOffsetX, cheekY)
-                )
-                drawCircle(
-                    color = Color(0xFFFF7675).copy(alpha = 0.45f),
-                    radius = 2.5.dp.toPx(),
-                    center = Offset(center.x + cheekOffsetX, cheekY)
-                )
-
-                // Smile
-                val smilePath = Path().apply {
-                    val sy = center.y + 2.5.dp.toPx()
-                    moveTo(center.x - 4.5.dp.toPx(), sy)
-                    quadraticTo(center.x, sy + 5.dp.toPx(), center.x + 4.5.dp.toPx(), sy)
-                }
-                drawPath(
-                    path = smilePath,
-                    color = primaryColor,
-                    style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
-                )
-            }
-        }
-
-        if (isGents) {
-            Icon(
-                imageVector = if (progress >= 1f) Icons.Default.EmojiEvents else Icons.Default.Groups,
-                contentDescription = null,
-                tint = ringColor,
-                modifier = Modifier.size(22.dp)
+                    center = center,
+                    radius = glowRadius
+                ),
+                radius = glowRadius,
+                center = center
+            )
+            drawCircle(
+                color = palette.cardBackground.copy(alpha = 0.85f),
+                radius = 22.dp.toPx(),
+                center = center
+            )
+            drawCircle(
+                color = liveGreen.copy(alpha = 0.5f),
+                radius = 22.dp.toPx(),
+                center = center,
+                style = Stroke(width = 2.dp.toPx())
             )
         }
-
-        Surface(
-            color = ringColor,
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .offset(y = 4.dp)
-        ) {
-            Text(
-                text = "$percentText%",
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-            )
-        }
+        Icon(
+            imageVector = Icons.Default.Groups,
+            contentDescription = "Active students",
+            tint = primaryColor,
+            modifier = Modifier.size(24.dp)
+        )
     }
 }
 

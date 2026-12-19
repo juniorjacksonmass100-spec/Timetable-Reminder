@@ -19,6 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +50,15 @@ private fun noteAccentColor(tag: String, fallback: Color): Color = when (tag.upp
     StudyNoteEntity.COLOR_AMBER -> Color(0xFFD98A1C)
     StudyNoteEntity.COLOR_ROSE -> Color(0xFFD84B72)
     StudyNoteEntity.COLOR_SKY -> Color(0xFF2E82D6)
+    else -> fallback
+}
+
+private fun noteCardSurfaceColor(tag: String, isDark: Boolean, fallback: Color): Color = when (tag.uppercase()) {
+    StudyNoteEntity.COLOR_LAVENDER -> if (isDark) Color(0xFF26213B) else Color(0xFFF3F0FF)
+    StudyNoteEntity.COLOR_SAGE -> if (isDark) Color(0xFF1B2D28) else Color(0xFFECF8F2)
+    StudyNoteEntity.COLOR_AMBER -> if (isDark) Color(0xFF332818) else Color(0xFFFFF6E6)
+    StudyNoteEntity.COLOR_ROSE -> if (isDark) Color(0xFF352029) else Color(0xFFFFF0F4)
+    StudyNoteEntity.COLOR_SKY -> if (isDark) Color(0xFF1B2A3A) else Color(0xFFEDF5FF)
     else -> fallback
 }
 
@@ -364,26 +375,37 @@ private fun NoteCard(
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
     val accent = noteAccentColor(note.colorTag, palette.primary)
+    val cardBg = noteCardSurfaceColor(note.colorTag, palette.isDark, palette.cardBackground)
     val checklist = remember(note.checklistJson) { NoteChecklistCodec.decode(note.checklistJson) }
     val doneCount = checklist.count { it.checked }
 
     Card(
         onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
+        colors = CardDefaults.cardColors(containerColor = cardBg),
         border = BorderStroke(
-            width = if (note.colorTag != StudyNoteEntity.COLOR_DEFAULT) 1.5.dp else 1.dp,
-            color = if (note.colorTag != StudyNoteEntity.COLOR_DEFAULT) accent.copy(alpha = 0.55f) else palette.cardBorder
+            width = if (note.colorTag != StudyNoteEntity.COLOR_DEFAULT) 1.25.dp else 1.dp,
+            color = if (note.colorTag != StudyNoteEntity.COLOR_DEFAULT) accent.copy(alpha = 0.42f) else palette.cardBorder
         ),
-        shape = RoundedCornerShape(AppRadii.lg),
+        shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 18.dp, bottomEnd = 18.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("note_card_${note.id}")
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawBehind {
+                    drawRect(
+                        color = accent.copy(alpha = if (note.colorTag != StudyNoteEntity.COLOR_DEFAULT) 0.9f else 0.55f),
+                        size = Size(5.dp.toPx(), size.height)
+                    )
+                }
+                .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(10.dp)
+                        .size(9.dp)
                         .clip(CircleShape)
                         .background(accent)
                 )
@@ -458,6 +480,20 @@ private fun NoteCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (checklist.isNotEmpty()) {
+                    Surface(
+                        color = (if (doneCount == checklist.size) AppStatusColors.Success else accent).copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(AppRadii.xs)
+                    ) {
+                        Text(
+                            text = "$doneCount/${checklist.size} done",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (doneCount == checklist.size) AppStatusColors.Success else accent,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 if (note.courseCode.isNotBlank()) {
                     Surface(
                         color = accent.copy(alpha = 0.14f),

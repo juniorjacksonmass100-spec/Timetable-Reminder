@@ -2550,4 +2550,89 @@ class ExampleRobolectricTest {
             db.close()
         }
     }
+
+    @Test
+    fun `isExpiredExamSession hides past dated exams and preserves today, future, and lectures`() {
+        val today = java.util.Calendar.getInstance().apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 19)
+        }
+        val pastExam = TimetableItem(
+            stream = "BEF 2A",
+            groupName = "ALL",
+            dayOfWeek = 6,
+            startTime = "09:00",
+            endTime = "11:00",
+            type = "Test",
+            courseCode = "GSU 07301",
+            courseName = "[Sat 12th Dec] DEVELOPMENT STUDIES",
+            room = "Hall A",
+            lecturer = "TBA"
+        )
+        val todayExam = pastExam.copy(courseName = "[Sat 19th Dec] MICROECONOMICS II")
+        val futureExam = pastExam.copy(courseName = "[Mon 4th Jan] ECONOMETRICS")
+        val regularLecture = pastExam.copy(type = "Lecture", courseName = "[Sat 12th Dec] REVIEW LECTURE")
+
+        assertTrue(com.example.data.ScheduleStateHelper.isExpiredExamSession(pastExam, today))
+        assertTrue(!com.example.data.ScheduleStateHelper.isExpiredExamSession(todayExam, today))
+        assertTrue(!com.example.data.ScheduleStateHelper.isExpiredExamSession(futureExam, today))
+        assertTrue(!com.example.data.ScheduleStateHelper.isExpiredExamSession(regularLecture, today))
+
+        val filtered = com.example.data.ScheduleStateHelper.filterUpcomingTimetables(
+            listOf(pastExam, todayExam, futureExam, regularLecture),
+            today
+        )
+        assertEquals(3, filtered.size)
+        assertTrue(filtered.none { it.courseName.contains("DEVELOPMENT STUDIES") })
+    }
+
+    @Test
+    fun `LibraryOrganizationHelper formats module labels with subject name and falls back to code`() {
+        val items = listOf(
+            TimetableItem(
+                stream = "BEF 2A",
+                groupName = "ALL",
+                dayOfWeek = 1,
+                startTime = "08:00",
+                endTime = "10:00",
+                type = "Lecture",
+                courseCode = "EFU 07301",
+                courseName = "[Mon 14th Dec] Microeconomics II",
+                room = "TH_C",
+                lecturer = "Dr. A"
+            ),
+            TimetableItem(
+                stream = "BEF 2A",
+                groupName = "ALL",
+                dayOfWeek = 2,
+                startTime = "10:00",
+                endTime = "12:00",
+                type = "Lecture",
+                courseCode = "AFU 07305",
+                courseName = "AFU 07305",
+                room = "TH_A",
+                lecturer = "Dr. B"
+            )
+        )
+        val map = com.example.ui.screens.LibraryOrganizationHelper.buildSubjectNameMap(items)
+        assertEquals(
+            "EFU 07301 • Microeconomics II",
+            com.example.ui.screens.LibraryOrganizationHelper.formatModuleLabel("efu  07301", map)
+        )
+        assertEquals(
+            "AFU 07305",
+            com.example.ui.screens.LibraryOrganizationHelper.formatModuleLabel("AFU 07305", map)
+        )
+        assertEquals(
+            "CS 101",
+            com.example.ui.screens.LibraryOrganizationHelper.formatModuleLabel("CS 101", map)
+        )
+    }
+
+    @Test
+    fun `DailyWelcomePrefs shows once per calendar day`() {
+        assertTrue(com.example.ui.components.DailyWelcomePrefs.shouldShowForDate("", "2026-12-19"))
+        assertTrue(!com.example.ui.components.DailyWelcomePrefs.shouldShowForDate("2026-12-19", "2026-12-19"))
+        assertTrue(com.example.ui.components.DailyWelcomePrefs.shouldShowForDate("2026-12-18", "2026-12-19"))
+    }
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.FreeVenuesFinder
+import com.example.data.ScheduleStateHelper
 import com.example.data.model.TimetableItem
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
@@ -112,7 +113,7 @@ fun TimetableScreen(
 
     val currentDayClasses by remember(timetables, selectedDay) {
         derivedStateOf {
-            timetables
+            ScheduleStateHelper.filterUpcomingTimetables(timetables)
                 .filter { it.dayOfWeek == selectedDay }
                 .sortedBy { it.startTime }
         }

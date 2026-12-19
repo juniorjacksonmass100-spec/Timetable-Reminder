@@ -1176,6 +1176,39 @@ object CloudSyncClient {
         accessToken: String
     ): List<CloudTimetableRow> = adminFetchTimetableRowsByStreams(listOf(stream), accessToken)
 
+    suspend fun adminFetchStreamRowsResult(
+        stream: String,
+        accessToken: String
+    ): Result<List<CloudTimetableRow>> = withContext(Dispatchers.IO) {
+        if (!isConfigured()) return@withContext Result.failure(Exception("Cloud service not configured."))
+        if (accessToken.isBlank()) return@withContext Result.failure(Exception("Admin session missing. Please sign in again."))
+        try {
+            val encStream = URLEncoder.encode(stream.trim(), "UTF-8")
+            val url = "$baseUrl/rest/v1/timetables?stream=eq.$encStream&is_legacy_notice=eq.false&order=group_name.asc,day_of_week.asc,start_time.asc"
+            val req = Request.Builder()
+                .url(url)
+                .addHeader("apikey", apiKey)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
+                if (resp.isSuccessful) {
+                    Result.success(parseTimetableArray(body))
+                } else {
+                    val msg = when (resp.code) {
+                        401 -> "Admin session expired. Please sign in again."
+                        403 -> "Permission denied. Admin role required."
+                        else -> parseFriendlyError(body, "Failed to load sessions (${resp.code}).")
+                    }
+                    Result.failure(Exception(msg))
+                }
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun adminFetchTimetableRowsByStreams(
         streams: List<String>,
         accessToken: String
@@ -1188,7 +1221,7 @@ object CloudSyncClient {
                     "\"${s.replace("\"", "")}\""
                 }
                 val encFilter = URLEncoder.encode("($encodedList)", "UTF-8")
-                val url = "$baseUrl/rest/v1/timetables?stream=in.$encFilter&order=stream.asc,group_name.asc,day_of_week.asc,start_time.asc"
+                val url = "$baseUrl/rest/v1/timetables?stream=in.$encFilter&is_legacy_notice=eq.false&order=stream.asc,group_name.asc,day_of_week.asc,start_time.asc"
                 val req = Request.Builder()
                     .url(url)
                     .addHeader("apikey", apiKey)
@@ -1234,31 +1267,36 @@ object CloudSyncClient {
     suspend fun adminInsertTimetableRow(
         accessToken: String,
         entry: CatalogTimetableEntry,
-        autoBumpVersion: Boolean = true
+        autoBumpVersion: Boolean = true,
+        sessionDate: String? = null
     ): Result<Unit> = withContext(Dispatchers.IO) {
         if (!isConfigured()) return@withContext Result.failure(Exception("Service not configured"))
         try {
-            val obj = entryToJson(entry)
+            val obj = entryToJson(entry, sessionDate)
+            obj.put("is_legacy_notice", false)
             val req = Request.Builder()
                 .url("$baseUrl/rest/v1/timetables")
                 .addHeader("apikey", apiKey)
                 .addHeader("Authorization", "Bearer $accessToken")
                 .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "return=representation")
                 .post(obj.toString().toRequestBody(jsonMediaType))
                 .build()
             client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
                     return@withContext Result.failure(
-                        Exception(parseFriendlyError(resp.body?.string().orEmpty(), "Permission denied. Admin role required."))
+                        Exception(parseFriendlyError(body, "Permission denied. Admin role required (${resp.code})."))
                     )
                 }
             }
             if (autoBumpVersion) {
-                bumpStreamsVersion(
+                val bumpRes = bumpStreamsVersion(
                     accessToken = accessToken,
                     streams = listOf(entry.stream),
                     summary = "Added ${entry.courseName} (${entry.room}) to ${entry.stream}"
                 )
+                if (bumpRes.isFailure) return@withContext bumpRes
             }
             Result.success(Unit)
         } catch (e: Exception) {
@@ -1270,31 +1308,45 @@ object CloudSyncClient {
         accessToken: String,
         rowId: Long,
         entry: CatalogTimetableEntry,
-        autoBumpVersion: Boolean = true
+        autoBumpVersion: Boolean = true,
+        sessionDate: String? = null
     ): Result<Unit> = withContext(Dispatchers.IO) {
         if (!isConfigured()) return@withContext Result.failure(Exception("Service not configured"))
+        if (rowId <= 0L) return@withContext Result.failure(Exception("Invalid session ID. Refresh and try again."))
         try {
-            val obj = entryToJson(entry)
+            val obj = entryToJson(entry, sessionDate)
             val req = Request.Builder()
                 .url("$baseUrl/rest/v1/timetables?id=eq.$rowId")
                 .addHeader("apikey", apiKey)
                 .addHeader("Authorization", "Bearer $accessToken")
                 .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "return=representation")
                 .patch(obj.toString().toRequestBody(jsonMediaType))
                 .build()
             client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
+                    val msg = when (resp.code) {
+                        401 -> "Admin session expired. Please sign in again."
+                        403 -> "Permission denied. Admin role required."
+                        else -> parseFriendlyError(body, "Failed to update entry (${resp.code}).")
+                    }
+                    return@withContext Result.failure(Exception(msg))
+                }
+                val updatedArr = runCatching { JSONArray(body) }.getOrNull()
+                if (updatedArr != null && updatedArr.length() == 0) {
                     return@withContext Result.failure(
-                        Exception(parseFriendlyError(resp.body?.string().orEmpty(), "Failed to update entry (Admin role required)."))
+                        Exception("No matching session updated. Check admin role, sign in again, or run the latest RLS SQL script.")
                     )
                 }
             }
             if (autoBumpVersion) {
-                bumpStreamsVersion(
+                val bumpRes = bumpStreamsVersion(
                     accessToken = accessToken,
                     streams = listOf(entry.stream),
                     summary = "Updated ${entry.courseName} • Venue: ${entry.room}"
                 )
+                if (bumpRes.isFailure) return@withContext bumpRes
             }
             Result.success(Unit)
         } catch (e: Exception) {
@@ -1327,29 +1379,41 @@ object CloudSyncClient {
 
         try {
             var updatedCount = 0
-            rowIds.distinct().chunked(80).forEach { chunk ->
+            rowIds.distinct().filter { it > 0L }.chunked(80).forEach { chunk ->
                 val idFilter = chunk.joinToString(",")
                 val req = Request.Builder()
                     .url("$baseUrl/rest/v1/timetables?id=in.($idFilter)")
                     .addHeader("apikey", apiKey)
                     .addHeader("Authorization", "Bearer $accessToken")
                     .addHeader("Content-Type", "application/json")
+                    .addHeader("Prefer", "return=representation")
                     .patch(patchObj.toString().toRequestBody(jsonMediaType))
                     .build()
                 client.newCall(req).execute().use { resp ->
+                    val body = resp.body?.string().orEmpty()
                     if (!resp.isSuccessful) {
-                        return@withContext Result.failure(
-                            Exception(parseFriendlyError(resp.body?.string().orEmpty(), "Bulk update failed (${resp.code})."))
-                        )
+                        val msg = when (resp.code) {
+                            401 -> "Admin session expired. Please sign in again."
+                            403 -> "Permission denied. Admin role required."
+                            else -> parseFriendlyError(body, "Bulk update failed (${resp.code}).")
+                        }
+                        return@withContext Result.failure(Exception(msg))
                     }
-                    updatedCount += chunk.size
+                    val arr = runCatching { JSONArray(body) }.getOrNull()
+                    updatedCount += arr?.length() ?: chunk.size
                 }
             }
-            bumpStreamsVersion(
+            if (updatedCount == 0) {
+                return@withContext Result.failure(
+                    Exception("0 sessions updated. Check admin role, sign in again, or run the latest RLS SQL script.")
+                )
+            }
+            val bumpRes = bumpStreamsVersion(
                 accessToken = accessToken,
                 streams = affectedStreams.distinct(),
                 summary = summary.ifBlank { "Updated module/venue details" }
             )
+            if (bumpRes.isFailure) return@withContext Result.failure(bumpRes.exceptionOrNull() ?: Exception("Saved rows, but failed to bump sync version."))
             Result.success(updatedCount)
         } catch (e: Exception) {
             Result.failure(e)
@@ -1362,24 +1426,39 @@ object CloudSyncClient {
         streamForVersionBump: String? = null
     ): Result<Unit> = withContext(Dispatchers.IO) {
         if (!isConfigured()) return@withContext Result.failure(Exception("Service not configured"))
+        if (rowId <= 0L) return@withContext Result.failure(Exception("Invalid session ID. Refresh and try again."))
         try {
             val req = Request.Builder()
                 .url("$baseUrl/rest/v1/timetables?id=eq.$rowId")
                 .addHeader("apikey", apiKey)
                 .addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("Prefer", "return=representation")
                 .delete()
                 .build()
             client.newCall(req).execute().use { resp ->
+                val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
-                    return@withContext Result.failure(Exception("Failed to delete entry (Admin role required)."))
+                    val msg = when (resp.code) {
+                        401 -> "Admin session expired. Please sign in again."
+                        403 -> "Permission denied. Admin role required."
+                        else -> parseFriendlyError(body, "Failed to delete entry (${resp.code}).")
+                    }
+                    return@withContext Result.failure(Exception(msg))
+                }
+                val deletedArr = runCatching { JSONArray(body) }.getOrNull()
+                if (deletedArr != null && deletedArr.length() == 0) {
+                    return@withContext Result.failure(
+                        Exception("No matching session deleted. Check admin role or sign in again.")
+                    )
                 }
             }
             if (!streamForVersionBump.isNullOrBlank()) {
-                bumpStreamsVersion(
+                val bumpRes = bumpStreamsVersion(
                     accessToken = accessToken,
                     streams = listOf(streamForVersionBump),
                     summary = "Removed a class session in $streamForVersionBump"
                 )
+                if (bumpRes.isFailure) return@withContext bumpRes
             }
             Result.success(Unit)
         } catch (e: Exception) {
@@ -1391,35 +1470,50 @@ object CloudSyncClient {
         accessToken: String,
         streams: List<String>,
         summary: String
-    ) {
+    ): Result<Unit> {
         val uniqueStreams = streams.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        if (uniqueStreams.isEmpty()) return
+        if (uniqueStreams.isEmpty()) return Result.success(Unit)
 
-        val existingVersions = fetchVersionsForStreams(uniqueStreams, accessToken)
-        val verArr = JSONArray()
-        uniqueStreams.forEach { stream ->
-            val currentInfo = existingVersions[stream]
-            val nextVersion = (currentInfo?.version ?: 1) + 1
-            verArr.put(
-                JSONObject().apply {
-                    put("stream", stream)
-                    put("version", nextVersion)
-                    put("change_summary", summary)
-                    put("min_app_version", currentInfo?.minAppVersion ?: 1)
-                    put("latest_app_version", maxOf(currentInfo?.latestAppVersion ?: BuildConfig.VERSION_CODE, BuildConfig.VERSION_CODE))
-                    put("update_url", currentInfo?.updateUrl ?: "")
+        return try {
+            val existingVersions = fetchVersionsForStreams(uniqueStreams, accessToken)
+            val nowIso = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+            }.format(java.util.Date())
+            val verArr = JSONArray()
+            uniqueStreams.forEach { stream ->
+                val currentInfo = existingVersions[stream]
+                val nextVersion = (currentInfo?.version ?: 1) + 1
+                verArr.put(
+                    JSONObject().apply {
+                        put("stream", stream)
+                        put("version", nextVersion)
+                        put("change_summary", summary)
+                        put("min_app_version", currentInfo?.minAppVersion ?: 1)
+                        put("latest_app_version", maxOf(currentInfo?.latestAppVersion ?: BuildConfig.VERSION_CODE, BuildConfig.VERSION_CODE))
+                        put("update_url", currentInfo?.updateUrl ?: "")
+                        put("updated_at", nowIso)
+                    }
+                )
+            }
+            val verReq = Request.Builder()
+                .url("$baseUrl/rest/v1/timetable_versions")
+                .addHeader("apikey", apiKey)
+                .addHeader("Authorization", "Bearer $accessToken")
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Prefer", "resolution=merge-duplicates")
+                .post(verArr.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(verReq).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    val body = resp.body?.string().orEmpty()
+                    Result.failure(Exception("Session saved, but live sync bump failed: ${parseFriendlyError(body, "HTTP ${resp.code}")}"))
+                } else {
+                    Result.success(Unit)
                 }
-            )
+            }
+        } catch (e: Exception) {
+            Result.failure(Exception("Session saved, but live sync bump failed: ${e.message}"))
         }
-        val verReq = Request.Builder()
-            .url("$baseUrl/rest/v1/timetable_versions")
-            .addHeader("apikey", apiKey)
-            .addHeader("Authorization", "Bearer $accessToken")
-            .addHeader("Content-Type", "application/json")
-            .addHeader("Prefer", "resolution=merge-duplicates")
-            .post(verArr.toString().toRequestBody(jsonMediaType))
-            .build()
-        client.newCall(verReq).execute().use { /* best effort */ }
     }
 
     private fun fetchVersionsForStreams(
@@ -1998,7 +2092,7 @@ object CloudSyncClient {
         }
     }
 
-    private fun entryToJson(entry: CatalogTimetableEntry): JSONObject {
+    private fun entryToJson(entry: CatalogTimetableEntry, sessionDate: String? = null): JSONObject {
         return JSONObject().apply {
             put("stream", entry.stream)
             put("group_name", entry.groupName)
@@ -2011,6 +2105,9 @@ object CloudSyncClient {
             put("room", entry.room)
             put("lecturer", entry.lecturer)
             put("color_hex", entry.colorHex)
+            if (!sessionDate.isNullOrBlank()) {
+                put("session_date", sessionDate.trim())
+            }
         }
     }
 

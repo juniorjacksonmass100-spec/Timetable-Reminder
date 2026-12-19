@@ -533,13 +533,13 @@ private fun MoreHubBottomSheet(
                         modifier = Modifier.weight(1f)
                     )
                     MoreEditorialPhotoTile(
-                        title = strings.navRoutine,
-                        subtitle = strings.quickActionRoutineSub,
-                        icon = Icons.Rounded.Repeat,
+                        title = strings.navDiary,
+                        subtitle = strings.quickActionDiarySub,
+                        icon = Icons.Rounded.AutoStories,
                         imageRes = R.drawable.img_card_focus_lamp,
-                        isSelected = currentScreen == AppScreen.ROUTINE,
-                        testTag = "more_tile_routine",
-                        onClick = { onNavigate(AppScreen.ROUTINE) },
+                        isSelected = currentScreen == AppScreen.DIARY,
+                        testTag = "more_tile_diary",
+                        onClick = { onNavigate(AppScreen.DIARY) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -555,25 +555,25 @@ private fun MoreHubBottomSheet(
                         modifier = Modifier.weight(1f)
                     )
                     MoreEditorialPhotoTile(
-                        title = strings.navProgress,
-                        subtitle = strings.quickActionProgressSub,
-                        icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                        title = strings.navLibrary,
+                        subtitle = strings.quickActionLibrarySub,
+                        icon = Icons.Rounded.LibraryBooks,
                         imageRes = R.drawable.img_card_study_desk,
-                        isSelected = currentScreen == AppScreen.PROGRESS,
-                        testTag = "more_tile_progress",
-                        onClick = { onNavigate(AppScreen.PROGRESS) },
+                        isSelected = currentScreen == AppScreen.LIBRARY,
+                        testTag = "more_tile_library",
+                        onClick = { onNavigate(AppScreen.LIBRARY) },
                         modifier = Modifier.weight(1f)
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MoreHubTile(
-                        title = strings.navLibrary,
-                        subtitle = strings.quickActionLibrarySub,
-                        icon = Icons.Rounded.LibraryBooks,
+                        title = strings.navRoutine,
+                        subtitle = strings.quickActionRoutineSub,
+                        icon = Icons.Rounded.Repeat,
                         accent = palette.primary,
-                        isSelected = currentScreen == AppScreen.LIBRARY,
-                        testTag = "more_tile_library",
-                        onClick = { onNavigate(AppScreen.LIBRARY) },
+                        isSelected = currentScreen == AppScreen.ROUTINE,
+                        testTag = "more_tile_routine",
+                        onClick = { onNavigate(AppScreen.ROUTINE) },
                         modifier = Modifier.weight(1f)
                     )
                     MoreHubTile(
@@ -632,13 +632,13 @@ private fun MoreHubBottomSheet(
                     )
                 }
                 MoreHubTile(
-                    title = strings.navDiary,
-                    subtitle = strings.quickActionDiarySub,
-                    icon = Icons.Rounded.Lock,
+                    title = strings.navProgress,
+                    subtitle = strings.quickActionProgressSub,
+                    icon = Icons.AutoMirrored.Rounded.TrendingUp,
                     accent = palette.secondary,
-                    isSelected = currentScreen == AppScreen.DIARY,
-                    testTag = "more_tile_diary",
-                    onClick = { onNavigate(AppScreen.DIARY) },
+                    isSelected = currentScreen == AppScreen.PROGRESS,
+                    testTag = "more_tile_progress",
+                    onClick = { onNavigate(AppScreen.PROGRESS) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 MoreHubTile(

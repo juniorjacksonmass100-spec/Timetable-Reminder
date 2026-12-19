@@ -139,8 +139,11 @@ fun DashboardScreen(
     val isIfmUser = remember(profile.university) {
         FreeVenuesFinder.isSupportedForUniversity(profile.university)
     }
+    val activeTimetables = remember(timetables, category) {
+        ScheduleStateHelper.filterUpcomingTimetables(timetables)
+    }
     val smartSnapshot = remember(
-        timetables,
+        activeTimetables,
         assignments,
         habits,
         habitLogs,
@@ -151,7 +154,7 @@ fun DashboardScreen(
         isSw
     ) {
         com.example.domain.SmartCompanionEngine.buildSnapshot(
-            allTimetables = timetables,
+            allTimetables = activeTimetables,
             assignments = assignments,
             habits = habits,
             habitLogs = habitLogs,
@@ -227,9 +230,9 @@ fun DashboardScreen(
         ScheduleStateHelper.calendarDayToIsoDay(Calendar.getInstance().get(Calendar.DAY_OF_WEEK))
     }
 
-    val todayTimetables by remember(timetables, currentDayOfWeek) {
+    val todayTimetables by remember(activeTimetables, currentDayOfWeek) {
         derivedStateOf {
-            timetables
+            activeTimetables
                 .filter { it.dayOfWeek == currentDayOfWeek && it.isEnabled }
                 .sortedBy { it.startTime }
         }

@@ -108,6 +108,17 @@ object DiaryLockManager {
             .apply()
     }
 
+    private const val KEY_DIARY_THEME = "diary_paper_theme"
+
+    fun getDiaryTheme(context: Context): String =
+        prefs(context).getString(KEY_DIARY_THEME, "PARCHMENT").orEmpty().ifBlank { "PARCHMENT" }
+
+    fun setDiaryTheme(context: Context, themeKey: String) {
+        prefs(context).edit()
+            .putString(KEY_DIARY_THEME, themeKey.trim().uppercase())
+            .apply()
+    }
+
     fun clearAllLockPrefs(context: Context) {
         prefs(context).edit().clear().apply()
     }
