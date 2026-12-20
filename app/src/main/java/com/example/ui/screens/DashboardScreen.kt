@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -95,6 +96,7 @@ fun DashboardScreen(
     val bottomNavPadding = LocalBottomNavPadding.current
 
     val profile by viewModel.userProfile.collectAsState()
+    val userNickname by viewModel.userNickname.collectAsState()
     val programs by viewModel.allPrograms.collectAsState()
     val timetables by viewModel.allTimetables.collectAsState()
     val reminders by viewModel.allReminders.collectAsState()
@@ -123,6 +125,7 @@ fun DashboardScreen(
     var showNewsSheet by remember { mutableStateOf(false) }
     var showAppUpdatesDialog by remember { mutableStateOf(false) }
     var showStatusUpdatesDialog by remember { mutableStateOf(false) }
+    var showAvatarChooserDialog by remember { mutableStateOf(false) }
     var showReportErrorDialog by remember { mutableStateOf(false) }
     var showFreeVenuesDialog by remember { mutableStateOf(false) }
     var assignmentQuickAddTarget by remember { mutableStateOf<TimetableItem?>(null) }
@@ -268,7 +271,13 @@ fun DashboardScreen(
         }
     }
 
-    val displayName = profile.name.ifBlank { strings.studentDefault }
+    val displayName = remember(userNickname, profile.name, strings.studentDefault) {
+        com.example.data.UserExperiencePrefs.resolveGreetingName(
+            nickname = userNickname,
+            fullName = profile.name,
+            fallback = strings.studentDefault
+        )
+    }
     val groupSummary = if (profile.groupName == "ALL") {
         strings.all
     } else {
@@ -314,12 +323,48 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    val hasUnreadStatus = statusUpdatesState.unreadCount > 0
+                    val ringPulseAlpha = if (hasUnreadStatus && !profile.reducedMotion) {
+                        val inf = androidx.compose.animation.core.rememberInfiniteTransition(label = "avatar_status_ring")
+                        val p by inf.animateFloat(
+                            initialValue = 0.45f,
+                            targetValue = 1f,
+                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                                animation = androidx.compose.animation.core.tween(durationMillis = 1200),
+                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                            ),
+                            label = "ring_alpha"
+                        )
+                        p
+                    } else {
+                        1f
+                    }
+                    val whatsappGreen = Color(0xFF25D366)
+                    val outerRingColor = if (hasUnreadStatus) whatsappGreen.copy(alpha = ringPulseAlpha) else palette.accentText
                     Box(
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(62.dp)
                             .clip(CircleShape)
-                            .border(2.dp, palette.accentText, CircleShape)
-                            .clickable { viewModel.navigateTo(AppScreen.PERSONALISATION) }
+                            .then(
+                                if (hasUnreadStatus) {
+                                    Modifier.background(whatsappGreen.copy(alpha = 0.14f * ringPulseAlpha))
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .border(
+                                width = if (hasUnreadStatus) 3.dp else 2.dp,
+                                color = outerRingColor,
+                                shape = CircleShape
+                            )
+                            .padding(if (hasUnreadStatus) 4.dp else 0.dp)
+                            .clickable {
+                                if (hasUnreadStatus) {
+                                    showStatusUpdatesDialog = true
+                                } else {
+                                    showAvatarChooserDialog = true
+                                }
+                            }
                             .testTag("dashboard_profile_avatar"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1227,6 +1272,104 @@ fun DashboardScreen(
             onOpenAppUpdates = { showAppUpdatesDialog = true },
             onOpenTimetable = { viewModel.navigateTo(AppScreen.TIMETABLE) },
             onDismiss = { showStatusUpdatesDialog = false }
+        )
+    }
+
+    if (showAvatarChooserDialog) {
+        AlertDialog(
+            onDismissRequest = { showAvatarChooserDialog = false },
+            containerColor = palette.surface,
+            title = {
+                Text(
+                    text = if (isSw) "Chagua unachotaka kufungua" else "Where would you like to go?",
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        onClick = {
+                            showAvatarChooserDialog = false
+                            showStatusUpdatesDialog = true
+                        },
+                        shape = RoundedCornerShape(AppRadii.md),
+                        color = palette.cardBackground,
+                        border = BorderStroke(1.dp, palette.cardBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("avatar_chooser_status_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Campaign,
+                                contentDescription = null,
+                                tint = AppStatusColors.Success
+                            )
+                            Column {
+                                Text(
+                                    text = strings.navStatusUpdates,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = if (isSw) "Tazama habari na matangazo" else "View campus updates & stories",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            showAvatarChooserDialog = false
+                            viewModel.navigateTo(AppScreen.PERSONALISATION)
+                        },
+                        shape = RoundedCornerShape(AppRadii.md),
+                        color = palette.cardBackground,
+                        border = BorderStroke(1.dp, palette.cardBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("avatar_chooser_personalisation_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Palette,
+                                contentDescription = null,
+                                tint = palette.primary
+                            )
+                            Column {
+                                Text(
+                                    text = strings.navPersonalise,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = if (isSw) "Badili picha, jina la utani na rangi" else "Edit photo, nickname & theme",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showAvatarChooserDialog = false }) {
+                    Text(strings.close, color = palette.textSecondary)
+                }
+            }
         )
     }
 

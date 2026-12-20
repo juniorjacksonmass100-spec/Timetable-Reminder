@@ -1278,7 +1278,16 @@ private fun DiaryEditorDialog(
     val draftDateKey = remember(initial?.id, initialDateKey) { initial?.dateKey ?: initialDateKey }
 
     var title by remember(draftId) { mutableStateOf(initial?.title.orEmpty()) }
-    var body by remember(draftId) { mutableStateOf(initial?.body.orEmpty()) }
+    var bodyValue by remember(draftId) {
+        val text = initial?.body.orEmpty()
+        mutableStateOf(
+            androidx.compose.ui.text.input.TextFieldValue(
+                text = text,
+                selection = androidx.compose.ui.text.TextRange(text.length)
+            )
+        )
+    }
+    val body = bodyValue.text
     var mood by remember(draftId) { mutableStateOf(initial?.moodTag ?: DiaryEntryEntity.MOOD_CALM) }
     var templateType by remember(draftId) { mutableStateOf(initial?.templateType ?: DiaryEntryEntity.TEMPLATE_FREE) }
     var isFavorite by remember(draftId) { mutableStateOf(initial?.isFavorite ?: false) }
@@ -1445,7 +1454,10 @@ private fun DiaryEditorDialog(
                                 templateType = tpl
                                 val scaffold = DiaryTemplateHelper.scaffoldBody(tpl)
                                 if (scaffold.isNotBlank() && body.isBlank()) {
-                                    body = scaffold
+                                    bodyValue = androidx.compose.ui.text.input.TextFieldValue(
+                                        text = scaffold,
+                                        selection = androidx.compose.ui.text.TextRange(scaffold.length)
+                                    )
                                 }
                             },
                             label = { Text(DiaryTemplateHelper.label(tpl), fontSize = 11.sp) }
@@ -1484,19 +1496,42 @@ private fun DiaryEditorDialog(
                         .testTag("diary_editor_title_input")
                 )
 
+                val liveTransform = remember(journal.accent, journal.inkMuted) {
+                    MarkdownLiteHelper.liveVisualTransformation(
+                        accentColor = journal.accent,
+                        mutedColor = journal.inkMuted
+                    )
+                }
+
                 MarkdownToolbarRow(
                     tint = journal.accent,
                     borderColor = journal.sheetBorder,
                     chipBg = journal.pageTop,
                     onInsertSnippet = { snippet ->
-                        body = MarkdownLiteHelper.appendSnippet(body, snippet)
+                        bodyValue = when (snippet) {
+                            "**bold**" -> MarkdownLiteHelper.applyInlineFormat(bodyValue, "**", "bold")
+                            "*italic*" -> MarkdownLiteHelper.applyInlineFormat(bodyValue, "*", "italic")
+                            "__underline__" -> MarkdownLiteHelper.applyInlineFormat(bodyValue, "__", "underline")
+                            "`code`" -> MarkdownLiteHelper.applyInlineFormat(bodyValue, "`", "code")
+                            "# Heading" -> MarkdownLiteHelper.applyLinePrefix(bodyValue, "# ")
+                            "- Item" -> MarkdownLiteHelper.applyLinePrefix(bodyValue, "- ")
+                            "> Quote" -> MarkdownLiteHelper.applyLinePrefix(bodyValue, "> ")
+                            else -> {
+                                val next = MarkdownLiteHelper.appendSnippet(bodyValue.text, snippet)
+                                androidx.compose.ui.text.input.TextFieldValue(
+                                    text = next,
+                                    selection = androidx.compose.ui.text.TextRange(next.length)
+                                )
+                            }
+                        }
                     }
                 )
 
                 OutlinedTextField(
-                    value = body,
-                    onValueChange = { body = it },
+                    value = bodyValue,
+                    onValueChange = { bodyValue = it },
                     label = { Text(strings.diaryBodyHint, color = journal.inkMuted) },
+                    visualTransformation = liveTransform,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
                         fontFamily = FontFamily.Serif,
                         lineHeight = 22.sp

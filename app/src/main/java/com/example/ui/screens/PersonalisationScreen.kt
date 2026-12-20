@@ -59,9 +59,11 @@ fun PersonalisationScreen(
     val isSw = strings.languageCode == "sw"
     val context = LocalContext.current
     val profile by viewModel.userProfile.collectAsState()
+    val savedNickname by viewModel.userNickname.collectAsState()
 
     var activeTab by remember { mutableStateOf("Profile") } // "Profile" or "Background"
     var editableName by remember(profile.name) { mutableStateOf(profile.name) }
+    var editableNickname by remember(savedNickname) { mutableStateOf(savedNickname) }
     var blurValue by remember(profile.backgroundBlur) { mutableFloatStateOf(profile.backgroundBlur) }
     var brightnessValue by remember(profile.backgroundBrightness) { mutableFloatStateOf(profile.backgroundBrightness) }
 
@@ -173,9 +175,15 @@ fun PersonalisationScreen(
                             )
                             DisplayNameEditorCard(
                                 editableName = editableName,
+                                editableNickname = editableNickname,
                                 onNameChange = { editableName = it },
-                                onSave = { viewModel.updateName(editableName.trim()) },
+                                onNicknameChange = { if (it.length <= 24) editableNickname = it },
+                                onSave = {
+                                    viewModel.updateName(editableName.trim())
+                                    viewModel.updateNickname(editableNickname.trim())
+                                },
                                 strings = strings,
+                                isSw = isSw,
                                 palette = palette,
                                 modifier = Modifier.weight(1f)
                             )
@@ -200,9 +208,15 @@ fun PersonalisationScreen(
                     item {
                         DisplayNameEditorCard(
                             editableName = editableName,
+                            editableNickname = editableNickname,
                             onNameChange = { editableName = it },
-                            onSave = { viewModel.updateName(editableName.trim()) },
+                            onNicknameChange = { if (it.length <= 24) editableNickname = it },
+                            onSave = {
+                                viewModel.updateName(editableName.trim())
+                                viewModel.updateNickname(editableNickname.trim())
+                            },
                             strings = strings,
+                            isSw = isSw,
                             palette = palette
                         )
                     }
@@ -403,9 +417,12 @@ private fun AvatarEditorCard(
 @Composable
 private fun DisplayNameEditorCard(
     editableName: String,
+    editableNickname: String,
     onNameChange: (String) -> Unit,
+    onNicknameChange: (String) -> Unit,
     onSave: () -> Unit,
     strings: com.example.i18n.AppStrings,
+    isSw: Boolean,
     palette: com.example.ui.theme.TimeThemePalette,
     modifier: Modifier = Modifier
 ) {
@@ -425,12 +442,25 @@ private fun DisplayNameEditorCard(
         OutlinedTextField(
             value = editableName,
             onValueChange = onNameChange,
+            label = { Text(if (isSw) "Jina kamili" else "Full name") },
             singleLine = true,
             shape = RoundedCornerShape(AppRadii.md),
             colors = premiumOutlinedFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("input_edit_name")
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        OutlinedTextField(
+            value = editableNickname,
+            onValueChange = onNicknameChange,
+            label = { Text(if (isSw) "Jina la utani (kwa salamu)" else "Nickname (for warm greetings)") },
+            singleLine = true,
+            shape = RoundedCornerShape(AppRadii.md),
+            colors = premiumOutlinedFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("input_edit_nickname")
         )
         Spacer(modifier = Modifier.height(12.dp))
         GradientPrimaryButton(

@@ -2928,6 +2928,97 @@ class ExampleRobolectricTest {
         val urgentAssignments = ScheduleStateHelper.filterUrgentUpcomingAssignments(allItems, nowMillis = now)
         assertEquals(listOf(4L), urgentAssignments.map { it.id })
     }
+
+    @Test
+    fun `weekly check-in triggers on sunday and catches up on monday only if unseen`() {
+        val sundayMorning = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 20, 9, 30, 0) // Sunday
+        }
+        val sundayEarly = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 20, 7, 15, 0) // Sunday before 9 AM
+        }
+        val mondayMorning = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 21, 8, 0, 0) // Monday
+        }
+        val tuesdayMorning = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 22, 8, 0, 0) // Tuesday
+        }
+
+        val sunKey = com.example.data.UserExperiencePrefs.sundayAnchoredWeekKey(sundayMorning)
+        val monKey = com.example.data.UserExperiencePrefs.sundayAnchoredWeekKey(mondayMorning)
+        assertEquals(sunKey, monKey)
+
+        assertTrue(com.example.data.UserExperiencePrefs.shouldShowWeeklyCheckIn(sundayMorning, ""))
+        assertTrue(com.example.data.UserExperiencePrefs.shouldShowWeeklyCheckIn(mondayMorning, ""))
+        org.junit.Assert.assertFalse(com.example.data.UserExperiencePrefs.shouldShowWeeklyCheckIn(mondayMorning, sunKey))
+        org.junit.Assert.assertFalse(com.example.data.UserExperiencePrefs.shouldShowWeeklyCheckIn(tuesdayMorning, ""))
+
+        org.junit.Assert.assertFalse(com.example.data.UserExperiencePrefs.shouldSendWeeklyNotification(sundayEarly, ""))
+        assertTrue(com.example.data.UserExperiencePrefs.shouldSendWeeklyNotification(sundayMorning, ""))
+        org.junit.Assert.assertFalse(com.example.data.UserExperiencePrefs.shouldSendWeeklyNotification(sundayMorning, sunKey))
+    }
+
+    @Test
+    fun `focus early stop logs elapsed minutes when 1 minute or more has passed`() {
+        val underOneMin = com.example.data.UserExperiencePrefs.computeElapsedFocusMinutes(
+            durationMinutes = 25,
+            remainingSeconds = 24 * 60 + 20, // 40s elapsed
+            isRunning = false,
+            endEpochMillis = 0L
+        )
+        assertEquals(0, underOneMin)
+
+        val sevenMin = com.example.data.UserExperiencePrefs.computeElapsedFocusMinutes(
+            durationMinutes = 25,
+            remainingSeconds = 18 * 60,
+            isRunning = false,
+            endEpochMillis = 0L
+        )
+        assertEquals(7, sevenMin)
+
+        val earlyLabel = com.example.data.UserExperiencePrefs.formatFocusModeLabel("25m Pomodoro", endedEarly = true)
+        assertTrue(com.example.data.UserExperiencePrefs.isEndedEarlyFocusLabel(earlyLabel))
+        val doneLabel = com.example.data.UserExperiencePrefs.formatFocusModeLabel(earlyLabel, endedEarly = false)
+        org.junit.Assert.assertFalse(com.example.data.UserExperiencePrefs.isEndedEarlyFocusLabel(doneLabel))
+    }
+
+    @Test
+    fun `diary live visual transformation hides bold italic underline codes with safe offset mapping`() {
+        val raw = "Today **won** *calmly* __always__!"
+        val tf = com.example.domain.MarkdownLiteHelper.liveVisualTransformation(
+            accentColor = androidx.compose.ui.graphics.Color.Blue,
+            mutedColor = androidx.compose.ui.graphics.Color.Gray
+        )
+        val result = tf.filter(androidx.compose.ui.text.AnnotatedString(raw))
+        assertEquals("Today won calmly always!", result.text.text)
+
+        // Verify OffsetMapping stays strictly in bounds and monotonic across every index
+        var prevTrans = -1
+        for (i in 0..raw.length) {
+            val t = result.offsetMapping.originalToTransformed(i)
+            assertTrue("origToTrans($i)=$t out of range", t in 0..result.text.text.length)
+            assertTrue("origToTrans not monotonic at $i", t >= prevTrans)
+            prevTrans = t
+        }
+        var prevOrig = -1
+        for (j in 0..result.text.text.length) {
+            val o = result.offsetMapping.transformedToOriginal(j)
+            assertTrue("transToOrig($j)=$o out of range", o in 0..raw.length)
+            assertTrue("transToOrig not monotonic at $j", o >= prevOrig)
+            prevOrig = o
+        }
+
+        // Verify underline toggle wraps and unwraps selection
+        val initial = androidx.compose.ui.text.input.TextFieldValue(
+            text = "Hello world",
+            selection = androidx.compose.ui.text.TextRange(6, 11)
+        )
+        val wrapped = com.example.domain.MarkdownLiteHelper.applyInlineFormat(initial, "__", "underline")
+        assertEquals("Hello __world__", wrapped.text)
+        val unwrapped = com.example.domain.MarkdownLiteHelper.applyInlineFormat(wrapped, "__", "underline")
+        assertEquals("Hello world", unwrapped.text)
+    }
 }
+
 
 

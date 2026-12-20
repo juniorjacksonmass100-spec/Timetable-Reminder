@@ -80,6 +80,7 @@ fun PremiumSurfaceCard(
     shape: Shape = RoundedCornerShape(AppRadii.lg),
     containerColor: Color? = null,
     border: BorderStroke? = null,
+    elevationOverride: Dp? = null,
     onClick: (() -> Unit)? = null,
     contentPadding: Dp = 18.dp,
     content: @Composable ColumnScope.() -> Unit
@@ -88,7 +89,7 @@ fun PremiumSurfaceCard(
     val perf = LocalDevicePerformance.current
     val resolvedContainer = containerColor ?: palette.cardBackground
     val resolvedBorder = border ?: BorderStroke(1.dp, palette.cardBorder)
-    val elevation = if (!palette.isDark && !perf.isLowEndDevice) 1.5.dp else 0.dp
+    val elevation = elevationOverride ?: if (!palette.isDark && !perf.isLowEndDevice) 1.5.dp else 0.dp
 
     val cardModifier = if (onClick != null) {
         modifier

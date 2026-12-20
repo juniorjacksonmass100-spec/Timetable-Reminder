@@ -251,10 +251,14 @@ fun PdfViewerDialog(
         )
     ) {
         // Apply screenshot protection ONLY on admin-uploaded documents (`SOURCE_ADMIN`).
+        // Keep the screen awake while actively reading any PDF document.
         val view = LocalView.current
         DisposableEffect(isProtectedAdminPdf, view) {
             val dialogWindow = (view.parent as? DialogWindowProvider)?.window
             val activityWindow = context.findActivity()?.window
+            view.keepScreenOn = true
+            dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            activityWindow?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             if (isProtectedAdminPdf) {
                 dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 activityWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -263,6 +267,9 @@ fun PdfViewerDialog(
                 activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
             onDispose {
+                view.keepScreenOn = false
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 if (isProtectedAdminPdf) {
                     dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                     activityWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)

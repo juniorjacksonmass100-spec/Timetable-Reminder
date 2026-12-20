@@ -47,16 +47,47 @@ class SmartDailyWorker(
             prefs.lastMorningNotifDate != todayKey
         val shouldSendEvening = hour in prefs.eveningSummaryHour until (prefs.eveningSummaryHour + 2) &&
             prefs.lastEveningNotifDate != todayKey
+        val shouldSendWeekly = com.example.data.UserExperiencePrefs.shouldSendWeeklyNotification(
+            cal = cal,
+            lastSentWeekKey = com.example.data.UserExperiencePrefs.getLastWeeklyNotifKey(applicationContext)
+        )
+
+        if (!shouldSendMorning && !shouldSendEvening && !shouldSendWeekly) return Result.success()
+
+        val focusSessions = dao.getAllFocusSessions().first()
+        val assignments = dao.getAllAssignmentsSync()
+        val habitLogs = dao.getAllHabitLogsIncludingDeletedSync()
+
+        if (shouldSendWeekly) {
+            val sevenDaysAgo = now - 7L * 24L * 3_600_000L
+            val weekFocusMin = focusSessions
+                .filter { it.completedAtMillis >= sevenDaysAgo }
+                .sumOf { it.durationMinutes }
+            val weekTasksDone = assignments.count { it.isCompleted }
+            val weekHabitHits = habitLogs.count { !it.isDeleted && it.updatedAtMillis >= sevenDaysAgo }
+            val body = if (isSw) {
+                "Dakika $weekFocusMin za umakini • Kazi $weekTasksDone zimekamilika • Tabia $weekHabitHits. Fungua kukagua wiki yako!"
+            } else {
+                "$weekFocusMin focus min • $weekTasksDone tasks done • $weekHabitHits habit check-ins. Open to review your week!"
+            }
+            NotificationHelper.showSmartDailyNotification(
+                context = applicationContext,
+                notificationId = NOTIF_ID_WEEKLY,
+                title = if (isSw) "Ukaguzi wa Maendeleo ya Wiki" else "Your Weekly Progress Check-In",
+                body = body
+            )
+            com.example.data.UserExperiencePrefs.markWeeklyNotifSent(applicationContext, cal)
+        }
 
         if (!shouldSendMorning && !shouldSendEvening) return Result.success()
 
         val snapshot = SmartCompanionEngine.buildSnapshot(
             allTimetables = dao.getAllTimetableItemsSync(),
-            assignments = dao.getAllAssignmentsSync(),
+            assignments = assignments,
             habits = dao.getAllHabitsIncludingDeletedSync(),
-            habitLogs = dao.getAllHabitLogsIncludingDeletedSync(),
+            habitLogs = habitLogs,
             goals = dao.getAllGoalsIncludingDeletedSync(),
-            focusSessions = dao.getAllFocusSessions().first(),
+            focusSessions = focusSessions,
             routineLogs = dao.getAllRoutineLogs().first(),
             dismissedCooldowns = SmartCompanionEngine.decodeCooldowns(prefs.dismissedCooldownsJson),
             isSwahili = isSw,
@@ -87,6 +118,7 @@ class SmartDailyWorker(
         private const val UNIQUE_WORK_NAME = "studysync_smart_daily_worker"
         private const val NOTIF_ID_MORNING = 9401
         private const val NOTIF_ID_EVENING = 9402
+        private const val NOTIF_ID_WEEKLY = 9403
 
         fun schedule(context: Context) {
             val req = PeriodicWorkRequestBuilder<SmartDailyWorker>(1, TimeUnit.HOURS).build()

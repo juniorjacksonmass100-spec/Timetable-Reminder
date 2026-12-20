@@ -130,6 +130,11 @@ class MainActivity : FragmentActivity() {
             val ifmVenuesState by viewModel.ifmVenuesState.collectAsState()
             val isSyncing by viewModel.isSyncing.collectAsState()
             val category by viewModel.currentCategory.collectAsState()
+            val userNickname by viewModel.userNickname.collectAsState()
+            val showOnboardingWizard by viewModel.showOnboardingWizard.collectAsState()
+            val focusSessions by viewModel.allFocusSessions.collectAsState()
+            val habitLogs by viewModel.allHabitLogs.collectAsState()
+            val appStreakState by viewModel.appStreakState.collectAsState()
             val currentIntent = latestIntentState
 
             val appStrings = remember(profile.language) { stringsFor(profile.language) }
@@ -151,6 +156,10 @@ class MainActivity : FragmentActivity() {
             // Full-screen daily welcome overlay (once per calendar day)
             var showDailyWelcome by remember {
                 mutableStateOf(DailyWelcomePrefs.shouldShowToday(this@MainActivity))
+            }
+            // Weekly Progress Check-In dialog (Sunday, or Monday catch-up if missed)
+            var showWeeklyCheckIn by remember {
+                mutableStateOf(com.example.data.UserExperiencePrefs.shouldShowWeeklyCheckInNow(this@MainActivity))
             }
 
             LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -535,8 +544,28 @@ class MainActivity : FragmentActivity() {
                             )
                         }
 
+                        // Post-signup animated personalization wizard (new accounts only)
+                        val canShowWizard = showOnboardingWizard &&
+                            isProfileLoaded &&
+                            profile.isLoggedIn &&
+                            !showAdminPortal &&
+                            openExternalDoc == null
+                        if (canShowWizard) {
+                            com.example.ui.components.OnboardingWizardOverlay(
+                                initialFullName = profile.name,
+                                initialNickname = userNickname,
+                                initialThemeStyle = profile.themeStyle,
+                                reducedMotion = profile.reducedMotion,
+                                onPreviewThemeStyle = { styleKey -> viewModel.setThemeStyle(styleKey) },
+                                onComplete = { nick, styleKey, intention ->
+                                    viewModel.completeOnboardingWizard(nick, styleKey, intention)
+                                }
+                            )
+                        }
+
                         // Warm full-screen daily welcome shown once on the first open of a new calendar day
                         val canShowDailyWelcome = showDailyWelcome &&
+                            !canShowWizard &&
                             isProfileLoaded &&
                             profile.isLoggedIn &&
                             !showAdminPortal &&
@@ -553,9 +582,56 @@ class MainActivity : FragmentActivity() {
                                 classesTodayCount = todayTimetables.size,
                                 pendingTasksCount = pendingAssignmentsCount,
                                 reducedMotion = profile.reducedMotion,
+                                nickname = userNickname,
+                                themeStyle = profile.themeStyle,
                                 onDismiss = {
                                     DailyWelcomePrefs.markShownToday(this@MainActivity)
                                     showDailyWelcome = false
+                                }
+                            )
+                        }
+
+                        // Weekly Progress Check-In dialog (Sunday, or Monday catch-up if Sunday was missed)
+                        val canShowWeeklyCheckIn = showWeeklyCheckIn &&
+                            !canShowWizard &&
+                            !canShowDailyWelcome &&
+                            isProfileLoaded &&
+                            profile.isLoggedIn &&
+                            !showAdminPortal &&
+                            pendingCheckIn == null &&
+                            pendingStreakCelebration == null &&
+                            openExternalDoc == null
+                        if (canShowWeeklyCheckIn) {
+                            val now = remember { System.currentTimeMillis() }
+                            val isMondayCatchUp = remember {
+                                java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) == java.util.Calendar.MONDAY
+                            }
+                            val weeklyStats = remember(focusSessions, assignments, habitLogs, appStreakState.currentStreak) {
+                                val sevenDaysAgo = now - 7L * 24L * 3_600_000L
+                                val recentFocus = focusSessions.filter { it.completedAtMillis >= sevenDaysAgo }
+                                com.example.ui.components.WeeklyReviewStats(
+                                    focusMinutes = recentFocus.sumOf { it.durationMinutes },
+                                    focusSessions = recentFocus.size,
+                                    completedTasks = assignments.count { it.isCompleted },
+                                    habitCheckIns = habitLogs.count { !it.isDeleted && it.updatedAtMillis >= sevenDaysAgo },
+                                    streakDays = appStreakState.currentStreak,
+                                    isMondayCatchUp = isMondayCatchUp
+                                )
+                            }
+                            LaunchedEffect(Unit) {
+                                com.example.data.UserExperiencePrefs.markWeeklyCheckInShown(this@MainActivity)
+                            }
+                            com.example.ui.components.WeeklyProgressCheckInDialog(
+                                nickname = userNickname.ifBlank { profile.name.trim().substringBefore(" ") },
+                                stats = weeklyStats,
+                                onOpenProgress = {
+                                    com.example.data.UserExperiencePrefs.markWeeklyCheckInShown(this@MainActivity)
+                                    showWeeklyCheckIn = false
+                                    viewModel.navigateTo(AppScreen.PROGRESS)
+                                },
+                                onDismiss = {
+                                    com.example.data.UserExperiencePrefs.markWeeklyCheckInShown(this@MainActivity)
+                                    showWeeklyCheckIn = false
                                 }
                             )
                         }

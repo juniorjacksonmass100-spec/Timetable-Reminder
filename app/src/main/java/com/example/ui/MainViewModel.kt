@@ -191,6 +191,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val cachedLoggedInHint: Boolean =
         SessionPrefs.isLoggedIn(application)
 
+    private val _userNickname = MutableStateFlow(com.example.data.UserExperiencePrefs.getNickname(application))
+    val userNickname: StateFlow<String> = _userNickname.asStateFlow()
+
+    private val _showOnboardingWizard = MutableStateFlow(com.example.data.UserExperiencePrefs.isWizardPending(application))
+    val showOnboardingWizard: StateFlow<Boolean> = _showOnboardingWizard.asStateFlow()
+
     val userProfile: StateFlow<UserProfile> = repository.userProfile
         .onEach { raw ->
             SessionPrefs.setLoggedIn(getApplication(), raw?.isLoggedIn == true)
@@ -658,6 +664,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             ) {
                 is AuthActionResult.Success -> {
+                    val app = getApplication<Application>()
+                    val firstName = fullName.trim().substringBefore(" ").trim()
+                    if (firstName.isNotEmpty() && com.example.data.UserExperiencePrefs.getNickname(app).isBlank()) {
+                        com.example.data.UserExperiencePrefs.setNickname(app, firstName)
+                        _userNickname.value = firstName
+                    }
+                    com.example.data.UserExperiencePrefs.markWizardPendingForNewSignup(app)
+                    _showOnboardingWizard.value = true
                     _authUiState.value = AuthUiState.Idle
                     _currentScreen.value = AppScreen.DASHBOARD
                     viewModelScope.launch(Dispatchers.IO) {
@@ -1014,6 +1028,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.saveUserProfile(userProfile.value.copy(reducedMotion = enabled))
         }
+    }
+
+    fun updateNickname(nickname: String) {
+        val clean = nickname.trim().take(24)
+        com.example.data.UserExperiencePrefs.setNickname(getApplication(), clean)
+        _userNickname.value = clean
+    }
+
+    fun completeOnboardingWizard(nickname: String, themeStyle: String, focusIntention: String) {
+        val app = getApplication<Application>()
+        val cleanNick = nickname.trim().take(24)
+        if (cleanNick.isNotEmpty()) {
+            com.example.data.UserExperiencePrefs.setNickname(app, cleanNick)
+            _userNickname.value = cleanNick
+        }
+        if (focusIntention.isNotBlank()) {
+            com.example.data.UserExperiencePrefs.setFocusIntention(app, focusIntention)
+        }
+        val normalizedStyle = ThemeStyle.parse(themeStyle).key
+        viewModelScope.launch {
+            repository.saveUserProfile(userProfile.value.copy(themeStyle = normalizedStyle))
+        }
+        com.example.data.UserExperiencePrefs.markWizardCompleted(app)
+        _showOnboardingWizard.value = false
     }
 
     // --- Timetable ---
@@ -1379,6 +1417,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         AlarmScheduler.cancelFocusCompletionAlarm(app)
         setPriorityDnd(false)
         val state = _focusUiState.value
+        val elapsedMinutes = com.example.data.UserExperiencePrefs.computeElapsedFocusMinutes(
+            durationMinutes = state.durationMinutes,
+            remainingSeconds = state.remainingSeconds,
+            isRunning = state.isRunning,
+            endEpochMillis = state.endEpochMillis
+        )
+        if ((state.isRunning || state.isPaused) && elapsedMinutes >= 1) {
+            val strings = stringsFor(userProfile.value.language)
+            val courseLabel = state.linkedCourseName.ifBlank { strings.focusGeneralStudy }
+            val loggedModeLabel = com.example.data.UserExperiencePrefs.formatFocusModeLabel(
+                modeLabel = state.modeLabel,
+                endedEarly = true
+            )
+            viewModelScope.launch {
+                repository.logFocusSession(
+                    courseCode = state.linkedCourseCode,
+                    courseName = courseLabel,
+                    durationMinutes = elapsedMinutes,
+                    modeLabel = loggedModeLabel
+                )
+            }
+        }
         _focusUiState.value = state.copy(
             isRunning = false,
             isPaused = false,

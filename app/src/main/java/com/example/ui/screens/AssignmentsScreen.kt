@@ -457,10 +457,17 @@ private fun AssignmentCard(
         if (item.notifyAtDueTime) add("Due")
     }
 
+    val completedSurface = if (palette.isDark) {
+        palette.surfaceVariant.copy(alpha = 1f)
+    } else {
+        palette.surface
+    }
     PremiumSurfaceCard(
         modifier = modifier.testTag("assignment_card_${item.id}"),
         shape = RoundedCornerShape(AppRadii.lg),
-        containerColor = if (item.isCompleted) palette.cardBackground.copy(alpha = 0.72f) else palette.cardBackground,
+        containerColor = if (item.isCompleted) completedSurface else palette.cardBackground,
+        border = if (item.isCompleted) BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.55f)) else null,
+        elevationOverride = if (item.isCompleted) 0.dp else null,
         contentPadding = 14.dp
     ) {
         Row(

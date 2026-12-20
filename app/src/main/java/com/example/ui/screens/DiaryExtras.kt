@@ -84,6 +84,7 @@ fun MarkdownToolbarRow(
         listOf(
             "B" to "**bold**",
             "I" to "*italic*",
+            "U" to "__underline__",
             "H" to "# Heading",
             "•" to "- Item",
             "“" to "> Quote",
@@ -113,6 +114,8 @@ fun MarkdownToolbarRow(
                         text = label,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
+                        fontStyle = if (label == "I") androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+                        textDecoration = if (label == "U") androidx.compose.ui.text.style.TextDecoration.Underline else androidx.compose.ui.text.style.TextDecoration.None,
                         color = tint
                     )
                 }

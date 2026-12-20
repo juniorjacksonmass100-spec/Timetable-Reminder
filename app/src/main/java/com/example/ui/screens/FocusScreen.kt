@@ -889,9 +889,16 @@ private fun FocusHistoryCard(
                                     color = palette.textSecondary
                                 )
                             }
+                            val isEarly = com.example.data.UserExperiencePrefs.isEndedEarlyFocusLabel(session.modeLabel)
+                            val pillColor = if (isEarly) AppStatusColors.Warning else AppStatusColors.Success
+                            val pillLabel = if (isEarly) {
+                                "${session.durationMinutes} ${strings.focusMinutesUnit} • ${if (strings.languageCode == "sw") "Mapema" else "Early"}"
+                            } else {
+                                "${session.durationMinutes} ${strings.focusMinutesUnit}"
+                            }
                             StatusPill(
-                                text = "${session.durationMinutes} ${strings.focusMinutesUnit}",
-                                accentColor = AppStatusColors.Success
+                                text = pillLabel,
+                                accentColor = pillColor
                             )
                         }
                     }
