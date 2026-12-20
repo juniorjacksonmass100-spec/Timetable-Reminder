@@ -2861,6 +2861,73 @@ class ExampleRobolectricTest {
 
         com.example.security.DiaryLockManager.clearAllLockPrefs(context)
     }
+
+    @Test
+    fun `home urgent exam and assignment banners appear only inside 3-day window and hide when finished`() {
+        val now = 1_700_000_000_000L
+        val hourMs = 3_600_000L
+        val dayMs = 24L * hourMs
+
+        val ongoingTodayExam = com.example.data.model.AssignmentEntity(
+            id = 1L,
+            title = "Econometrics (Test)",
+            courseCode = "EFU 07302",
+            courseName = "Econometrics I",
+            dueDateTimeMillis = now - hourMs, // started 1h ago
+            notes = "Time: 09:00 – 11:00",  // ends in 1h
+            itemCategory = "CAT",
+            officialKey = "official_econ"
+        )
+        val finishedTodayExam = ongoingTodayExam.copy(
+            id = 2L,
+            title = "Finished Test",
+            dueDateTimeMillis = now - 3L * hourMs, // ended 1h ago
+            officialKey = "official_fin"
+        )
+        val distantExam = ongoingTodayExam.copy(
+            id = 3L,
+            title = "Far Exam",
+            dueDateTimeMillis = now + 5L * dayMs, // outside 3-day window
+            officialKey = "official_far"
+        )
+        val urgentAssignment = com.example.data.model.AssignmentEntity(
+            id = 4L,
+            title = "OLS Problem Set",
+            courseCode = "EFU 07302",
+            courseName = "Econometrics I",
+            dueDateTimeMillis = now + 2L * dayMs, // inside 3-day window
+            itemCategory = "ASSIGNMENT"
+        )
+        val distantAssignment = urgentAssignment.copy(
+            id = 5L,
+            title = "Term Paper",
+            dueDateTimeMillis = now + 4L * dayMs // outside 3-day window
+        )
+        val completedAssignment = urgentAssignment.copy(
+            id = 6L,
+            title = "Done HW",
+            isCompleted = true
+        )
+
+        val allItems = listOf(
+            ongoingTodayExam,
+            finishedTodayExam,
+            distantExam,
+            urgentAssignment,
+            distantAssignment,
+            completedAssignment
+        )
+
+        val urgentExams = ScheduleStateHelper.filterUrgentUpcomingExams(allItems, nowMillis = now)
+        assertEquals(listOf(1L), urgentExams.map { it.id })
+
+        // Once today's 2-hour exam ends (at now + 2h), the exam card disappears completely
+        val afterExamEnds = ScheduleStateHelper.filterUrgentUpcomingExams(allItems, nowMillis = now + 2L * hourMs)
+        assertTrue(afterExamEnds.isEmpty())
+
+        val urgentAssignments = ScheduleStateHelper.filterUrgentUpcomingAssignments(allItems, nowMillis = now)
+        assertEquals(listOf(4L), urgentAssignments.map { it.id })
+    }
 }
 
 

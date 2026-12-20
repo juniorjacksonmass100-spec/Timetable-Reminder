@@ -182,4 +182,70 @@ object ScheduleStateHelper {
             )
         }
     }
+
+    private const val THREE_DAYS_MILLIS = 3L * 24L * 3_600_000L
+    private const val DEFAULT_EXAM_DURATION_MILLIS = 2L * 3_600_000L
+    private val EXAM_TIME_RANGE_REGEX = Regex(
+        """Time:\s*(\d{1,2}):(\d{2})\s*[–-]\s*(\d{1,2}):(\d{2})""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun isExamOrTestItem(item: com.example.data.model.AssignmentEntity): Boolean =
+        item.officialKey.isNotBlank() ||
+            item.itemCategory.equals("CAT", ignoreCase = true) ||
+            item.itemCategory.equals("UE_EXAM", ignoreCase = true)
+
+    fun estimateExamEndMillis(item: com.example.data.model.AssignmentEntity): Long {
+        val match = EXAM_TIME_RANGE_REGEX.find(item.notes)
+        if (match != null) {
+            val sH = match.groupValues[1].toIntOrNull()
+            val sM = match.groupValues[2].toIntOrNull()
+            val eH = match.groupValues[3].toIntOrNull()
+            val eM = match.groupValues[4].toIntOrNull()
+            if (sH != null && sM != null && eH != null && eM != null) {
+                val durationMinutes = (eH * 60 + eM) - (sH * 60 + sM)
+                if (durationMinutes in 15..720) {
+                    return item.dueDateTimeMillis + durationMinutes * 60_000L
+                }
+            }
+        }
+        return item.dueDateTimeMillis + DEFAULT_EXAM_DURATION_MILLIS
+    }
+
+    /**
+     * Returns incomplete exams/tests due within 3 days whose exam window has not
+     * yet finished at [nowMillis], so the Home card hides once today's exam ends.
+     */
+    fun filterUrgentUpcomingExams(
+        assignments: List<com.example.data.model.AssignmentEntity>,
+        nowMillis: Long = System.currentTimeMillis(),
+        allowOfficialTests: Boolean = true
+    ): List<com.example.data.model.AssignmentEntity> {
+        val windowEnd = nowMillis + THREE_DAYS_MILLIS
+        return assignments
+            .filter { item ->
+                if (item.isCompleted || !isExamOrTestItem(item)) return@filter false
+                if (!allowOfficialTests && item.officialKey.isNotBlank()) return@filter false
+                val endMillis = estimateExamEndMillis(item)
+                endMillis > nowMillis && item.dueDateTimeMillis <= windowEnd
+            }
+            .sortedBy { it.dueDateTimeMillis }
+    }
+
+    /**
+     * Returns incomplete coursework assignments due within 3 days before deadline.
+     */
+    fun filterUrgentUpcomingAssignments(
+        assignments: List<com.example.data.model.AssignmentEntity>,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<com.example.data.model.AssignmentEntity> {
+        val windowEnd = nowMillis + THREE_DAYS_MILLIS
+        return assignments
+            .filter { item ->
+                !item.isCompleted &&
+                    !isExamOrTestItem(item) &&
+                    item.dueDateTimeMillis in nowMillis..windowEnd
+            }
+            .sortedBy { it.dueDateTimeMillis }
+    }
 }

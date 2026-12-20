@@ -2,12 +2,6 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,9 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -55,36 +47,30 @@ import com.example.data.model.TimetableItem
 import com.example.i18n.AppStrings
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
-import com.example.ui.FocusUiState
 import com.example.ui.MainViewModel
 import com.example.ui.components.AppUpdatesDialog
 import com.example.ui.components.CampusNewsBottomSheet
 import com.example.ui.components.CascadingProgramSelector
-import com.example.ui.components.CompactStreakBar
-import com.example.ui.components.DeveloperContactCard
-import com.example.ui.components.EditorialPhotoCard
 import com.example.ui.components.EditorialScrimMode
 import com.example.ui.components.EndOfDayCompanion
 import com.example.ui.components.FreeVenuesDialog
-import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.NewsTickerBanner
 import com.example.ui.components.PremiumEmptyStateCard
 import com.example.ui.components.PremiumHeroPanel
-import com.example.ui.components.PremiumSurfaceCard
 import com.example.ui.components.ReportErrorDialog
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.StatusPill
 import com.example.ui.components.StatusUpdatesCategoryDialog
-import com.example.ui.components.StreakDetailsDialog
 import com.example.ui.components.rememberStatusUpdatesState
 import com.example.ui.components.resolveSelectionFromProfile
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
-import com.example.ui.theme.TimeThemeEngine
 import com.example.ui.theme.resolveDefaultAvatarRes
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.text.SimpleDateFormat
@@ -122,70 +108,13 @@ fun DashboardScreen(
     val latestUpdateCandidate by viewModel.latestUpdateCandidate.collectAsState()
     val availableUpdate by viewModel.availableUpdate.collectAsState()
     val focusState by viewModel.focusUiState.collectAsState()
-    val appStreakState by viewModel.appStreakState.collectAsState()
-    val latestStreakOutcome by viewModel.latestStreakOutcome.collectAsState()
     val openNewsSheetRequested by viewModel.openNewsSheetRequested.collectAsState()
     val ifmVenuesState by viewModel.ifmVenuesState.collectAsState()
-    val habits by viewModel.allHabits.collectAsState()
-    val habitLogs by viewModel.allHabitLogs.collectAsState()
-    val goals by viewModel.allGoals.collectAsState()
-    val notes by viewModel.allStudyNotes.collectAsState()
-    val libraryDocs by viewModel.allLibraryDocuments.collectAsState()
-    val focusSessions by viewModel.allFocusSessions.collectAsState()
-    val routineLogs by viewModel.allRoutineLogs.collectAsState()
-    val storedAchievements by viewModel.allAchievements.collectAsState()
-    val xpEvents by viewModel.allXpEvents.collectAsState()
-    val smartPrefs by viewModel.smartPreferences.collectAsState()
     val isIfmUser = remember(profile.university) {
         FreeVenuesFinder.isSupportedForUniversity(profile.university)
     }
     val activeTimetables = remember(timetables, category) {
         ScheduleStateHelper.filterUpcomingTimetables(timetables)
-    }
-    val smartSnapshot = remember(
-        activeTimetables,
-        assignments,
-        habits,
-        habitLogs,
-        goals,
-        focusSessions,
-        routineLogs,
-        smartPrefs.dismissedCooldownsJson,
-        isSw
-    ) {
-        com.example.domain.SmartCompanionEngine.buildSnapshot(
-            allTimetables = activeTimetables,
-            assignments = assignments,
-            habits = habits,
-            habitLogs = habitLogs,
-            goals = goals,
-            focusSessions = focusSessions,
-            routineLogs = routineLogs,
-            dismissedCooldowns = com.example.domain.SmartCompanionEngine.decodeCooldowns(smartPrefs.dismissedCooldownsJson),
-            isSwahili = isSw
-        )
-    }
-    val achievementOverview = remember(
-        appStreakState,
-        focusSessions,
-        habitLogs,
-        goals,
-        notes,
-        libraryDocs,
-        storedAchievements,
-        xpEvents
-    ) {
-        val bonusXp = xpEvents.filter { it.sourceType != "BADGE" }.sumOf { it.xpAmount }
-        com.example.domain.AchievementEngine.evaluate(
-            streak = appStreakState,
-            focusSessions = focusSessions,
-            habitLogs = habitLogs,
-            goals = goals,
-            notes = notes,
-            libraryDocs = libraryDocs,
-            storedStates = storedAchievements.associateBy { it.badgeId },
-            bonusXpEventsTotal = bonusXp
-        )
     }
 
     var showQuickActionsMenu by remember { mutableStateOf(false) }
@@ -194,13 +123,20 @@ fun DashboardScreen(
     var showNewsSheet by remember { mutableStateOf(false) }
     var showAppUpdatesDialog by remember { mutableStateOf(false) }
     var showStatusUpdatesDialog by remember { mutableStateOf(false) }
-    var showStreakDetailsDialog by remember { mutableStateOf(false) }
     var showReportErrorDialog by remember { mutableStateOf(false) }
     var showFreeVenuesDialog by remember { mutableStateOf(false) }
     var assignmentQuickAddTarget by remember { mutableStateOf<TimetableItem?>(null) }
     var timelineFilter by remember { mutableStateOf(DashboardTimelineFilter.ALL) }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
+
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            delay(60_000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
 
     val hasAppUpdateAvailable = remember(appReleases, latestUpdateCandidate, availableUpdate) {
         val newestRemoteCode = maxOf(
@@ -278,19 +214,27 @@ fun DashboardScreen(
             }
         }
     }
-    val upcomingOfficialTests by remember(assignments, category, profile.isTimetableSuspended, profile.officialTestsEnabled) {
+    val allowOfficialTests = !profile.isTimetableSuspended && profile.officialTestsEnabled
+    val urgentUpcomingExams by remember(assignments, nowMillis, allowOfficialTests) {
         derivedStateOf {
-            if (profile.isTimetableSuspended || !profile.officialTestsEnabled) {
-                emptyList()
-            } else {
-                val cutoff = System.currentTimeMillis() - 2L * 3_600_000L
-                assignments
-                    .filter { it.officialKey.isNotBlank() && !it.isCompleted && it.dueDateTimeMillis >= cutoff }
-                    .sortedBy { it.dueDateTimeMillis }
-            }
+            ScheduleStateHelper.filterUrgentUpcomingExams(
+                assignments = assignments,
+                nowMillis = nowMillis,
+                allowOfficialTests = allowOfficialTests
+            )
         }
     }
-    val nextOfficialTest = upcomingOfficialTests.firstOrNull()
+    val nextUrgentExam = urgentUpcomingExams.firstOrNull()
+
+    val urgentUpcomingAssignments by remember(assignments, nowMillis) {
+        derivedStateOf {
+            ScheduleStateHelper.filterUrgentUpcomingAssignments(
+                assignments = assignments,
+                nowMillis = nowMillis
+            )
+        }
+    }
+    val nextUrgentAssignment = urgentUpcomingAssignments.firstOrNull()
 
     val displayLocale = remember(strings.languageCode) {
         if (isSw) Locale("sw") else Locale.getDefault()
@@ -299,7 +243,7 @@ fun DashboardScreen(
     val dateFmt = remember(displayLocale) { SimpleDateFormat("EEE, d MMM yyyy", displayLocale) }
     val hhmmFmt = remember { SimpleDateFormat("HH:mm", Locale.US) }
 
-    val now = remember(category) { Date() }
+    val now = remember(nowMillis) { Date(nowMillis) }
     val currentTimeStr = remember(now) { hhmmFmt.format(now) }
     val timeFormat = remember(now, timeFmt) { timeFmt.format(now) }
     val dateFormat = remember(now, dateFmt) { dateFmt.format(now) }
@@ -330,9 +274,6 @@ fun DashboardScreen(
     } else {
         strings.groupLabel(profile.groupName.removePrefix("G"))
     }
-    val greetingMessage = remember(category, displayName, strings.languageCode) {
-        TimeThemeEngine.getRandomGreeting(category, displayName, strings.languageCode)
-    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -344,13 +285,12 @@ fun DashboardScreen(
         val isWide = maxWidth >= 680.dp
         val graceStatus = com.example.data.PlanEntitlementHelper.evaluate(profile)
         val showGraceNotice = graceStatus.billingEnabled && graceStatus.showEndingSoonNotice
-        val timelineHeaderIndex = 4 +
+        val timelineHeaderIndex = 2 + // header + news_ticker
             (if (showGraceNotice) 1 else 0) +
             (if (profile.isTimetableSuspended) 1 else 0) +
-            1 + // greeting
-            (if (isWide) 1 else 2) + // overview / next_up
-            1 + // study_focus_card
-            (if (nextOfficialTest != null) 1 else 0)
+            (if (isWide) 1 else 2) + // wide_hero_bento or next_up + overview
+            (if (nextUrgentExam != null) 1 else 0) +
+            (if (nextUrgentAssignment != null) 1 else 0)
 
         val jumpToTimeline: (DashboardTimelineFilter) -> Unit = { filter ->
             timelineFilter = filter
@@ -423,12 +363,44 @@ fun DashboardScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${profile.stream} • $groupSummary • $dateFormat • $timeFormat",
+                            text = "$dateFormat • $timeFormat",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        Surface(
+                            onClick = { showSwitchGroupDialog = true },
+                            enabled = !isSyncing,
+                            color = palette.cardBackground,
+                            shape = RoundedCornerShape(AppRadii.full),
+                            border = BorderStroke(1.dp, palette.cardBorder),
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .minimumInteractiveComponentSize()
+                                .testTag("dashboard_change_stream_button")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = if (isSyncing) strings.syncingText else "${profile.stream} • $groupSummary",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.accentText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.SwapHoriz,
+                                    contentDescription = strings.changeStreamBtn,
+                                    tint = palette.accentText,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(8.dp))
@@ -720,105 +692,7 @@ fun DashboardScreen(
                 )
             }
 
-            // 2b. Compact Daily App Visit Streak Bar
-            item(key = "daily_app_streak") {
-                CompactStreakBar(
-                    streakState = appStreakState,
-                    latestOutcome = latestStreakOutcome,
-                    reducedMotion = profile.reducedMotion,
-                    onClick = { showStreakDetailsDialog = true }
-                )
-            }
 
-            // 3. Quick Stream & Group Switcher + Timetable Access Bar
-            item(key = "stream_switcher") {
-                PremiumSurfaceCard(
-                    shape = RoundedCornerShape(AppRadii.lg),
-                    contentPadding = 16.dp
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "${profile.university} • ${profile.campus} • ${strings.yearLabel(profile.yearLevel)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textSecondary
-                            )
-                            Text(
-                                text = "${profile.stream} • $groupSummary",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary
-                            )
-                        }
-                        StatusPill(
-                            text = profile.stream,
-                            accentColor = palette.accentText
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        FilledTonalButton(
-                            onClick = { showSwitchGroupDialog = true },
-                            enabled = !isSyncing,
-                            shape = RoundedCornerShape(AppRadii.md),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("dashboard_change_stream_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SwapHoriz,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isSyncing) strings.syncingText else strings.changeStreamBtn,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        GradientPrimaryButton(
-                            onClick = { viewModel.navigateTo(AppScreen.TIMETABLE) },
-                            shape = RoundedCornerShape(AppRadii.md),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .testTag("dashboard_open_timetable_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.CalendarMonth,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = strings.viewTimetableBtn,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
 
             // 3a. Quiet 7-day grace-period reminder (strictly hidden while billing is disabled)
             if (showGraceNotice) {
@@ -921,176 +795,7 @@ fun DashboardScreen(
                 }
             }
 
-            // 4. Primary Smart Plan Hero Card (replaces Greeting Banner while keeping a subtle greeting tag)
-            item(key = "smart_plan_hero") {
-                val topHint = smartSnapshot.suggestions.firstOrNull()
-                val nextWindow = smartSnapshot.freeStudyWindows.firstOrNull()
-                EditorialPhotoCard(
-                    backgroundImageRes = R.drawable.img_card_study_desk,
-                    scrimMode = EditorialScrimMode.LEFT_TO_RIGHT,
-                    shape = RoundedCornerShape(AppRadii.lg),
-                    contentPadding = 18.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.navigateTo(AppScreen.SMART_PLAN) }
-                        .testTag("dashboard_smart_plan_hero")
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = strings.navSmartPlan,
-                                tint = palette.editorialAccent,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Text(
-                                text = "${TimeThemeEngine.getCategoryLabel(category, strings.languageCode).uppercase()} · ${strings.navSmartPlan.uppercase()}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp,
-                                color = palette.editorialAccent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            onClick = { viewModel.navigateTo(AppScreen.ACHIEVEMENTS) },
-                            color = Color.Black.copy(alpha = 0.28f),
-                            border = BorderStroke(1.dp, palette.editorialAccent.copy(alpha = 0.55f)),
-                            shape = RoundedCornerShape(AppRadii.full),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("dashboard_xp_chip")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.EmojiEvents,
-                                    contentDescription = strings.navAchievements,
-                                    tint = palette.editorialAccent,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "${achievementOverview.totalXp} XP",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = greetingMessage,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.onEditorialPrimary.copy(alpha = 0.82f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = topHint?.title ?: smartSnapshot.nextActivityHeadline,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.onEditorialPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = topHint?.detail ?: smartSnapshot.nextActivitySubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.onEditorialPrimary.copy(alpha = 0.88f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (nextWindow != null) {
-                            Surface(
-                                onClick = { viewModel.navigateTo(AppScreen.FOCUS) },
-                                color = Color.White.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
-                                shape = RoundedCornerShape(AppRadii.full),
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("dashboard_smart_window_chip")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Timer,
-                                        contentDescription = strings.smartStudyWindowsTitle,
-                                        tint = palette.editorialAccent,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "${nextWindow.startTime}–${nextWindow.endTime} · ${nextWindow.durationMinutes}m",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        Surface(
-                            onClick = {
-                                if (topHint != null) viewModel.openSmartRoute(topHint.targetRoute)
-                                else viewModel.navigateTo(AppScreen.SMART_PLAN)
-                            },
-                            color = palette.editorialAccent,
-                            shape = RoundedCornerShape(AppRadii.full),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("dashboard_smart_plan_cta")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = if (topHint != null) strings.smartOpen else strings.navSmartPlan,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF1A140B)
-                                )
-                                Icon(
-                                    imageVector = Icons.Default.ArrowForward,
-                                    contentDescription = strings.navSmartPlan,
-                                    tint = Color(0xFF1A140B),
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 5 & 6. Today's Overview Grid + Smart Hero Panel (side-by-side bento on tablets, stacked on phones)
+            // 4 & 5. Next Up Hero Panel + Today's Overview Grid
             if (isWide) {
                 item(key = "wide_hero_bento") {
                     Row(
@@ -1153,6 +858,14 @@ fun DashboardScreen(
                     }
                 }
             } else {
+                item(key = "next_up") {
+                    DashboardHeroPanel(
+                        heroState = heroState,
+                        displayName = displayName,
+                        reducedMotion = profile.reducedMotion
+                    )
+                }
+
                 item(key = "overview") {
                     SectionHeaderRow(title = strings.todaysOverviewTitle)
                     Spacer(modifier = Modifier.height(10.dp))
@@ -1198,33 +911,34 @@ fun DashboardScreen(
                         )
                     }
                 }
+            }
 
-                item(key = "next_up") {
-                    DashboardHeroPanel(
-                        heroState = heroState,
-                        displayName = displayName,
-                        reducedMotion = profile.reducedMotion
+            // 6. Urgent Exam Card (only shown within 3 days before exam and while today's exam hasn't ended)
+            if (nextUrgentExam != null) {
+                item(key = "urgent_exam_banner") {
+                    UrgentDeadlineBanner(
+                        item = nextUrgentExam,
+                        isExam = true,
+                        totalRemaining = urgentUpcomingExams.size,
+                        nowMillis = nowMillis,
+                        isSw = isSw,
+                        testTag = "dashboard_official_test_banner",
+                        onClick = { viewModel.openAssignmentsWithFilter("EXAM") }
                     )
                 }
             }
 
-            // 7. Study Focus Mode Card
-            item(key = "study_focus_card") {
-                StudyFocusDashboardCard(
-                    focusState = focusState,
-                    reducedMotion = profile.reducedMotion,
-                    onClick = { viewModel.navigateTo(AppScreen.FOCUS) }
-                )
-            }
-
-            // 8. Scheduled Test Countdown Banner
-            if (nextOfficialTest != null) {
-                item(key = "official_test_banner") {
-                    NextOfficialTestBanner(
-                        test = nextOfficialTest,
-                        totalRemaining = upcomingOfficialTests.size,
+            // 7. Urgent Assignment Card (only shown from 3 days before due date)
+            if (nextUrgentAssignment != null) {
+                item(key = "urgent_assignment_banner") {
+                    UrgentDeadlineBanner(
+                        item = nextUrgentAssignment,
+                        isExam = false,
+                        totalRemaining = urgentUpcomingAssignments.size,
+                        nowMillis = nowMillis,
                         isSw = isSw,
-                        onClick = { viewModel.openAssignmentsWithFilter("EXAM") }
+                        testTag = "dashboard_urgent_assignment_banner",
+                        onClick = { viewModel.openAssignmentsWithFilter("ASSIGNMENT") }
                     )
                 }
             }
@@ -1363,10 +1077,6 @@ fun DashboardScreen(
                 }
             }
 
-            // 10. One-Tap WhatsApp Developer Contact Footer
-            item(key = "developer_footer") {
-                DeveloperContactCard()
-            }
         }
     }
 
@@ -1441,13 +1151,7 @@ fun DashboardScreen(
         )
     }
 
-    if (showStreakDetailsDialog) {
-        StreakDetailsDialog(
-            streakState = appStreakState,
-            reducedMotion = profile.reducedMotion,
-            onDismiss = { showStreakDetailsDialog = false }
-        )
-    }
+
 
     if (showSignOutDialog) {
         AlertDialog(
@@ -1839,168 +1543,26 @@ private fun QuickMenuItem(
 }
 
 @Composable
-private fun StudyFocusDashboardCard(
-    focusState: FocusUiState,
-    reducedMotion: Boolean,
-    onClick: () -> Unit
-) {
-    val palette = LocalTimeThemePalette.current
-    val strings = LocalAppStrings.current
-    val perf = LocalDevicePerformance.current
-    val isActive = focusState.isRunning || focusState.isPaused
-    val shouldAnimatePulse = !reducedMotion && perf.allowDecorativeInfiniteAnim && (focusState.isRunning || !isActive)
-
-    val minsLeft = (focusState.remainingSeconds / 60).coerceAtLeast(0)
-    val secsLeft = (focusState.remainingSeconds % 60).coerceAtLeast(0)
-    val formattedRemaining = remember(minsLeft, secsLeft) {
-        String.format(Locale.getDefault(), "%02d:%02d", minsLeft, secsLeft)
-    }
-
-    val pulseScale = if (shouldAnimatePulse) {
-        val pulseTransition = rememberInfiniteTransition(label = "focus_card_pulse")
-        val anim by pulseTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.07f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1300, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "focus_emblem_scale"
-        )
-        anim
-    } else {
-        1f
-    }
-
-    val subtitleText = when {
-        focusState.isRunning -> strings.studyFocusCardRunningSub(formattedRemaining)
-        focusState.isPaused -> strings.studyFocusCardPausedSub(formattedRemaining)
-        else -> strings.studyFocusCardIdleSub
-    }
-    val ctaText = when {
-        focusState.isRunning -> strings.studyFocusOpenMode
-        focusState.isPaused -> strings.studyFocusResumeNow
-        else -> strings.studyFocusStartNow
-    }
-    val accentColor = if (focusState.isRunning) AppStatusColors.Success else palette.editorialAccent
-    val ctaContentColor = if (focusState.isRunning) Color.White else palette.onEditorialAccent
-
-    EditorialPhotoCard(
-        backgroundImageRes = R.drawable.img_card_focus_lamp,
-        scrimMode = EditorialScrimMode.LEFT_TO_RIGHT,
-        shape = RoundedCornerShape(AppRadii.lg),
-        borderColor = if (isActive) accentColor.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.14f),
-        onClick = onClick,
-        contentPadding = 16.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("dashboard_study_focus_card")
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(54.dp)
-                    .graphicsLayer {
-                        scaleX = pulseScale
-                        scaleY = pulseScale
-                    }
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.editorialSurfaceDeep.copy(alpha = 0.68f))
-                    .border(1.2.dp, accentColor.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
-            ) {
-                if (isActive) {
-                    Text(
-                        text = formattedRemaining,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = accentColor
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.CenterFocusStrong,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(25.dp)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = strings.studyFocusCardTitle,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.onEditorialPrimary
-                    )
-                    if (focusState.linkedCourseName.isNotBlank() && isActive) {
-                        StatusPill(
-                            text = focusState.linkedCourseCode.ifBlank { focusState.linkedCourseName },
-                            accentColor = accentColor
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(3.dp))
-                Text(
-                    text = subtitleText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.onEditorialSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Spacer(modifier = Modifier.width(10.dp))
-
-            Surface(
-                color = accentColor,
-                shape = RoundedCornerShape(AppRadii.sm),
-                modifier = Modifier.heightIn(min = 38.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Text(
-                        text = ctaText,
-                        color = ctaContentColor,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun NextOfficialTestBanner(
-    test: AssignmentEntity,
+private fun UrgentDeadlineBanner(
+    item: AssignmentEntity,
+    isExam: Boolean,
     totalRemaining: Int,
+    nowMillis: Long,
     isSw: Boolean,
+    testTag: String,
     onClick: () -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
     val locale = remember(isSw) { if (isSw) Locale.forLanguageTag("sw-TZ") else Locale.getDefault() }
-    val dateStr = remember(test.dueDateTimeMillis, locale) {
-        SimpleDateFormat("EEE d MMM • HH:mm", locale).format(Date(test.dueDateTimeMillis))
+    val dateStr = remember(item.dueDateTimeMillis, locale) {
+        SimpleDateFormat("EEE d MMM • HH:mm", locale).format(Date(item.dueDateTimeMillis))
     }
-    val nowMillis = System.currentTimeMillis()
-    val diff = test.dueDateTimeMillis - nowMillis
-    val countdownLabel = remember(diff, strings) {
+    val diff = item.dueDateTimeMillis - nowMillis
+    val countdownLabel = remember(diff, isExam, strings) {
         when {
-            diff < 0 -> strings.countdownToday
+            diff <= 0L && isExam -> if (isSw) "Inaendelea" else "In Progress"
+            diff <= 0L -> strings.countdownToday
             diff < 3_600_000L -> strings.countdownUnderHour
             diff < 86_400_000L -> strings.countdownHoursLeft((diff / 3_600_000L).toInt().coerceAtLeast(1))
             else -> {
@@ -2011,8 +1573,8 @@ private fun NextOfficialTestBanner(
             }
         }
     }
-    val venueTokens = remember(test.venue) {
-        test.venue.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    val venueTokens = remember(item.venue) {
+        item.venue.split(",").map { it.trim() }.filter { it.isNotEmpty() }
     }
     val compactVenue = remember(venueTokens, strings) {
         when {
@@ -2021,7 +1583,26 @@ private fun NextOfficialTestBanner(
             else -> strings.officialVenuesMore(venueTokens.first(), venueTokens.size - 1)
         }
     }
-    val accent = AppStatusColors.WarningCoral
+    val accent = if (isExam) AppStatusColors.WarningCoral else palette.primary
+    val badgeTitle = if (isExam) {
+        if (item.officialKey.isNotBlank()) "${strings.officialBadge} • ${strings.nextOfficialTestTitle}"
+        else if (isSw) "Mtihani Hivi Karibuni" else "Upcoming Exam"
+    } else {
+        if (isSw) "Kazi Inakaribia" else "Assignment Due Soon"
+    }
+    val headline = if (isExam) {
+        listOf(item.courseCode, item.courseName)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" • ")
+            .ifBlank { item.title }
+    } else {
+        val courseLabel = item.courseCode.ifBlank { item.courseName }
+        listOf(item.title, courseLabel)
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" • ")
+    }
 
     val perf = LocalDevicePerformance.current
     Card(
@@ -2033,7 +1614,7 @@ private fun NextOfficialTestBanner(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .testTag("dashboard_official_test_banner")
+            .testTag(testTag)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -2047,7 +1628,7 @@ private fun NextOfficialTestBanner(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     StatusPill(
-                        text = "${strings.officialBadge} • ${strings.nextOfficialTestTitle}",
+                        text = badgeTitle,
                         accentColor = accent
                     )
                     StatusPill(
@@ -2057,10 +1638,7 @@ private fun NextOfficialTestBanner(
                 }
 
                 Text(
-                    text = listOf(test.courseCode, test.courseName)
-                        .filter { it.isNotBlank() }
-                        .distinct()
-                        .joinToString(" • "),
+                    text = headline,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = palette.textPrimary,
@@ -2070,8 +1648,17 @@ private fun NextOfficialTestBanner(
 
                 val subParts = buildList {
                     add(dateStr)
-                    if (compactVenue.isNotBlank()) add(compactVenue)
-                    if (totalRemaining > 1) add("$totalRemaining ${strings.assignmentsFilterExams}")
+                    if (isExam && compactVenue.isNotBlank()) add(compactVenue)
+                    if (totalRemaining > 1) {
+                        val unitLabel = if (isExam) {
+                            strings.assignmentsFilterExams
+                        } else if (isSw) {
+                            "kazi zinazokaribia"
+                        } else {
+                            "due soon"
+                        }
+                        add("$totalRemaining $unitLabel")
+                    }
                 }
                 Text(
                     text = subParts.joinToString(" • "),
