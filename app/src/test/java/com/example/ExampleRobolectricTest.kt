@@ -44,10 +44,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `all 298 bundled multi-university programmes resolve valid timetables across all groups`() {
+    fun `all 309 bundled multi-university programmes resolve valid timetables across all groups`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val programs = UniversityTimetablesCatalog.getPrograms(context)
-        assertEquals("Expected all 298 programmes in bundled catalog", 298, programs.size)
+        assertEquals("Expected all 309 programmes in bundled catalog", 309, programs.size)
 
         val universities = programs.map { it.university }.distinct().sorted()
         assertEquals(
@@ -75,7 +75,7 @@ class ExampleRobolectricTest {
         assertEquals("UDSM", UniversityTimetablesCatalog.getUniversityAbbreviation("University of Dar es Salaam"))
 
         val courses = programs.map { it.university to it.course }.distinct()
-        assertEquals("Expected 152 university-course offerings across all 14 institutions", 152, courses.size)
+        assertEquals("Expected 155 university-course offerings across all 14 institutions", 155, courses.size)
 
         val ditCe2a = programs.find { it.stream == "CE 2A" }
         assertTrue("DIT CE 2A (Stream A) should exist under Year 2", ditCe2a != null && ditCe2a.university == "DIT" && ditCe2a.yearLevel == 2 && ditCe2a.streamLabel == "Stream A (BENG25CE-1)")
@@ -3317,4 +3317,64 @@ class ExampleRobolectricTest {
         assertTrue(com.example.data.FocusSessionPrefs.tryClaimSessionLog(context, key))
         assertTrue(!com.example.data.FocusSessionPrefs.tryClaimSessionLog(context, key))
     }
+
+    @Test
+    fun `ardhi morogoro campus catalog includes all 11 classes with exact weekly hours`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val programs = UniversityTimetablesCatalog.getPrograms(context)
+        val expectedHours = mapOf(
+            "GM4" to 43, "GM5" to 40, "GM6" to 42,
+            "URP4" to 40, "URP5" to 38, "URP6" to 42,
+            "GIS4" to 31, "GIS5" to 36, "GIS6" to 33,
+            "LMV4" to 29, "LMV5" to 30
+        )
+
+        var totalHours = 0
+        expectedHours.forEach { (stream, expected) ->
+            val prog = programs.find { it.stream == stream }
+            assertTrue("Missing ARIMO program $stream", prog != null)
+            assertEquals("Ardhi University", prog!!.university)
+            assertEquals("Morogoro Campus", prog.campus)
+
+            val schedule = UniversityTimetablesCatalog.getTimetableFor(context, stream, "ALL")
+            assertTrue("Schedule for $stream must not be empty", schedule.isNotEmpty())
+            assertTrue("All $stream days must be Mon..Fri", schedule.all { it.dayOfWeek in 1..5 })
+
+            val hours = schedule.sumOf { item ->
+                val (sh, sm) = item.startTime.split(":").map { it.toInt() }
+                val (eh, em) = item.endTime.split(":").map { it.toInt() }
+                val mins = (eh * 60 + em) - (sh * 60 + sm)
+                if (mins == 125) 2 else mins / 60
+            }
+            assertEquals("Weekly hours mismatch for $stream", expected, hours)
+            totalHours += hours
+        }
+        assertEquals(404, totalHours)
+
+        // Combined Research Methodology (Wed & Fri 07:30-09:30, Room 2)
+        listOf("GM6" to "GST 06103", "URP6" to "GST 06103", "GIS6" to "GIT 06104").forEach { (stream, code) ->
+            val schedule = UniversityTimetablesCatalog.getTimetableFor(context, stream, "ALL")
+            assertTrue(
+                "$stream must include Wed combined Research Methodology",
+                schedule.any { it.dayOfWeek == 3 && it.startTime == "07:30" && it.endTime == "09:30" && it.room == "Room 2" && it.courseCode == code }
+            )
+            assertTrue(
+                "$stream must include Fri combined Research Methodology",
+                schedule.any { it.dayOfWeek == 5 && it.startTime == "07:30" && it.endTime == "09:30" && it.room == "Room 2" && it.courseCode == code }
+            )
+        }
+
+        // Provisional GIS6 slot
+        val gis6 = UniversityTimetablesCatalog.getTimetableFor(context, "GIS6", "ALL")
+        assertTrue(
+            "GIS6 Friday 17:10-18:10 provisional GST 04205 must be present",
+            gis6.any { it.dayOfWeek == 5 && it.startTime == "17:10" && it.endTime == "18:10" && it.courseCode == "GST 04205" && it.courseName.contains("Provisional", ignoreCase = true) }
+        )
+
+        // Dar es Salaam SERBI LMV 2 remains untouched
+        val serbiLmv2 = programs.find { it.stream == "LMV 2" }
+        assertTrue(serbiLmv2 != null && serbiLmv2.campus.contains("SERBI"))
+        assertEquals(15, UniversityTimetablesCatalog.getTimetableFor(context, "LMV 2", "ALL").size)
+    }
 }
+

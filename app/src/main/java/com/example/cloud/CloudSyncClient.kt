@@ -1828,26 +1828,7 @@ object CloudSyncClient {
         }
         try {
             val payload = JSONObject().put("target_user_id", cleanId).toString()
-            // Primary: Supabase Edge Function (deletes auth.users + cascades profile)
-            val edgeReq = Request.Builder()
-                .url("$baseUrl/functions/v1/admin-delete-user")
-                .addHeader("apikey", apiKey)
-                .addHeader("Authorization", "Bearer $accessToken")
-                .addHeader("Content-Type", "application/json")
-                .post(payload.toRequestBody(jsonMediaType))
-                .build()
-
-            client.newCall(edgeReq).execute().use { resp ->
-                if (resp.isSuccessful) return@withContext Result.success(Unit)
-                if (resp.code != 404) {
-                    val bodyStr = resp.body?.string().orEmpty()
-                    return@withContext Result.failure(
-                        Exception(parseFriendlyError(bodyStr, "Could not delete user (${resp.code})."))
-                    )
-                }
-            }
-
-            // Fallback: SQL RPC admin_delete_user
+            // SQL RPC admin_delete_user (deletes auth.users + cascades all linked student rows)
             val rpcReq = Request.Builder()
                 .url("$baseUrl/rest/v1/rpc/admin_delete_user")
                 .addHeader("apikey", apiKey)
@@ -1859,10 +1840,18 @@ object CloudSyncClient {
             client.newCall(rpcReq).execute().use { resp ->
                 val bodyStr = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
-                    val friendly = parseFriendlyError(
-                        bodyStr,
-                        "Delete user requires the server-side admin-delete-user Edge Function or admin_delete_user SQL RPC."
-                    )
+                    val isSchemaCacheMissing =
+                        bodyStr.contains("schema cache", ignoreCase = true) ||
+                            bodyStr.contains("PGRST202", ignoreCase = true) ||
+                            resp.code == 404
+                    val friendly = if (isSchemaCacheMissing) {
+                        "Delete user RPC is not installed yet. Run supabase_v1_42_admin_delete_user.sql in your Supabase SQL Editor."
+                    } else {
+                        parseFriendlyError(
+                            bodyStr,
+                            "Could not delete user (${resp.code})."
+                        )
+                    }
                     return@withContext Result.failure(Exception(friendly))
                 }
                 Result.success(Unit)

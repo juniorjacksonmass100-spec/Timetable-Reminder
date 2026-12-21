@@ -33,6 +33,7 @@ import com.example.domain.*
 import com.example.ui.MainViewModel
 import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.GlowingPillProgressBar
+import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.premiumOutlinedFieldColors
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
@@ -47,6 +48,7 @@ fun GpaTrackerScreen(
 ) {
     val palette = LocalTimeThemePalette.current
     val context = LocalContext.current
+    val bottomNavPadding = LocalBottomNavPadding.current
     val profile by viewModel.userProfile.collectAsState()
     val timetables by viewModel.allTimetables.collectAsState()
     val isSw = profile.language.equals("sw", ignoreCase = true)
@@ -153,7 +155,9 @@ fun GpaTrackerScreen(
                         }
                     )
                 },
-                modifier = Modifier.testTag("gpa_primary_fab")
+                modifier = Modifier
+                    .padding(bottom = bottomNavPadding)
+                    .testTag("gpa_primary_fab")
             )
         },
         modifier = modifier
@@ -169,7 +173,7 @@ fun GpaTrackerScreen(
                     .fillMaxSize()
                     .widthIn(max = 760.dp)
                     .padding(horizontal = 20.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp + bottomNavPadding),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 if (activeSemester == null) {
