@@ -1,49 +1,121 @@
 package com.example.ui.screens
 
-import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBackIos
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.NoteChecklistCodec
 import com.example.data.model.StudyNoteEntity
-import com.example.domain.MarkdownLiteHelper
 import com.example.i18n.LocalAppStrings
 import com.example.media.LocalMediaStore
-import com.example.media.ReminderMediaManager
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.components.LocalBottomNavPadding
-import com.example.ui.components.ScreenBackHeader
 import com.example.ui.theme.AppRadii
-import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+internal enum class NoteDateBucket(val title: String) {
+    PINNED("Pinned"),
+    TODAY("Today"),
+    PREVIOUS_7_DAYS("Previous 7 Days"),
+    EARLIER("Earlier")
+}
+
+internal enum class NoteFolderKind {
+    ALL, PINNED, FAVOURITES, ACADEMIC, PERSONAL, CUSTOM_NOTEBOOK, COURSE
+}
+
+@Immutable
+internal data class NoteFolderItem(
+    val id: String,
+    val title: String,
+    val kind: NoteFolderKind,
+    val count: Int,
+    val icon: ImageVector,
+    val defaultCategory: String = StudyNoteEntity.CATEGORY_ACADEMIC,
+    val defaultNotebook: String = "",
+    val defaultCourse: String = ""
+)
+
+internal fun groupNotesByDateBucket(
+    notes: List<StudyNoteEntity>,
+    nowMillis: Long = System.currentTimeMillis()
+): List<Pair<NoteDateBucket, List<StudyNoteEntity>>> {
+    val startOfToday = Calendar.getInstance().apply {
+        timeInMillis = nowMillis
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    val sevenDaysAgo = startOfToday - 6L * 86_400_000L
+
+    val pinned = mutableListOf<StudyNoteEntity>()
+    val today = mutableListOf<StudyNoteEntity>()
+    val prev7 = mutableListOf<StudyNoteEntity>()
+    val earlier = mutableListOf<StudyNoteEntity>()
+
+    notes.sortedByDescending { it.updatedAtMillis }.forEach { note ->
+        when {
+            note.isPinned -> pinned.add(note)
+            note.updatedAtMillis >= startOfToday -> today.add(note)
+            note.updatedAtMillis >= sevenDaysAgo -> prev7.add(note)
+            else -> earlier.add(note)
+        }
+    }
+
+    return buildList {
+        if (pinned.isNotEmpty()) add(NoteDateBucket.PINNED to pinned)
+        if (today.isNotEmpty()) add(NoteDateBucket.TODAY to today)
+        if (prev7.isNotEmpty()) add(NoteDateBucket.PREVIOUS_7_DAYS to prev7)
+        if (earlier.isNotEmpty()) add(NoteDateBucket.EARLIER to earlier)
+    }
+}
+
+internal fun notesInFolder(notes: List<StudyNoteEntity>, folder: NoteFolderItem): List<StudyNoteEntity> {
+    return when (folder.kind) {
+        NoteFolderKind.ALL -> notes
+        NoteFolderKind.PINNED -> notes.filter { it.isPinned }
+        NoteFolderKind.FAVOURITES -> notes.filter { it.isFavorite }
+        NoteFolderKind.ACADEMIC -> notes.filter { it.categoryType.equals(StudyNoteEntity.CATEGORY_ACADEMIC, ignoreCase = true) }
+        NoteFolderKind.PERSONAL -> notes.filter { it.categoryType.equals(StudyNoteEntity.CATEGORY_PERSONAL, ignoreCase = true) }
+        NoteFolderKind.CUSTOM_NOTEBOOK -> notes.filter { it.notebookName.equals(folder.title, ignoreCase = true) }
+        NoteFolderKind.COURSE -> notes.filter { it.courseCode.equals(folder.defaultCourse, ignoreCase = true) }
+    }
+}
+
+private enum class NotesStage { FOLDERS, LIST }
 
 @Composable
 fun NotesScreen(
@@ -60,96 +132,123 @@ fun NotesScreen(
     val libraryDocs by viewModel.allLibraryDocuments.collectAsStateWithLifecycle()
     val isSyncing by viewModel.isSyncingNotes.collectAsStateWithLifecycle()
 
+    var stage by remember { mutableStateOf(NotesStage.FOLDERS) }
+    var activeFolder by remember {
+        mutableStateOf(
+            NoteFolderItem("all", "All Notes", NoteFolderKind.ALL, 0, Icons.Rounded.Folder)
+        )
+    }
+    var customFolders by remember { mutableStateOf(listOf<String>()) }
     var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("ALL") } // ALL, ACADEMIC, PERSONAL
-    var favoritesOnly by remember { mutableStateOf(false) }
-    var selectedNotebook by remember { mutableStateOf("ALL") }
-    var selectedCourseFilter by remember { mutableStateOf("ALL") }
-    var selectedTag by remember { mutableStateOf("ALL") }
-    var contentFilter by remember { mutableStateOf(NoteContentFilter.ALL) }
-    var isGridView by remember { mutableStateOf(false) }
-    var showAdvancedFilters by remember { mutableStateOf(false) }
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+    var syncNotice by remember { mutableStateOf<String?>(null) }
 
-    var editingNote by remember { mutableStateOf<StudyNoteEntity?>(null) }
+    // Full-screen editor state
     var showEditor by remember { mutableStateOf(false) }
+    var editingNote by remember { mutableStateOf<StudyNoteEntity?>(null) }
     var notePendingDelete by remember { mutableStateOf<StudyNoteEntity?>(null) }
-    var syncBanner by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.syncStudyNotes()
     }
 
-    val courseCodes = remember(notes) {
+    BackHandler(enabled = stage == NotesStage.LIST && !showEditor) {
+        searchQuery = ""
+        stage = NotesStage.FOLDERS
+    }
+
+    val primaryFolders = remember(notes) {
+        listOf(
+            NoteFolderItem("all", "All Notes", NoteFolderKind.ALL, notes.size, Icons.Rounded.FolderCopy),
+            NoteFolderItem("pinned", "Pinned", NoteFolderKind.PINNED, notes.count { it.isPinned }, Icons.Rounded.PushPin),
+            NoteFolderItem("favourites", "Favourites", NoteFolderKind.FAVOURITES, notes.count { it.isFavorite }, Icons.Rounded.Star)
+        )
+    }
+
+    val categoryFolders = remember(notes) {
+        listOf(
+            NoteFolderItem(
+                id = "academic",
+                title = "Academic",
+                kind = NoteFolderKind.ACADEMIC,
+                count = notes.count { it.categoryType.equals(StudyNoteEntity.CATEGORY_ACADEMIC, true) },
+                icon = Icons.Rounded.School,
+                defaultCategory = StudyNoteEntity.CATEGORY_ACADEMIC
+            ),
+            NoteFolderItem(
+                id = "personal",
+                title = "Personal",
+                kind = NoteFolderKind.PERSONAL,
+                count = notes.count { it.categoryType.equals(StudyNoteEntity.CATEGORY_PERSONAL, true) },
+                icon = Icons.Rounded.Person,
+                defaultCategory = StudyNoteEntity.CATEGORY_PERSONAL
+            )
+        )
+    }
+
+    val notebookFolders = remember(notes, customFolders) {
+        val discovered = notes.map { it.notebookName.trim() }
+            .filter { it.isNotEmpty() }
+        (discovered + customFolders)
+            .distinctBy { it.lowercase() }
+            .sorted()
+            .map { nb ->
+                NoteFolderItem(
+                    id = "nb_${nb.lowercase()}",
+                    title = nb,
+                    kind = NoteFolderKind.CUSTOM_NOTEBOOK,
+                    count = notes.count { it.notebookName.equals(nb, ignoreCase = true) },
+                    icon = Icons.Rounded.FolderOpen,
+                    defaultNotebook = nb
+                )
+            }
+    }
+
+    val courseFolders = remember(notes) {
         notes.map { it.courseCode.trim().uppercase() }
             .filter { it.isNotEmpty() }
             .distinct()
             .sorted()
-    }
-    val notebookNames = remember(notes, selectedCategory) {
-        notes.filter {
-            selectedCategory == "ALL" || it.categoryType.equals(selectedCategory, ignoreCase = true)
-        }
-            .map { it.notebookName.trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .sorted()
-    }
-    val allTags = remember(notes) { NotesNotebookHelper.buildAllTags(notes) }
-
-    val recentlyAccessed = remember(notes) {
-        notes.sortedByDescending { maxOf(it.lastAccessedAtMillis, it.updatedAtMillis) }.take(5)
-    }
-
-    val filteredNotes = remember(
-        notes, searchQuery, selectedCategory, favoritesOnly,
-        selectedNotebook, selectedCourseFilter, selectedTag, contentFilter
-    ) {
-        val q = searchQuery.trim().lowercase()
-        notes.filter { note ->
-            val catOk = selectedCategory == "ALL" || note.categoryType.equals(selectedCategory, ignoreCase = true)
-            val favOk = !favoritesOnly || note.isFavorite
-            val nbOk = selectedNotebook == "ALL" || note.notebookName.equals(selectedNotebook, ignoreCase = true)
-            val courseOk = selectedCourseFilter == "ALL" || note.courseCode.equals(selectedCourseFilter, ignoreCase = true)
-            val tagList = MarkdownLiteHelper.parseCsv(note.tagsCsv).map { it.lowercase() }
-            val tagOk = selectedTag == "ALL" || selectedTag.lowercase() in tagList
-            val checklist = NoteChecklistCodec.decode(note.checklistJson)
-            val hasMedia = LocalMediaStore.decodeStringList(note.photoPathsJson).isNotEmpty() ||
-                LocalMediaStore.decodeAttachments(note.attachmentPathsJson).isNotEmpty()
-            val typeOk = when (contentFilter) {
-                NoteContentFilter.ALL -> true
-                NoteContentFilter.TEXT -> note.body.isNotBlank() && checklist.isEmpty()
-                NoteContentFilter.CHECKLIST -> checklist.isNotEmpty()
-                NoteContentFilter.WITH_PDF -> note.linkedDocId.isNotBlank()
-                NoteContentFilter.WITH_MEDIA -> hasMedia
+            .map { code ->
+                NoteFolderItem(
+                    id = "course_$code",
+                    title = code,
+                    kind = NoteFolderKind.COURSE,
+                    count = notes.count { it.courseCode.equals(code, ignoreCase = true) },
+                    icon = Icons.Rounded.MenuBook,
+                    defaultCategory = StudyNoteEntity.CATEGORY_ACADEMIC,
+                    defaultCourse = code
+                )
             }
-            val qOk = q.isEmpty() ||
-                note.title.lowercase().contains(q) ||
-                note.body.lowercase().contains(q) ||
-                note.courseCode.lowercase().contains(q) ||
-                note.notebookName.lowercase().contains(q) ||
-                note.tagsCsv.lowercase().contains(q) ||
-                note.checklistJson.lowercase().contains(q)
-            catOk && favOk && nbOk && courseOk && tagOk && typeOk && qOk
+    }
+
+    val displayedNotes = remember(notes, stage, activeFolder, searchQuery) {
+        val base = if (stage == NotesStage.LIST) notesInFolder(notes, activeFolder) else notes
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) base
+        else base.filter { n ->
+            n.title.lowercase().contains(q) ||
+                n.body.lowercase().contains(q) ||
+                n.courseCode.lowercase().contains(q) ||
+                n.notebookName.lowercase().contains(q) ||
+                n.tagsCsv.lowercase().contains(q) ||
+                n.checklistJson.lowercase().contains(q)
         }
     }
 
-    val pinnedNotes = remember(filteredNotes) { filteredNotes.filter { it.isPinned } }
-    val regularNotes = remember(filteredNotes) { filteredNotes.filter { !it.isPinned } }
-    val libraryById = remember(libraryDocs) { libraryDocs.associateBy { it.id } }
+    val groupedNotes = remember(displayedNotes) {
+        groupNotesByDateBucket(displayedNotes)
+    }
 
-    val activeExtraFilterCount = (if (selectedNotebook != "ALL") 1 else 0) +
-        (if (selectedCourseFilter != "ALL") 1 else 0) +
-        (if (selectedTag != "ALL") 1 else 0) +
-        (if (contentFilter != NoteContentFilter.ALL) 1 else 0)
+    fun openFolder(folder: NoteFolderItem) {
+        activeFolder = folder
+        searchQuery = ""
+        stage = NotesStage.LIST
+    }
 
-    val showRecentRail = searchQuery.isBlank() &&
-        selectedCategory == "ALL" &&
-        !favoritesOnly &&
-        activeExtraFilterCount == 0 &&
-        recentlyAccessed.size >= 2
-
-    fun openNote(note: StudyNoteEntity) {
-        viewModel.markStudyNoteAccessed(note.id)
+    fun openEditorFor(note: StudyNoteEntity?) {
+        if (note != null) viewModel.markStudyNoteAccessed(note.id)
         editingNote = note
         showEditor = true
     }
@@ -160,424 +259,233 @@ fun NotesScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        Column(
+        AnimatedContent(
+            targetState = stage,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "notes_stage",
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 760.dp)
                 .align(Alignment.TopCenter)
-                .padding(horizontal = 18.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(modifier = Modifier.weight(1f)) {
-                    ScreenBackHeader(
-                        title = strings.notesTitle,
-                        subtitle = strings.notesSubtitle,
-                        onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) }
-                    )
-                }
-                IconButton(
-                    onClick = { isGridView = !isGridView },
-                    modifier = Modifier.testTag("notes_layout_toggle")
-                ) {
-                    Icon(
-                        imageVector = if (isGridView) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
-                        contentDescription = if (isGridView) "Switch to list view" else "Switch to grid view",
-                        tint = palette.textPrimary
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        viewModel.syncStudyNotes { ok ->
-                            syncBanner = if (ok) strings.notesSyncDone else strings.notesPendingSyncBadge
-                        }
-                    },
-                    enabled = !isSyncing,
-                    modifier = Modifier.testTag("notes_sync_button")
-                ) {
-                    if (isSyncing) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.Sync,
-                            contentDescription = strings.notesSyncLabel,
-                            tint = palette.primary
-                        )
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Search notes, notebooks, #tags, modules...", fontSize = 13.sp) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { searchQuery = "" }) {
-                                Icon(Icons.Rounded.Close, contentDescription = strings.close)
-                            }
-                        }
-                        IconButton(
-                            onClick = { showAdvancedFilters = !showAdvancedFilters },
-                            modifier = Modifier.testTag("notes_filters_toggle")
-                        ) {
-                            BadgedBox(
-                                badge = {
-                                    if (activeExtraFilterCount > 0) {
-                                        Badge { Text("$activeExtraFilterCount") }
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Tune,
-                                    contentDescription = "Filter notes",
-                                    tint = if (showAdvancedFilters || activeExtraFilterCount > 0) palette.primary else palette.textSecondary
-                                )
-                            }
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(AppRadii.md),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp)
-                    .testTag("notes_search_input")
-            )
-
-            // Primary category + favourites row
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                item {
-                    FilterChip(
-                        selected = selectedCategory == "ALL" && !favoritesOnly,
-                        onClick = {
-                            selectedCategory = "ALL"
-                            favoritesOnly = false
-                        },
-                        label = { Text(strings.libraryCatAll, fontSize = 12.sp) }
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = selectedCategory == StudyNoteEntity.CATEGORY_ACADEMIC,
-                        onClick = {
-                            selectedCategory = if (selectedCategory == StudyNoteEntity.CATEGORY_ACADEMIC) "ALL" else StudyNoteEntity.CATEGORY_ACADEMIC
-                            selectedNotebook = "ALL"
-                        },
-                        leadingIcon = { Icon(Icons.Rounded.School, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                        label = { Text("Academic", fontSize = 12.sp) }
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = selectedCategory == StudyNoteEntity.CATEGORY_PERSONAL,
-                        onClick = {
-                            selectedCategory = if (selectedCategory == StudyNoteEntity.CATEGORY_PERSONAL) "ALL" else StudyNoteEntity.CATEGORY_PERSONAL
-                            selectedNotebook = "ALL"
-                            selectedCourseFilter = "ALL"
-                        },
-                        leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                        label = { Text("Personal", fontSize = 12.sp) }
-                    )
-                }
-                item {
-                    FilterChip(
-                        selected = favoritesOnly,
-                        onClick = { favoritesOnly = !favoritesOnly },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (favoritesOnly) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                contentDescription = null,
-                                tint = if (favoritesOnly) Color(0xFFD99536) else palette.textSecondary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        },
-                        label = { Text("Favourites", fontSize = 12.sp) }
-                    )
-                }
-            }
-
-            // Expandable smart filter panel (Notebook, Module, Tag, Content Type)
-            if (showAdvancedFilters) {
-                Surface(
-                    color = palette.cardBackground,
-                    border = BorderStroke(1.dp, palette.cardBorder),
-                    shape = RoundedCornerShape(AppRadii.md),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp)
-                ) {
+        ) { currentStage ->
+            when (currentStage) {
+                NotesStage.FOLDERS -> {
                     Column(
-                        modifier = Modifier.padding(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 20.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "Smart Filters",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (activeExtraFilterCount > 0) {
-                                TextButton(onClick = {
-                                    selectedNotebook = "ALL"
-                                    selectedCourseFilter = "ALL"
-                                    selectedTag = "ALL"
-                                    contentFilter = NoteContentFilter.ALL
-                                }) {
-                                    Text("Clear", fontSize = 11.sp)
-                                }
-                            }
-                        }
-
-                        // Content type
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(NoteContentFilter.entries, key = { it.name }) { type ->
-                                FilterChip(
-                                    selected = contentFilter == type,
-                                    onClick = { contentFilter = type },
-                                    label = { Text(type.label, fontSize = 11.sp) }
-                                )
-                            }
-                        }
-
-                        if (notebookNames.isNotEmpty()) {
-                            Text("Notebooks", fontSize = 11.sp, color = palette.textSecondary)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                item {
-                                    FilterChip(
-                                        selected = selectedNotebook == "ALL",
-                                        onClick = { selectedNotebook = "ALL" },
-                                        label = { Text("All", fontSize = 11.sp) }
-                                    )
-                                }
-                                items(notebookNames, key = { it }) { nb ->
-                                    FilterChip(
-                                        selected = selectedNotebook == nb,
-                                        onClick = { selectedNotebook = if (selectedNotebook == nb) "ALL" else nb },
-                                        label = { Text(nb, fontSize = 11.sp) }
-                                    )
-                                }
-                            }
-                        }
-
-                        if (courseCodes.isNotEmpty() && selectedCategory != StudyNoteEntity.CATEGORY_PERSONAL) {
-                            Text("Modules", fontSize = 11.sp, color = palette.textSecondary)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                item {
-                                    FilterChip(
-                                        selected = selectedCourseFilter == "ALL",
-                                        onClick = { selectedCourseFilter = "ALL" },
-                                        label = { Text("All", fontSize = 11.sp) }
-                                    )
-                                }
-                                items(courseCodes, key = { it }) { code ->
-                                    FilterChip(
-                                        selected = selectedCourseFilter == code,
-                                        onClick = { selectedCourseFilter = if (selectedCourseFilter == code) "ALL" else code },
-                                        label = { Text(code, fontSize = 11.sp) }
-                                    )
-                                }
-                            }
-                        }
-
-                        if (allTags.isNotEmpty()) {
-                            Text("Tags", fontSize = 11.sp, color = palette.textSecondary)
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                item {
-                                    FilterChip(
-                                        selected = selectedTag == "ALL",
-                                        onClick = { selectedTag = "ALL" },
-                                        label = { Text("All", fontSize = 11.sp) }
-                                    )
-                                }
-                                items(allTags, key = { it }) { tag ->
-                                    FilterChip(
-                                        selected = selectedTag == tag,
-                                        onClick = { selectedTag = if (selectedTag == tag) "ALL" else tag },
-                                        label = { Text("#$tag", fontSize = 11.sp) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (syncBanner != null) {
-                Surface(
-                    color = palette.primary.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(AppRadii.sm),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(syncBanner.orEmpty(), fontSize = 12.sp, color = palette.textPrimary, modifier = Modifier.weight(1f))
-                        IconButton(onClick = { syncBanner = null }) {
-                            Icon(Icons.Rounded.Close, contentDescription = strings.close, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-            }
-
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(top = 4.dp, bottom = 112.dp + bottomNavPadding)
-            ) {
-                // Recently Edited / Accessed horizontal rail
-                if (showRecentRail) {
-                    item(key = "recent_rail") {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Recently Opened",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textSecondary
-                            )
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(recentlyAccessed, key = { "recent_${it.id}" }) { note ->
-                                    RecentNoteChipCard(
-                                        note = note,
-                                        onClick = { openNote(note) }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (filteredNotes.isEmpty()) {
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                            border = BorderStroke(1.dp, palette.cardBorder),
-                            shape = RoundedCornerShape(AppRadii.xl),
+                        // Top action bar: subtle back to Home + sync
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 20.dp)
+                                .padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            TextButton(
+                                onClick = { viewModel.navigateTo(AppScreen.DASHBOARD) },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                                modifier = Modifier.heightIn(min = 48.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.EditNote,
-                                    contentDescription = null,
-                                    tint = palette.primary.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(44.dp)
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBackIos,
+                                    contentDescription = "Home",
+                                    tint = palette.accentText,
+                                    modifier = Modifier.size(16.dp)
                                 )
-                                Text(strings.notesEmptyTitle, fontWeight = FontWeight.Bold, color = palette.textPrimary)
-                                Text(strings.notesEmptyBody, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+                                Text("Home", color = palette.accentText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            }
+                            Spacer(Modifier.weight(1f))
+                            IconButton(
+                                onClick = {
+                                    viewModel.syncStudyNotes { ok ->
+                                        syncNotice = if (ok) strings.notesSyncDone else strings.notesPendingSyncBadge
+                                    }
+                                },
+                                enabled = !isSyncing,
+                                modifier = Modifier.testTag("notes_sync_button")
+                            ) {
+                                if (isSyncing) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.accentText)
+                                } else {
+                                    Icon(Icons.Rounded.Sync, contentDescription = strings.notesSyncLabel, tint = palette.accentText)
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "Folders",
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
+                        )
+
+                        IphoneNotesSearchBar(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = "Search all notes",
+                            modifier = Modifier.testTag("notes_search_input")
+                        )
+
+                        syncNotice?.let { notice ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(top = 8.dp)
+                            ) {
+                                Text(notice, fontSize = 12.sp, color = palette.accentText, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { syncNotice = null }, modifier = Modifier.size(32.dp)) {
+                                    Icon(Icons.Rounded.Close, contentDescription = strings.close, modifier = Modifier.size(15.dp), tint = palette.textSecondary)
+                                }
+                            }
+                        }
+
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(18.dp),
+                            contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp + bottomNavPadding)
+                        ) {
+                            if (searchQuery.isNotBlank()) {
+                                if (groupedNotes.isEmpty()) {
+                                    item {
+                                        NotesMinimalEmpty(
+                                            icon = Icons.Rounded.SearchOff,
+                                            title = "No matching notes",
+                                            body = "Try another keyword, folder, or tag."
+                                        )
+                                    }
+                                } else {
+                                    groupedNotes.forEach { (bucket, bucketNotes) ->
+                                        item(key = "search_${bucket.name}") {
+                                            NotesGroupedCardSection(
+                                                header = bucket.title,
+                                                notes = bucketNotes,
+                                                onOpenNote = { openEditorFor(it) },
+                                                onTogglePin = { viewModel.toggleStudyNotePinned(it.id, !it.isPinned) },
+                                                onToggleFavorite = { viewModel.toggleStudyNoteFavorite(it.id, !it.isFavorite) },
+                                                onDelete = { notePendingDelete = it }
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                item(key = "smart_folders") {
+                                    FolderGroupCard(
+                                        folders = primaryFolders,
+                                        onSelectFolder = { openFolder(it) }
+                                    )
+                                }
+                                item(key = "category_folders") {
+                                    FolderGroupCard(
+                                        header = "Collections",
+                                        folders = categoryFolders,
+                                        onSelectFolder = { openFolder(it) }
+                                    )
+                                }
+                                if (notebookFolders.isNotEmpty()) {
+                                    item(key = "notebook_folders") {
+                                        FolderGroupCard(
+                                            header = "My Folders",
+                                            folders = notebookFolders,
+                                            onSelectFolder = { openFolder(it) }
+                                        )
+                                    }
+                                }
+                                if (courseFolders.isNotEmpty()) {
+                                    item(key = "course_folders") {
+                                        FolderGroupCard(
+                                            header = "Courses",
+                                            folders = courseFolders,
+                                            onSelectFolder = { openFolder(it) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
-                } else {
-                    if (pinnedNotes.isNotEmpty()) {
-                        item {
+                }
+
+                NotesStage.LIST -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 20.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    searchQuery = ""
+                                    stage = NotesStage.FOLDERS
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("notes_back_to_folders")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBackIos,
+                                    contentDescription = "Folders",
+                                    tint = palette.accentText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text("Folders", color = palette.accentText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            }
+                            Spacer(Modifier.weight(1f))
                             Text(
-                                text = strings.notesPinnedSection,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.primary,
-                                modifier = Modifier.padding(top = 4.dp)
+                                text = "${displayedNotes.size} ${if (displayedNotes.size == 1) "note" else "notes"}",
+                                fontSize = 13.sp,
+                                color = palette.textSecondary
                             )
                         }
-                        if (isGridView) {
-                            items(pinnedNotes.chunked(2), key = { row -> "p_${row.joinToString("_") { it.id }}" }) { pair ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    pair.forEach { note ->
-                                        NoteGridCard(
-                                            note = note,
-                                            linkedDocTitle = libraryById[note.linkedDocId]?.title,
-                                            onClick = { openNote(note) },
-                                            onTogglePin = { viewModel.toggleStudyNotePinned(note.id, !note.isPinned) },
-                                            onToggleFavorite = { viewModel.toggleStudyNoteFavorite(note.id, !note.isFavorite) },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                    if (pair.size == 1) {
-                                        Spacer(Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        } else {
-                            items(pinnedNotes, key = { it.id }) { note ->
-                                NoteCard(
-                                    note = note,
-                                    linkedDocTitle = libraryById[note.linkedDocId]?.title,
-                                    onClick = { openNote(note) },
-                                    onTogglePin = { viewModel.toggleStudyNotePinned(note.id, !note.isPinned) },
-                                    onToggleFavorite = { viewModel.toggleStudyNoteFavorite(note.id, !note.isFavorite) },
-                                    onDelete = { notePendingDelete = note }
-                                )
-                            }
-                        }
-                    }
 
-                    if (regularNotes.isNotEmpty()) {
-                        if (pinnedNotes.isNotEmpty()) {
-                            item {
-                                Text(
-                                    text = strings.notesOthersSection,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.textSecondary,
-                                    modifier = Modifier.padding(top = 8.dp)
-                                )
-                            }
-                        }
-                        if (isGridView) {
-                            items(regularNotes.chunked(2), key = { row -> "r_${row.joinToString("_") { it.id }}" }) { pair ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    pair.forEach { note ->
-                                        NoteGridCard(
-                                            note = note,
-                                            linkedDocTitle = libraryById[note.linkedDocId]?.title,
-                                            onClick = { openNote(note) },
-                                            onTogglePin = { viewModel.toggleStudyNotePinned(note.id, !note.isPinned) },
-                                            onToggleFavorite = { viewModel.toggleStudyNoteFavorite(note.id, !note.isFavorite) },
-                                            modifier = Modifier.weight(1f)
+                        Text(
+                            text = activeFolder.title,
+                            fontSize = 32.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
+                        )
+
+                        IphoneNotesSearchBar(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            placeholder = "Search",
+                            modifier = Modifier.testTag("notes_list_search_input")
+                        )
+
+                        LazyColumn(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            contentPadding = PaddingValues(top = 16.dp, bottom = 110.dp + bottomNavPadding)
+                        ) {
+                            if (groupedNotes.isEmpty()) {
+                                item {
+                                    NotesMinimalEmpty(
+                                        icon = Icons.Rounded.EditNote,
+                                        title = strings.notesEmptyTitle,
+                                        body = "Tap the compose icon below to write your first note here."
+                                    )
+                                }
+                            } else {
+                                groupedNotes.forEach { (bucket, bucketNotes) ->
+                                    item(key = "bucket_${bucket.name}") {
+                                        NotesGroupedCardSection(
+                                            header = bucket.title,
+                                            notes = bucketNotes,
+                                            onOpenNote = { openEditorFor(it) },
+                                            onTogglePin = { viewModel.toggleStudyNotePinned(it.id, !it.isPinned) },
+                                            onToggleFavorite = { viewModel.toggleStudyNoteFavorite(it.id, !it.isFavorite) },
+                                            onDelete = { notePendingDelete = it }
                                         )
                                     }
-                                    if (pair.size == 1) {
-                                        Spacer(Modifier.weight(1f))
-                                    }
                                 }
-                            }
-                        } else {
-                            items(regularNotes, key = { it.id }) { note ->
-                                NoteCard(
-                                    note = note,
-                                    linkedDocTitle = libraryById[note.linkedDocId]?.title,
-                                    onClick = { openNote(note) },
-                                    onTogglePin = { viewModel.toggleStudyNotePinned(note.id, !note.isPinned) },
-                                    onToggleFavorite = { viewModel.toggleStudyNoteFavorite(note.id, !note.isFavorite) },
-                                    onDelete = { notePendingDelete = note }
-                                )
                             }
                         }
                     }
@@ -585,44 +493,119 @@ fun NotesScreen(
             }
         }
 
-        ExtendedFloatingActionButton(
-            onClick = {
-                editingNote = null
-                showEditor = true
-            },
-            icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-            text = { Text(strings.notesNewNote) },
-            containerColor = palette.primary,
-            contentColor = Color.White,
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+        // Bottom floating actions above dock: New Folder (Folders stage) + Compose icon
+        Row(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 16.dp + bottomNavPadding)
-                .testTag("notes_add_fab")
-        )
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .widthIn(max = 760.dp)
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 14.dp + bottomNavPadding),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (stage == NotesStage.FOLDERS) {
+                Surface(
+                    color = palette.cardBackground,
+                    shape = CircleShape,
+                    shadowElevation = if (palette.isDark) 0.dp else 4.dp,
+                    border = if (palette.isDark) BorderStroke(1.dp, palette.cardStrokeBrush) else null,
+                    modifier = Modifier.size(50.dp)
+                ) {
+                    IconButton(
+                        onClick = { showNewFolderDialog = true },
+                        modifier = Modifier.testTag("notes_new_folder_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CreateNewFolder,
+                            contentDescription = "New Folder",
+                            tint = palette.accentText
+                        )
+                    }
+                }
+            } else {
+                Spacer(Modifier.size(50.dp))
+            }
+
+            Surface(
+                color = palette.primary,
+                shape = CircleShape,
+                shadowElevation = if (palette.isDark) 0.dp else 5.dp,
+                modifier = Modifier.size(54.dp)
+            ) {
+                IconButton(
+                    onClick = { openEditorFor(null) },
+                    modifier = Modifier.testTag("notes_add_fab")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.EditNote,
+                        contentDescription = strings.notesNewNote,
+                        tint = palette.onPrimary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+        }
     }
 
     if (showEditor) {
-        NoteEditorDialog(
-            initial = editingNote,
+        IphoneNoteEditorScreen(
+            initialNote = editingNote,
+            backLabel = if (stage == NotesStage.LIST) activeFolder.title else "Notes",
+            defaultCategoryType = activeFolder.defaultCategory,
+            defaultNotebookName = activeFolder.defaultNotebook,
+            defaultCourseCode = activeFolder.defaultCourse,
             allNotes = notes,
             allDiaryEntries = diaryEntries,
             allTimetables = timetables,
             libraryDocs = libraryDocs,
-            onSave = { saved ->
-                viewModel.saveStudyNote(saved)
-                showEditor = false
-                editingNote = null
-            },
-            onDismiss = {
+            onAutoSave = { saved -> viewModel.saveStudyNote(saved) },
+            onDelete = { id -> viewModel.deleteStudyNote(id) },
+            onCreateNew = { editingNote = null },
+            onBack = {
                 showEditor = false
                 editingNote = null
             }
         )
     }
 
-    val toDelete = notePendingDelete
-    if (toDelete != null) {
+    if (showNewFolderDialog) {
+        AlertDialog(
+            onDismissRequest = { showNewFolderDialog = false },
+            containerColor = palette.surface,
+            title = { Text("New Folder", color = palette.textPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                OutlinedTextField(
+                    value = newFolderName,
+                    onValueChange = { newFolderName = it },
+                    placeholder = { Text("Folder name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val trimmed = newFolderName.trim()
+                        if (trimmed.isNotEmpty() && customFolders.none { it.equals(trimmed, true) }) {
+                            customFolders = customFolders + trimmed
+                        }
+                        newFolderName = ""
+                        showNewFolderDialog = false
+                    }
+                ) {
+                    Text("Create", color = palette.accentText, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showNewFolderDialog = false }) {
+                    Text(strings.cancel, color = palette.textSecondary)
+                }
+            }
+        )
+    }
+
+    notePendingDelete?.let { toDelete ->
         AlertDialog(
             onDismissRequest = { notePendingDelete = null },
             containerColor = palette.surface,
@@ -641,7 +624,7 @@ fun NotesScreen(
             },
             dismissButton = {
                 TextButton(onClick = { notePendingDelete = null }) {
-                    Text(strings.cancel)
+                    Text(strings.cancel, color = palette.textSecondary)
                 }
             }
         )
@@ -649,284 +632,336 @@ fun NotesScreen(
 }
 
 @Composable
-private fun NoteCard(
+private fun IphoneNotesSearchBar(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTimeThemePalette.current
+    Surface(
+        color = palette.surfaceVariant.copy(alpha = if (palette.isDark) 0.55f else 0.78f),
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(42.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = palette.textSecondary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(color = palette.textPrimary, fontSize = 15.sp),
+                cursorBrush = SolidColor(palette.accentText),
+                decorationBox = { inner ->
+                    if (value.isEmpty()) {
+                        Text(placeholder, color = palette.textSecondary, fontSize = 15.sp)
+                    }
+                    inner()
+                },
+                modifier = Modifier.weight(1f)
+            )
+            if (value.isNotEmpty()) {
+                IconButton(onClick = { onValueChange("") }, modifier = Modifier.size(32.dp)) {
+                    Icon(Icons.Rounded.Cancel, contentDescription = "Clear search", tint = palette.textSecondary, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderGroupCard(
+    folders: List<NoteFolderItem>,
+    onSelectFolder: (NoteFolderItem) -> Unit,
+    header: String? = null
+) {
+    val palette = LocalTimeThemePalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!header.isNullOrBlank()) {
+            Text(
+                text = header,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                color = palette.textPrimary,
+                modifier = Modifier.padding(start = 6.dp)
+            )
+        }
+        Surface(
+            color = palette.cardBackground,
+            shape = RoundedCornerShape(18.dp),
+            shadowElevation = if (palette.isDark) 0.dp else 2.dp,
+            border = if (palette.isDark) BorderStroke(1.dp, palette.cardStrokeBrush) else null,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                folders.forEachIndexed { idx, folder ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clickable { onSelectFolder(folder) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("notes_folder_${folder.id}")
+                    ) {
+                        Icon(
+                            imageVector = folder.icon,
+                            contentDescription = null,
+                            tint = palette.accentText,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = folder.title,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${folder.count}",
+                            fontSize = 15.sp,
+                            color = palette.textSecondary
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = palette.textSecondary.copy(alpha = 0.6f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (idx < folders.lastIndex) {
+                        HorizontalDivider(
+                            color = palette.textSecondary.copy(alpha = 0.14f),
+                            thickness = 0.6.dp,
+                            modifier = Modifier.padding(start = 52.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotesGroupedCardSection(
+    header: String,
+    notes: List<StudyNoteEntity>,
+    onOpenNote: (StudyNoteEntity) -> Unit,
+    onTogglePin: (StudyNoteEntity) -> Unit,
+    onToggleFavorite: (StudyNoteEntity) -> Unit,
+    onDelete: (StudyNoteEntity) -> Unit
+) {
+    val palette = LocalTimeThemePalette.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = header,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = palette.textPrimary,
+            modifier = Modifier.padding(start = 6.dp)
+        )
+        Surface(
+            color = palette.cardBackground,
+            shape = RoundedCornerShape(18.dp),
+            shadowElevation = if (palette.isDark) 0.dp else 2.dp,
+            border = if (palette.isDark) BorderStroke(1.dp, palette.cardStrokeBrush) else null,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                notes.forEachIndexed { idx, note ->
+                    IphoneNoteRow(
+                        note = note,
+                        onClick = { onOpenNote(note) },
+                        onTogglePin = { onTogglePin(note) },
+                        onToggleFavorite = { onToggleFavorite(note) },
+                        onDelete = { onDelete(note) }
+                    )
+                    if (idx < notes.lastIndex) {
+                        HorizontalDivider(
+                            color = palette.textSecondary.copy(alpha = 0.14f),
+                            thickness = 0.6.dp,
+                            modifier = Modifier.padding(start = 18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IphoneNoteRow(
     note: StudyNoteEntity,
-    linkedDocTitle: String?,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
-    val strings = LocalAppStrings.current
-    val accent = noteAccentColor(note.colorTag, palette.primary)
-    val cardBg = noteCardSurfaceColor(note.colorTag, palette.isDark, palette.cardBackground)
-    val checklist = remember(note.checklistJson) { NoteChecklistCodec.decode(note.checklistJson) }
-    val doneCount = checklist.count { it.checked }
-    val photos = remember(note.photoPathsJson) { LocalMediaStore.decodeStringList(note.photoPathsJson) }
-    val attachments = remember(note.attachmentPathsJson) { LocalMediaStore.decodeAttachments(note.attachmentPathsJson) }
-    val tags = remember(note.tagsCsv) { MarkdownLiteHelper.parseCsv(note.tagsCsv) }
-    val linkedNoteCount = remember(note.linkedNoteIdsCsv) { MarkdownLiteHelper.parseCsv(note.linkedNoteIdsCsv).size }
-    val linkedDiaryCount = remember(note.linkedDiaryEntryIdsCsv) { MarkdownLiteHelper.parseCsv(note.linkedDiaryEntryIdsCsv).size }
-    val bodyAnnotated = remember(note.body, accent, palette.textSecondary) {
-        MarkdownLiteHelper.toAnnotatedString(note.body, accent, palette.textSecondary)
+    var showMenu by remember { mutableStateOf(false) }
+
+    val dateLabel = remember(note.updatedAtMillis) {
+        val diff = System.currentTimeMillis() - note.updatedAtMillis
+        if (diff < 86_400_000L) {
+            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(note.updatedAtMillis))
+        } else {
+            SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(note.updatedAtMillis))
+        }
     }
 
-    var firstPhoto by remember(photos.firstOrNull()) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(photos.firstOrNull()) {
-        val p = photos.firstOrNull()
-        firstPhoto = if (p != null) {
-            withContext(Dispatchers.IO) { ReminderMediaManager.loadAlarmPhotoBitmap(p, maxDimension = 300) }
-        } else null
+    val snippet = remember(note.body, note.checklistJson) {
+        val cleanBody = note.body
+            .replace(Regex("[*_#>`]"), "")
+            .replace("\n", " ")
+            .trim()
+        if (cleanBody.isNotEmpty()) cleanBody
+        else {
+            val firstItem = NoteChecklistCodec.decode(note.checklistJson).firstOrNull()?.text.orEmpty()
+            if (firstItem.isNotBlank()) "☐ $firstItem" else "No additional text"
+        }
+    }
+    val hasPhotos = remember(note.photoPathsJson) {
+        LocalMediaStore.decodeStringList(note.photoPathsJson).isNotEmpty()
+    }
+    val hasChecklist = remember(note.checklistJson) {
+        NoteChecklistCodec.decode(note.checklistJson).isNotEmpty()
     }
 
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = cardBg),
-        border = BorderStroke(
-            width = if (note.colorTag != StudyNoteEntity.COLOR_DEFAULT) 1.25.dp else 1.dp,
-            color = if (note.colorTag != StudyNoteEntity.COLOR_DEFAULT) accent.copy(alpha = 0.42f) else palette.cardBorder
-        ),
-        shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 18.dp, bottomEnd = 18.dp),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 18.dp, end = 6.dp, top = 12.dp, bottom = 12.dp)
             .testTag("note_card_${note.id}")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .drawBehind {
-                    drawRect(
-                        color = accent.copy(alpha = if (note.colorTag != StudyNoteEntity.COLOR_DEFAULT) 0.9f else 0.55f),
-                        size = Size(5.dp.toPx(), size.height)
-                    )
-                }
-                .padding(start = 18.dp, end = 8.dp, top = 10.dp, bottom = 12.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(accent)
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(
+                    text = note.title.ifBlank { "New Note" },
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = note.title.ifBlank { strings.notesNewNote },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val meta = buildString {
-                        append(if (note.categoryType == StudyNoteEntity.CATEGORY_PERSONAL) "Personal" else "Academic")
-                        if (note.notebookName.isNotBlank()) append(" • ${note.notebookName}")
-                    }
-                    Text(
-                        text = meta,
-                        fontSize = 10.sp,
-                        color = accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (note.isPinned) {
+                    Icon(Icons.Rounded.PushPin, contentDescription = "Pinned", tint = palette.accentText, modifier = Modifier.size(13.dp))
                 }
-                IconButton(onClick = onToggleFavorite) {
-                    Icon(
-                        imageVector = if (note.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        contentDescription = if (note.isFavorite) "Remove favourite" else "Add favourite",
-                        tint = if (note.isFavorite) Color(0xFFD99536) else palette.textSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                IconButton(onClick = onTogglePin) {
-                    Icon(
-                        imageVector = if (note.isPinned) Icons.Rounded.PushPin else Icons.Rounded.OutlinedFlag,
-                        contentDescription = if (note.isPinned) strings.notesUnpin else strings.notesPin,
-                        tint = if (note.isPinned) accent else palette.textSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = strings.delete,
-                        tint = palette.textSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
+                if (note.isFavorite) {
+                    Icon(Icons.Rounded.Star, contentDescription = "Favourite", tint = palette.accentText, modifier = Modifier.size(13.dp))
                 }
             }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(end = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    if (note.body.isNotBlank()) {
-                        Text(
-                            text = bodyAnnotated,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(6.dp))
-                    }
-                    if (checklist.isNotEmpty()) {
-                        checklist.take(3).forEach { item ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(vertical = 1.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (item.checked) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
-                                    contentDescription = null,
-                                    tint = if (item.checked) AppStatusColors.Success else palette.textSecondary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = item.text,
-                                    fontSize = 12.sp,
-                                    color = palette.textPrimary,
-                                    textDecoration = if (item.checked) TextDecoration.LineThrough else null,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        if (checklist.size > 3) {
-                            Text(
-                                text = "$doneCount/${checklist.size} checked",
-                                fontSize = 11.sp,
-                                color = palette.textSecondary
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                    }
-                }
-                val thumb = firstPhoto
-                if (thumb != null) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(AppRadii.sm))
-                    ) {
-                        Image(
-                            bitmap = thumb.asImageBitmap(),
-                            contentDescription = "Note photo preview",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        if (photos.size > 1) {
-                            Surface(
-                                color = Color.Black.copy(alpha = 0.6f),
-                                shape = RoundedCornerShape(6.dp),
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(3.dp)
-                            ) {
-                                Text(
-                                    "+${photos.size - 1}",
-                                    fontSize = 9.sp,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                )
-                            }
-                        }
-                    }
-                }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = dateLabel, fontSize = 13.sp, color = palette.textSecondary)
+                Text(
+                    text = snippet,
+                    fontSize = 13.sp,
+                    color = palette.textSecondary.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
             }
-
-            if (tags.isNotEmpty()) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(bottom = 5.dp)
+            if (note.notebookName.isNotBlank() || note.courseCode.isNotBlank() || hasPhotos || hasChecklist || note.linkedDocId.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 2.dp)
                 ) {
-                    items(tags.take(4), key = { it }) { tag ->
-                        Surface(
-                            color = accent.copy(alpha = 0.1f),
-                            shape = RoundedCornerShape(AppRadii.xs)
-                        ) {
-                            Text(
-                                text = "#$tag",
-                                fontSize = 10.sp,
-                                color = accent,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(end = 6.dp)
-            ) {
-                if (checklist.isNotEmpty()) {
-                    Surface(
-                        color = (if (doneCount == checklist.size) AppStatusColors.Success else accent).copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(AppRadii.xs)
-                    ) {
+                    if (note.notebookName.isNotBlank() || note.courseCode.isNotBlank()) {
+                        Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = palette.textSecondary.copy(alpha = 0.7f), modifier = Modifier.size(12.dp))
                         Text(
-                            text = "$doneCount/${checklist.size} done",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (doneCount == checklist.size) AppStatusColors.Success else accent,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            text = note.notebookName.ifBlank { note.courseCode },
+                            fontSize = 11.sp,
+                            color = palette.textSecondary.copy(alpha = 0.8f),
+                            maxLines = 1
                         )
                     }
-                }
-                if (note.courseCode.isNotBlank()) {
-                    Surface(
-                        color = accent.copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(AppRadii.xs)
-                    ) {
-                        Text(
-                            text = note.courseCode,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = accent,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
+                    if (hasChecklist) {
+                        Icon(Icons.Rounded.CheckCircleOutline, contentDescription = null, tint = palette.accentText, modifier = Modifier.size(12.dp))
                     }
-                }
-                if (attachments.isNotEmpty()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(13.dp), tint = palette.textSecondary)
-                        Text("${attachments.size}", fontSize = 10.sp, color = palette.textSecondary)
+                    if (hasPhotos) {
+                        Icon(Icons.Rounded.Image, contentDescription = null, tint = palette.textSecondary.copy(alpha = 0.7f), modifier = Modifier.size(12.dp))
                     }
-                }
-                if (linkedNoteCount > 0 || linkedDiaryCount > 0) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(13.dp), tint = palette.textSecondary)
-                        Text("${linkedNoteCount + linkedDiaryCount}", fontSize = 10.sp, color = palette.textSecondary)
+                    if (note.linkedDocId.isNotBlank()) {
+                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = palette.textSecondary.copy(alpha = 0.7f), modifier = Modifier.size(12.dp))
                     }
-                }
-                if (!linkedDocTitle.isNullOrBlank()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                        modifier = Modifier.weight(1f, fill = false)
-                    ) {
-                        Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, modifier = Modifier.size(13.dp), tint = palette.textSecondary)
-                        Text(linkedDocTitle, fontSize = 11.sp, color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                if (note.pendingSync) {
-                    Text(
-                        text = strings.notesPendingSyncBadge,
-                        fontSize = 10.sp,
-                        color = AppStatusColors.Warning,
-                        fontWeight = FontWeight.Medium
-                    )
                 }
             }
         }
+
+        Box {
+            IconButton(onClick = { showMenu = true }) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = "Note options",
+                    tint = palette.textSecondary.copy(alpha = 0.7f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                DropdownMenuItem(
+                    leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
+                    text = { Text(if (note.isPinned) "Unpin" else "Pin") },
+                    onClick = {
+                        showMenu = false
+                        onTogglePin()
+                    }
+                )
+                DropdownMenuItem(
+                    leadingIcon = { Icon(if (note.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, contentDescription = null) },
+                    text = { Text(if (note.isFavorite) "Remove Favourite" else "Favourite") },
+                    onClick = {
+                        showMenu = false
+                        onToggleFavorite()
+                    }
+                )
+                DropdownMenuItem(
+                    leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        showMenu = false
+                        onDelete()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotesMinimalEmpty(
+    icon: ImageVector,
+    title: String,
+    body: String
+) {
+    val palette = LocalTimeThemePalette.current
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 48.dp, horizontal = 24.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = palette.accentText.copy(alpha = 0.7f), modifier = Modifier.size(44.dp))
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = palette.textPrimary)
+        Text(body, fontSize = 13.sp, color = palette.textSecondary)
     }
 }

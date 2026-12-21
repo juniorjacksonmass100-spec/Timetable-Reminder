@@ -71,9 +71,12 @@ import com.example.data.model.AnnouncementEntity
 import com.example.data.model.TimetableItem
 import com.example.i18n.AppStrings
 import com.example.i18n.LocalAppStrings
+import androidx.compose.ui.graphics.lerp
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
+import com.example.ui.theme.AppThemeCatalog
 import com.example.ui.theme.LocalTimeThemePalette
+import com.example.ui.theme.TimeThemePalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -131,6 +134,7 @@ fun rememberStatusUpdatesState(
     onMarkAnnouncementRead: (String) -> Unit
 ): StatusUpdatesState {
     val strings = LocalAppStrings.current
+    val palette = LocalTimeThemePalette.current
     val context = LocalContext.current
     val prefs = remember(context) {
         context.getSharedPreferences(STATUS_PREFS_NAME, Context.MODE_PRIVATE)
@@ -148,7 +152,10 @@ fun rememberStatusUpdatesState(
         currentTimeStr,
         universityLabel,
         todayClassesViewed,
-        strings.languageCode
+        strings.languageCode,
+        palette.activeThemeId,
+        palette.isDark,
+        palette.primary
     ) {
         buildStatusCategories(
             announcements = announcements,
@@ -156,7 +163,8 @@ fun rememberStatusUpdatesState(
             currentTimeStr = currentTimeStr,
             universityLabel = universityLabel,
             todayClassesViewed = todayClassesViewed,
-            strings = strings
+            strings = strings,
+            palette = palette
         )
     }
 
@@ -208,10 +216,12 @@ fun StatusUpdatesQuickActionCard(
     Surface(
         color = palette.cardBackground,
         shape = RoundedCornerShape(AppRadii.md),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (hasUnread) accentColor.copy(alpha = 0.55f) else palette.cardBorder.copy(alpha = 0.45f)
-        ),
+        shadowElevation = if (palette.isDark) 0.dp else 2.dp,
+        border = when {
+            hasUnread -> BorderStroke(1.dp, accentColor.copy(alpha = 0.55f))
+            palette.isDark -> BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.45f))
+            else -> null
+        },
         modifier = modifier
             .height(84.dp)
             .clip(RoundedCornerShape(AppRadii.md))
@@ -287,7 +297,8 @@ fun StatusUpdatesCategoryDialog(
         Surface(
             color = palette.surface,
             shape = RoundedCornerShape(AppRadii.xl),
-            border = BorderStroke(1.dp, palette.cardStrokeBrush),
+            shadowElevation = if (palette.isDark) 0.dp else 6.dp,
+            border = if (palette.isDark) BorderStroke(1.dp, palette.cardStrokeBrush) else null,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 520.dp)
@@ -404,7 +415,7 @@ fun StatusUpdatesCategoryDialog(
                             .weight(0.8f)
                             .heightIn(min = 48.dp)
                     ) {
-                        Text(strings.close, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(strings.close, color = palette.onPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -556,29 +567,35 @@ private fun StatusCategoryBubble(
                     ),
                 contentAlignment = Alignment.Center
             ) {
+                val bubbleIconTint = if (!category.allViewed) {
+                    AppThemeCatalog.pickOnColor(category.ringColors.first())
+                } else {
+                    category.ringColors.first()
+                }
                 Icon(
                     imageVector = category.icon,
                     contentDescription = category.label,
-                    tint = if (!category.allViewed) Color.White else category.ringColors.first(),
+                    tint = bubbleIconTint,
                     modifier = Modifier.size(25.dp)
                 )
             }
 
             if (category.unreadCount > 0) {
+                val unreadBg = category.ringColors.first().takeIf { category.id == "urgent" } ?: badgeBg
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(2.dp)
                         .size(20.dp)
                         .clip(CircleShape)
-                        .background(category.ringColors.first().takeIf { category.id == "urgent" } ?: badgeBg),
+                        .background(unreadBg),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = category.unreadCount.coerceAtMost(9).toString(),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White
+                        color = AppThemeCatalog.pickOnColor(unreadBg)
                     )
                 }
             }
@@ -873,7 +890,7 @@ private fun StatusStoryViewerDialog(
                                     Icon(
                                         imageVector = currentCategory.icon,
                                         contentDescription = currentCategory.label,
-                                        tint = Color.White,
+                                        tint = AppThemeCatalog.pickOnColor(currentCategory.ringColors.first()),
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -938,7 +955,7 @@ private fun StatusStoryViewerDialog(
                                         text = currentSlide.badgeText,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = Color.White,
+                                        color = AppThemeCatalog.pickOnColor(currentCategory.ringColors.first()),
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
@@ -1102,13 +1119,14 @@ private fun StatusStoryViewerDialog(
     }
 }
 
-private fun buildStatusCategories(
+internal fun buildStatusCategories(
     announcements: List<AnnouncementEntity>,
     todayClasses: List<TimetableItem>,
     currentTimeStr: String,
     universityLabel: String,
     todayClassesViewed: Boolean,
-    strings: AppStrings
+    strings: AppStrings,
+    palette: TimeThemePalette
 ): List<StatusCategoryGroup> {
     val locale = if (strings.languageCode == "sw") Locale("sw", "TZ") else Locale.getDefault()
     val dateFmt = SimpleDateFormat("EEE, d MMM • HH:mm", locale)
@@ -1172,14 +1190,24 @@ private fun buildStatusCategories(
             )
         }
 
+        val themeBackdropDeep = lerp(palette.editorialSurfaceDeep, Color.Black, 0.20f)
+        val updatesRing = listOf(palette.primary, palette.accentGlow)
+        val updatesBackdrop = listOf(lerp(palette.editorialSurface, palette.primary, 0.28f), themeBackdropDeep)
+        val universityRing = listOf(palette.secondary, palette.primary)
+        val universityBackdrop = listOf(lerp(palette.editorialSurface, palette.secondary, 0.30f), themeBackdropDeep)
+        val generalRing = listOf(lerp(palette.accentGlow, palette.primary, 0.35f), palette.secondary)
+        val generalBackdrop = listOf(lerp(palette.editorialSurface, palette.accentGlow, 0.16f), themeBackdropDeep)
+        val todayRing = listOf(palette.primary, lerp(palette.primary, palette.accentGlow, 0.50f))
+        val todayBackdrop = listOf(palette.editorialSurface, palette.editorialSurfaceDeep)
+
         if (updates.isNotEmpty()) {
             add(
                 StatusCategoryGroup(
                     id = "updates",
                     label = strings.statusCategoryAppUpdates,
                     icon = Icons.Filled.SystemUpdate,
-                    ringColors = listOf(Color(0xFF6C5CE7), Color(0xFFA29BFE)),
-                    backdropColors = listOf(Color(0xFF2F2670), Color(0xFF151233)),
+                    ringColors = updatesRing,
+                    backdropColors = updatesBackdrop,
                     slides = updates.map { it.toSlide(strings.appUpdatesBadgeUpdate, isUpdate = true) }
                 )
             )
@@ -1192,8 +1220,8 @@ private fun buildStatusCategories(
                     id = "university",
                     label = strings.statusCategoryCampusNews(uniShort),
                     icon = Icons.Filled.School,
-                    ringColors = listOf(Color(0xFF00B894), Color(0xFF00CEC9)),
-                    backdropColors = listOf(Color(0xFF0B5345), Color(0xFF092421)),
+                    ringColors = universityRing,
+                    backdropColors = universityBackdrop,
                     slides = universityNews.map { it.toSlide("$uniShort • ${strings.noticeBadge}") }
                 )
             )
@@ -1205,8 +1233,8 @@ private fun buildStatusCategories(
                     id = "general",
                     label = strings.campusNewsTitle,
                     icon = Icons.Filled.Campaign,
-                    ringColors = listOf(Color(0xFFFF9F43), Color(0xFFEE5A24)),
-                    backdropColors = listOf(Color(0xFF6D3511), Color(0xFF231309)),
+                    ringColors = generalRing,
+                    backdropColors = generalBackdrop,
                     slides = generalNews.map { it.toSlide(strings.noticeBadge) }
                 )
             )
@@ -1257,8 +1285,8 @@ private fun buildStatusCategories(
                 id = "today",
                 label = strings.statusCategoryToday,
                 icon = Icons.Filled.EventAvailable,
-                ringColors = listOf(Color(0xFF0984E3), Color(0xFF00CEC9)),
-                backdropColors = listOf(Color(0xFF0C3E6E), Color(0xFF0B1A2B)),
+                ringColors = todayRing,
+                backdropColors = todayBackdrop,
                 slides = todaySlides
             )
         )

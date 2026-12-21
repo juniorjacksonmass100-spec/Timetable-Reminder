@@ -210,9 +210,9 @@ fun SettingsScreen(
                         ).forEach { (code, label) ->
                             val selected = profile.language.equals(code, ignoreCase = true)
                             Surface(
-                                color = if (selected) palette.primary else palette.surfaceVariant.copy(alpha = 0.55f),
+                                color = if (selected) palette.primary else palette.surfaceVariant.copy(alpha = 0.65f),
                                 shape = RoundedCornerShape(AppRadii.md),
-                                border = if (selected) null else BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.45f)),
+                                border = if (!selected && palette.isDark) BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.45f)) else null,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 50.dp)
@@ -229,7 +229,7 @@ fun SettingsScreen(
                                         Icon(
                                             imageVector = Icons.Default.CheckCircle,
                                             contentDescription = null,
-                                            tint = Color.White,
+                                            tint = palette.onPrimary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
@@ -238,7 +238,7 @@ fun SettingsScreen(
                                         text = label,
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Bold,
-                                        color = if (selected) Color.White else palette.textPrimary
+                                        color = if (selected) palette.onPrimary else palette.textPrimary
                                     )
                                 }
                             }
@@ -252,11 +252,11 @@ fun SettingsScreen(
                 val active = academicSettings.autoAcademicNotificationsEnabled
                 PremiumSurfaceCard(
                     containerColor = if (active) {
-                        palette.primaryContainer.copy(alpha = 0.85f)
+                        palette.primaryContainer
                     } else {
                         palette.cardBackground
                     },
-                    border = if (active) BorderStroke(1.dp, palette.primary.copy(alpha = 0.35f)) else null,
+                    border = if (active && palette.isDark) BorderStroke(1.dp, palette.cardBorder) else null,
                     contentPadding = 20.dp
                 ) {
                     Row(
@@ -280,11 +280,7 @@ fun SettingsScreen(
                                     else "Automatic academic notifications are stopped"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = if (active) {
-                                    palette.onPrimaryContainer.copy(alpha = 0.8f)
-                                } else {
-                                    palette.textSecondary
-                                },
+                                color = palette.textSecondary,
                                 modifier = Modifier.padding(top = 4.dp)
                             )
                         }
@@ -293,7 +289,7 @@ fun SettingsScreen(
                             checked = active,
                             onCheckedChange = { viewModel.toggleAutoAcademicNotifications(it) },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
+                                checkedThumbColor = palette.onPrimary,
                                 checkedTrackColor = palette.primary
                             ),
                             modifier = Modifier.testTag("toggle_auto_academic_notifications")
@@ -302,7 +298,7 @@ fun SettingsScreen(
 
                     if (active) {
                         Spacer(modifier = Modifier.height(16.dp))
-                        HorizontalDivider(color = palette.onPrimaryContainer.copy(alpha = 0.2f))
+                        HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.16f))
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Text(
@@ -414,14 +410,14 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Default.NotificationsActive,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = palette.onPrimary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = strings.settingsTestNotification,
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = palette.onPrimary,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -763,9 +759,9 @@ fun SettingsScreen(
                         ).forEach { (mode, label, modeIcon) ->
                             val isSelected = profile.themeMode == mode
                             Surface(
-                                color = if (isSelected) palette.primary else palette.surfaceVariant.copy(alpha = 0.55f),
+                                color = if (isSelected) palette.primary else palette.surfaceVariant.copy(alpha = 0.65f),
                                 shape = RoundedCornerShape(AppRadii.sm),
-                                border = if (isSelected) null else BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.45f)),
+                                border = if (!isSelected && palette.isDark) BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.45f)) else null,
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
@@ -780,7 +776,7 @@ fun SettingsScreen(
                                     Icon(
                                         imageVector = modeIcon,
                                         contentDescription = null,
-                                        tint = if (isSelected) Color.White else palette.textSecondary,
+                                        tint = if (isSelected) palette.onPrimary else palette.textSecondary,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
@@ -788,7 +784,7 @@ fun SettingsScreen(
                                         text = label,
                                         fontSize = 11.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                        color = if (isSelected) Color.White else palette.textPrimary,
+                                        color = if (isSelected) palette.onPrimary else palette.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -843,9 +839,9 @@ fun SettingsScreen(
                         palette.primary
                     }
                     Surface(
-                        color = palette.surfaceVariant.copy(alpha = 0.45f),
+                        color = palette.surfaceVariant.copy(alpha = 0.55f),
                         shape = RoundedCornerShape(AppRadii.sm),
-                        border = BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.35f)),
+                        border = if (palette.isDark) BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.35f)) else null,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -1451,6 +1447,7 @@ private fun TimingToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     textColor: Color
 ) {
+    val palette = LocalTimeThemePalette.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1460,11 +1457,16 @@ private fun TimingToggleRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(text = label, fontWeight = FontWeight.Medium, fontSize = 13.sp, color = textColor)
-            Text(text = subtext, fontSize = 11.sp, color = textColor.copy(alpha = 0.75f))
+            Text(text = subtext, fontSize = 11.sp, color = palette.textSecondary)
         }
         Checkbox(
             checked = checked,
-            onCheckedChange = onCheckedChange
+            onCheckedChange = onCheckedChange,
+            colors = CheckboxDefaults.colors(
+                checkedColor = palette.primary,
+                checkmarkColor = palette.onPrimary,
+                uncheckedColor = palette.textSecondary.copy(alpha = 0.7f)
+            )
         )
     }
 }
@@ -1557,8 +1559,11 @@ private fun ReliabilityStatusRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(AppRadii.sm))
-            .background(palette.surfaceVariant.copy(alpha = 0.45f))
-            .border(1.dp, palette.cardBorder.copy(alpha = 0.25f), RoundedCornerShape(AppRadii.sm))
+            .background(palette.surfaceVariant.copy(alpha = 0.55f))
+            .then(
+                if (palette.isDark) Modifier.border(1.dp, palette.cardBorder.copy(alpha = 0.25f), RoundedCornerShape(AppRadii.sm))
+                else Modifier
+            )
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(

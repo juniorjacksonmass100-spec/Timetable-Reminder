@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -139,6 +140,12 @@ class MainActivity : FragmentActivity() {
 
             val appStrings = remember(profile.language) { stringsFor(profile.language) }
             val isSw = appStrings.languageCode == "sw"
+
+            LaunchedEffect(palette.isDark) {
+                val controller = WindowInsetsControllerCompat(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !palette.isDark
+                controller.isAppearanceLightNavigationBars = !palette.isDark
+            }
 
             var showMoreStatusUpdates by remember { mutableStateOf(false) }
             var showMoreNewsSheet by remember { mutableStateOf(false) }
@@ -721,7 +728,7 @@ class MainActivity : FragmentActivity() {
                                             } else {
                                                 appStrings.updatesUpdateNow
                                             },
-                                            color = Color.White,
+                                            color = palette.onPrimary,
                                             fontWeight = FontWeight.Bold
                                         )
                                     }

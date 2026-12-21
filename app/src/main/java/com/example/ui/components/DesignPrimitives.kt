@@ -88,16 +88,19 @@ fun PremiumSurfaceCard(
     val palette = LocalTimeThemePalette.current
     val perf = LocalDevicePerformance.current
     val resolvedContainer = containerColor ?: palette.cardBackground
-    val resolvedBorder = border ?: if (palette.isGlassMode) {
-        BorderStroke(1.dp, palette.cardStrokeBrush)
+    val resolvedBorder = border ?: if (palette.isDark) {
+        if (palette.isGlassMode) {
+            BorderStroke(1.dp, palette.cardStrokeBrush)
+        } else {
+            BorderStroke(1.dp, palette.cardBorder)
+        }
     } else {
-        BorderStroke(1.dp, palette.cardBorder)
+        null
     }
     val elevation = elevationOverride ?: when {
         palette.isDark -> 0.dp
         perf.isLowEndDevice -> 0.dp
-        palette.isGlassMode -> 0.dp // Specular rim lifts glass cleanly without muddy drop shadows
-        else -> 1.5.dp
+        else -> 2.dp
     }
 
     val cardModifier = if (onClick != null) {
@@ -300,7 +303,7 @@ fun GradientPrimaryButton(
     enabled: Boolean = true,
     shape: Shape = RoundedCornerShape(AppRadii.md),
     containerColor: Color? = null,
-    contentColor: Color = Color.White,
+    contentColor: Color? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
     content: @Composable RowScope.() -> Unit
 ) {
@@ -314,6 +317,7 @@ fun GradientPrimaryButton(
         label = "cta_press"
     )
     val resolvedContainer = containerColor ?: palette.primary
+    val resolvedContent = contentColor ?: palette.onPrimary
 
     Button(
         onClick = onClick,
@@ -322,7 +326,7 @@ fun GradientPrimaryButton(
         shape = shape,
         colors = ButtonDefaults.buttonColors(
             containerColor = resolvedContainer,
-            contentColor = contentColor,
+            contentColor = resolvedContent,
             disabledContainerColor = palette.surfaceVariant.copy(alpha = 0.75f),
             disabledContentColor = palette.textSecondary
         ),
@@ -350,11 +354,12 @@ fun StatusPill(
     filled: Boolean = false,
     contentColor: Color? = null
 ) {
-    val resolvedTextColor = contentColor ?: if (filled) Color.White else accentColor
+    val palette = LocalTimeThemePalette.current
+    val resolvedTextColor = contentColor ?: if (filled) palette.onPrimary else accentColor
     Surface(
         color = if (filled) accentColor else accentColor.copy(alpha = 0.14f),
         shape = RoundedCornerShape(AppRadii.sm),
-        border = if (filled) null else BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
+        border = if (filled || !palette.isDark) null else BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
         modifier = modifier
     ) {
         Text(
@@ -474,7 +479,7 @@ fun PremiumEmptyStateCard(
                     Text(
                         text = ctaLabel,
                         style = MaterialTheme.typography.labelLarge,
-                        color = Color.White,
+                        color = palette.onPrimary,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -527,10 +532,11 @@ fun ThemeStyleSelectorRow(
             Surface(
                 color = if (isSelected) palette.primaryContainer else palette.surfaceVariant.copy(alpha = 0.55f),
                 shape = shape,
-                border = BorderStroke(
-                    width = if (isSelected) 1.5.dp else 1.dp,
-                    color = if (isSelected) palette.accentText else palette.cardBorder
-                ),
+                border = when {
+                    isSelected -> BorderStroke(1.5.dp, palette.accentText)
+                    palette.isDark -> BorderStroke(1.dp, palette.cardBorder)
+                    else -> null
+                },
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 52.dp)

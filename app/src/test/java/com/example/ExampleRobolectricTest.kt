@@ -3064,6 +3064,120 @@ class ExampleRobolectricTest {
         )
         assertTrue(blackGoldDark.onPrimary != androidx.compose.ui.graphics.Color.White)
     }
+
+    @Test
+    fun `all themes use opaque primaryContainer borderless light cards and higher dock opacity`() {
+        com.example.ui.theme.AppThemeCatalog.allPresets.forEach { preset ->
+            listOf(true, false).forEach { isDark ->
+                val p = com.example.ui.theme.AppThemeCatalog.resolvePalette(
+                    selectedThemeId = preset.id,
+                    category = com.example.ui.theme.TimeCategory.AFTERNOON,
+                    isDark = isDark,
+                    isGlassMode = true,
+                    legacyStyle = preset.baseStyle
+                )
+                assertEquals("primaryContainer must be opaque for ${preset.id}", 1f, p.primaryContainer.alpha, 0.001f)
+                val l1 = maxOf(
+                    androidx.core.graphics.ColorUtils.calculateLuminance(android.graphics.Color.argb(255, (p.primaryContainer.red * 255).toInt(), (p.primaryContainer.green * 255).toInt(), (p.primaryContainer.blue * 255).toInt())),
+                    androidx.core.graphics.ColorUtils.calculateLuminance(android.graphics.Color.argb(255, (p.onPrimaryContainer.red * 255).toInt(), (p.onPrimaryContainer.green * 255).toInt(), (p.onPrimaryContainer.blue * 255).toInt()))
+                )
+                val l2 = minOf(
+                    androidx.core.graphics.ColorUtils.calculateLuminance(android.graphics.Color.argb(255, (p.primaryContainer.red * 255).toInt(), (p.primaryContainer.green * 255).toInt(), (p.primaryContainer.blue * 255).toInt())),
+                    androidx.core.graphics.ColorUtils.calculateLuminance(android.graphics.Color.argb(255, (p.onPrimaryContainer.red * 255).toInt(), (p.onPrimaryContainer.green * 255).toInt(), (p.onPrimaryContainer.blue * 255).toInt()))
+                )
+                val contrast = (l1 + 0.05) / (l2 + 0.05)
+                assertTrue("Contrast too low ($contrast) for ${preset.id} dark=$isDark", contrast >= 4.5)
+                assertTrue("dockSurfaceColor alpha too low for ${preset.id}", p.dockSurfaceColor.alpha >= 0.89f)
+                if (isDark) {
+                    assertTrue("Dark mode should keep subtle rim border for ${preset.id}", p.cardBorder.alpha > 0f)
+                } else {
+                    assertEquals("Light mode should be borderless for ${preset.id}", 0f, p.cardBorder.alpha, 0.001f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `status updates follow active theme while keeping urgent strictly red`() {
+        val announcements = listOf(
+            com.example.data.model.AnnouncementEntity(
+                id = "urg_1",
+                title = "Urgent Alert",
+                message = "Venue changed",
+                priority = "URGENT"
+            ),
+            com.example.data.model.AnnouncementEntity(
+                id = "update_2",
+                title = "App update v2",
+                message = "New features",
+                priority = "NORMAL"
+            )
+        )
+        val strings = com.example.i18n.stringsFor("en")
+        val ocean = com.example.ui.theme.AppThemeCatalog.resolvePalette(
+            selectedThemeId = com.example.ui.theme.AppThemeCatalog.KEY_OCEAN_AURORA,
+            category = com.example.ui.theme.TimeCategory.MORNING,
+            isDark = true,
+            isGlassMode = true,
+            legacyStyle = com.example.ui.theme.ThemeStyle.GENTS
+        )
+        val sand = com.example.ui.theme.AppThemeCatalog.resolvePalette(
+            selectedThemeId = com.example.ui.theme.AppThemeCatalog.KEY_WARM_SAND,
+            category = com.example.ui.theme.TimeCategory.MORNING,
+            isDark = false,
+            isGlassMode = true,
+            legacyStyle = com.example.ui.theme.ThemeStyle.CLASSIC
+        )
+
+        val oceanCats = com.example.ui.components.buildStatusCategories(
+            announcements = announcements,
+            todayClasses = emptyList(),
+            currentTimeStr = "09:00",
+            universityLabel = "IFM",
+            todayClassesViewed = false,
+            strings = strings,
+            palette = ocean
+        )
+        val sandCats = com.example.ui.components.buildStatusCategories(
+            announcements = announcements,
+            todayClasses = emptyList(),
+            currentTimeStr = "09:00",
+            universityLabel = "IFM",
+            todayClassesViewed = false,
+            strings = strings,
+            palette = sand
+        )
+
+        val oceanUrgent = oceanCats.first { it.id == "urgent" }
+        val sandUrgent = sandCats.first { it.id == "urgent" }
+        assertEquals(oceanUrgent.ringColors, sandUrgent.ringColors)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFF4757), oceanUrgent.ringColors.first())
+
+        val oceanUpdates = oceanCats.first { it.id == "updates" }
+        val sandUpdates = sandCats.first { it.id == "updates" }
+        assertTrue(oceanUpdates.ringColors != sandUpdates.ringColors)
+        assertEquals(ocean.primary, oceanUpdates.ringColors.first())
+        assertEquals(sand.primary, sandUpdates.ringColors.first())
+    }
+
+    @Test
+    fun `iphone notes date bucketing groups pinned today previous 7 days and earlier`() {
+        val now = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.MAY, 15, 14, 0, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val pinned = com.example.data.model.StudyNoteEntity(id = "n1", title = "Pinned", isPinned = true, updatedAtMillis = now - 20L * 86_400_000L)
+        val today = com.example.data.model.StudyNoteEntity(id = "n2", title = "Today", updatedAtMillis = now - 3_600_000L)
+        val prev7 = com.example.data.model.StudyNoteEntity(id = "n3", title = "Week", updatedAtMillis = now - 3L * 86_400_000L)
+        val earlier = com.example.data.model.StudyNoteEntity(id = "n4", title = "Old", updatedAtMillis = now - 14L * 86_400_000L)
+
+        val grouped = com.example.ui.screens.groupNotesByDateBucket(listOf(earlier, prev7, pinned, today), nowMillis = now)
+        assertEquals(4, grouped.size)
+        assertEquals(com.example.ui.screens.NoteDateBucket.PINNED, grouped[0].first)
+        assertEquals(com.example.ui.screens.NoteDateBucket.TODAY, grouped[1].first)
+        assertEquals(com.example.ui.screens.NoteDateBucket.PREVIOUS_7_DAYS, grouped[2].first)
+        assertEquals(com.example.ui.screens.NoteDateBucket.EARLIER, grouped[3].first)
+    }
 }
 
 
