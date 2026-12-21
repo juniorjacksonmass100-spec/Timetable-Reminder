@@ -321,23 +321,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _currentCategory = MutableStateFlow(TimeThemeEngine.getCurrentCategory())
     val currentCategory: StateFlow<TimeCategory> = _currentCategory.asStateFlow()
 
+    private val _selectedThemeId = MutableStateFlow(
+        com.example.data.ThemeExperiencePrefs.getSelectedThemeId(application)
+    )
+    val selectedThemeId: StateFlow<String> = _selectedThemeId.asStateFlow()
+
+    private val _isGlassMode = MutableStateFlow(
+        com.example.data.ThemeExperiencePrefs.isGlassModeEnabled(application)
+    )
+    val isGlassMode: StateFlow<Boolean> = _isGlassMode.asStateFlow()
+
     val activePalette: StateFlow<TimeThemePalette> = combine(
         userProfile,
-        _currentCategory
-    ) { profile, category ->
-        val style = ThemeStyle.parse(profile.themeStyle)
-        when (profile.themeMode) {
-            "PERMANENT_LIGHT" -> getThemePaletteForTime(category, isDark = false, themeStyle = style)
-            "PERMANENT_DARK" -> getThemePaletteForTime(category, isDark = true, themeStyle = style)
-            else -> {
-                val isNightOrDawn = category == TimeCategory.NIGHT || category == TimeCategory.DAWN
-                getThemePaletteForTime(category, isDark = isNightOrDawn, themeStyle = style)
-            }
+        _currentCategory,
+        _selectedThemeId,
+        _isGlassMode
+    ) { profile, category, themeId, glassEnabled ->
+        val legacyStyle = ThemeStyle.parse(profile.themeStyle)
+        val isDark = when (profile.themeMode) {
+            "PERMANENT_LIGHT" -> false
+            "PERMANENT_DARK" -> true
+            else -> category == TimeCategory.NIGHT || category == TimeCategory.DAWN
         }
+        com.example.ui.theme.AppThemeCatalog.resolvePalette(
+            selectedThemeId = themeId,
+            category = category,
+            isDark = isDark,
+            isGlassMode = glassEnabled,
+            legacyStyle = legacyStyle
+        )
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
-        getThemePaletteForTime(TimeThemeEngine.getCurrentCategory(), isDark = true, themeStyle = ThemeStyle.GENTS)
+        com.example.ui.theme.AppThemeCatalog.resolvePalette(
+            selectedThemeId = com.example.data.ThemeExperiencePrefs.getSelectedThemeId(application),
+            category = TimeThemeEngine.getCurrentCategory(),
+            isDark = true,
+            isGlassMode = com.example.data.ThemeExperiencePrefs.isGlassModeEnabled(application),
+            legacyStyle = ThemeStyle.GENTS
+        )
     )
 
     private val _currentPlayingSound = MutableStateFlow<String?>(null)
@@ -1020,8 +1042,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setThemeStyle(style: String) {
         viewModelScope.launch {
             val normalized = ThemeStyle.parse(style).key
+            com.example.data.ThemeExperiencePrefs.setSelectedThemeId(getApplication(), "")
+            _selectedThemeId.value = ""
             repository.saveUserProfile(userProfile.value.copy(themeStyle = normalized))
         }
+    }
+
+    fun selectThemePreset(themeId: String) {
+        val clean = themeId.trim().uppercase()
+        com.example.data.ThemeExperiencePrefs.setSelectedThemeId(getApplication(), clean)
+        _selectedThemeId.value = clean
+        val preset = com.example.ui.theme.AppThemeCatalog.findPreset(clean)
+        if (preset != null) {
+            viewModelScope.launch {
+                repository.saveUserProfile(userProfile.value.copy(themeStyle = preset.baseStyle.key))
+            }
+        }
+    }
+
+    fun setGlassMode(enabled: Boolean) {
+        com.example.data.ThemeExperiencePrefs.setGlassModeEnabled(getApplication(), enabled)
+        _isGlassMode.value = enabled
     }
 
     fun setReducedMotion(enabled: Boolean) {

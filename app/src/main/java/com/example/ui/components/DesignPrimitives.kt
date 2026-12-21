@@ -88,8 +88,17 @@ fun PremiumSurfaceCard(
     val palette = LocalTimeThemePalette.current
     val perf = LocalDevicePerformance.current
     val resolvedContainer = containerColor ?: palette.cardBackground
-    val resolvedBorder = border ?: BorderStroke(1.dp, palette.cardBorder)
-    val elevation = elevationOverride ?: if (!palette.isDark && !perf.isLowEndDevice) 1.5.dp else 0.dp
+    val resolvedBorder = border ?: if (palette.isGlassMode) {
+        BorderStroke(1.dp, palette.cardStrokeBrush)
+    } else {
+        BorderStroke(1.dp, palette.cardBorder)
+    }
+    val elevation = elevationOverride ?: when {
+        palette.isDark -> 0.dp
+        perf.isLowEndDevice -> 0.dp
+        palette.isGlassMode -> 0.dp // Specular rim lifts glass cleanly without muddy drop shadows
+        else -> 1.5.dp
+    }
 
     val cardModifier = if (onClick != null) {
         modifier
@@ -113,6 +122,41 @@ fun PremiumSurfaceCard(
                 .padding(contentPadding),
             content = content
         )
+    }
+}
+
+/**
+ * Reusable glowing rounded pill progress bar matching the active theme's Liquid Glass gradient.
+ */
+@Composable
+fun GlowingPillProgressBar(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    height: Dp = 8.dp
+) {
+    val palette = LocalTimeThemePalette.current
+    val clamped = progress.coerceIn(0f, 1f)
+    val trackColor = if (palette.isDark) {
+        Color.White.copy(alpha = 0.12f)
+    } else {
+        palette.primary.copy(alpha = 0.12f)
+    }
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RoundedCornerShape(AppRadii.full))
+            .background(trackColor)
+    ) {
+        if (clamped > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .height(height)
+                    .clip(RoundedCornerShape(AppRadii.full))
+                    .background(palette.progressBrush)
+            )
+        }
     }
 }
 

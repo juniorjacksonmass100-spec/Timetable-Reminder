@@ -18,11 +18,11 @@ fun StudySyncTheme(
     val colorScheme = if (palette.isDark) {
         darkColorScheme(
             primary = palette.primary,
-            onPrimary = Color.White,
+            onPrimary = palette.onPrimary,
             primaryContainer = palette.primaryContainer,
             onPrimaryContainer = palette.onPrimaryContainer,
             secondary = palette.secondary,
-            onSecondary = Color.White,
+            onSecondary = palette.onPrimary,
             background = palette.background,
             onBackground = palette.textPrimary,
             surface = palette.surface,
@@ -37,7 +37,7 @@ fun StudySyncTheme(
     } else {
         lightColorScheme(
             primary = palette.primary,
-            onPrimary = Color.White,
+            onPrimary = palette.onPrimary,
             primaryContainer = palette.primaryContainer,
             onPrimaryContainer = palette.onPrimaryContainer,
             secondary = palette.secondary,

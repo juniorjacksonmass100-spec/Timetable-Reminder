@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.graphics.Bitmap
 import android.os.Build
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -38,7 +41,7 @@ fun StudySyncBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.background)
+            .background(palette.gradientBrush)
     ) {
         val customBg = profile.customBackgroundUri
         val usingWallpaper = !customBg.isNullOrEmpty()
@@ -116,19 +119,54 @@ fun StudySyncBackground(
             }
         }
 
-        // Apply a legibility scrim only when a custom wallpaper is active; default canvas stays crisp and flat.
         if (renderedWallpaper) {
-            val scrimColor = remember(palette.isDark, perf.allowHardwareBlur, profile.backgroundBlur) {
-                val blurBoost = if (!perf.allowHardwareBlur && profile.backgroundBlur > 2f) 0.10f else 0f
-                val alpha = ((if (palette.isDark) 0.62f else 0.44f) + blurBoost).coerceIn(0f, 0.85f)
-                if (palette.isDark) Color(0xFF080A10).copy(alpha = alpha)
-                else Color(0xFFF6F8FC).copy(alpha = alpha)
-            }
+            // Apply a legibility scrim when a custom wallpaper is active.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(scrimColor)
+                    .background(
+                        if (palette.isDark) {
+                            Color.Black.copy(alpha = 0.50f)
+                        } else {
+                            Color.White.copy(alpha = 0.42f)
+                        }
+                    )
             )
+        } else {
+            // Atmospheric Liquid Glass top radial spotlight + soft lower depth glow
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val topCenter = Offset(size.width * 0.5f, size.height * 0.04f)
+                val topRadius = size.maxDimension * 0.54f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0f to palette.spotlightColor,
+                            0.55f to palette.spotlightColor.copy(alpha = palette.spotlightColor.alpha * 0.30f),
+                            1f to Color.Transparent
+                        ),
+                        center = topCenter,
+                        radius = topRadius
+                    ),
+                    radius = topRadius,
+                    center = topCenter
+                )
+                if (palette.isGlassMode) {
+                    val accentCenter = Offset(size.width * 0.88f, size.height * 0.62f)
+                    val accentRadius = size.minDimension * 0.72f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0f to palette.accentGlow.copy(alpha = if (palette.isDark) 0.12f else 0.10f),
+                                1f to Color.Transparent
+                            ),
+                            center = accentCenter,
+                            radius = accentRadius
+                        ),
+                        radius = accentRadius,
+                        center = accentCenter
+                    )
+                }
+            }
         }
 
         content()

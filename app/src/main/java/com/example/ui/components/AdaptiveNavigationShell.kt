@@ -22,7 +22,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -233,108 +235,159 @@ private fun FloatingBottomNavBar(
 ) {
     val palette = LocalTimeThemePalette.current
     val perf = LocalDevicePerformance.current
-    val surfaceColor = if (palette.isDark) {
-        palette.editorialSurfaceDeep.copy(alpha = 0.96f)
+    val surfaceColor = palette.dockSurfaceColor
+    val dockBorder = if (palette.isGlassMode) {
+        BorderStroke(1.2.dp, palette.cardStrokeBrush)
     } else {
-        Color.White
+        BorderStroke(1.dp, palette.cardBorder)
     }
-    val borderColor = if (palette.isDark) {
-        Color.White.copy(alpha = 0.12f)
-    } else {
-        palette.cardBorder
-    }
-    val activeAccent = if (palette.isDark) palette.editorialAccent else palette.primary
+    val activeAccent = if (palette.isDark) palette.accentText else palette.primary
+    val activeLensFill = if (palette.isDark) palette.primary else palette.primary
+    val activeLensIconTint = palette.onPrimary
 
-    Surface(
-        color = surfaceColor,
-        shape = RoundedCornerShape(AppRadii.xl),
-        border = BorderStroke(1.dp, borderColor),
-        shadowElevation = if (perf.isLowEndDevice) 2.dp else 8.dp,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp)
+    Box(modifier = modifier.fillMaxWidth()) {
+        // Subtle frosted backdrop sheen beneath the dock on glass mode
+        if (palette.isGlassMode && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && perf.allowHardwareBlur) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(horizontal = 10.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(AppRadii.full))
+                    .background(palette.spotlightColor.copy(alpha = if (palette.isDark) 0.20f else 0.14f))
+            )
+        }
+
+        Surface(
+            color = surfaceColor,
+            shape = RoundedCornerShape(AppRadii.full),
+            border = dockBorder,
+            shadowElevation = if (perf.isLowEndDevice) 2.dp else if (palette.isGlassMode) 12.dp else 6.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            items.forEach { item ->
-                val isSelected = if (item.screen != null) {
-                    currentScreen == item.screen
-                } else {
-                    isMoreActive
-                }
-
-                val pillBg by animateColorAsState(
-                    targetValue = if (isSelected) {
-                        activeAccent.copy(alpha = if (palette.isDark) 0.16f else 0.10f)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
+            ) {
+                items.forEach { item ->
+                    val isSelected = if (item.screen != null) {
+                        currentScreen == item.screen
                     } else {
-                        Color.Transparent
-                    },
-                    animationSpec = tween(durationMillis = perf.transitionDurationMs),
-                    label = "nav_pill_bg_${item.id}"
-                )
-                val tintColor by animateColorAsState(
-                    targetValue = if (isSelected) activeAccent else palette.textSecondary,
-                    animationSpec = tween(durationMillis = perf.transitionDurationMs),
-                    label = "nav_tint_${item.id}"
-                )
+                        isMoreActive
+                    }
 
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 52.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(pillBg)
-                        .clickable {
-                            if (item.screen != null) onSelectScreen(item.screen) else onOpenMore()
-                        }
-                        .padding(horizontal = 4.dp, vertical = 6.dp)
-                        .testTag("nav_bar_${item.id}")
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                    val lensScale by androidx.compose.animation.core.animateFloatAsState(
+                        targetValue = if (isSelected) 1f else 0.85f,
+                        animationSpec = androidx.compose.animation.core.spring(
+                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                        ),
+                        label = "dock_lens_scale_${item.id}"
+                    )
+                    val tintColor by animateColorAsState(
+                        targetValue = if (isSelected) {
+                            if (palette.isGlassMode) activeLensIconTint else activeAccent
+                        } else {
+                            palette.textSecondary
+                        },
+                        animationSpec = tween(durationMillis = perf.transitionDurationMs),
+                        label = "nav_tint_${item.id}"
+                    )
+                    val labelColor by animateColorAsState(
+                        targetValue = if (isSelected) activeAccent else palette.textSecondary,
+                        animationSpec = tween(durationMillis = perf.transitionDurationMs),
+                        label = "nav_label_${item.id}"
+                    )
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(AppRadii.full))
+                            .clickable {
+                                if (item.screen != null) onSelectScreen(item.screen) else onOpenMore()
+                            }
+                            .padding(horizontal = 2.dp, vertical = 2.dp)
+                            .testTag("nav_bar_${item.id}")
                     ) {
-                        Box(contentAlignment = Alignment.TopEnd) {
-                            Icon(
-                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                                contentDescription = item.label,
-                                tint = tintColor,
-                                modifier = Modifier.size(22.dp)
-                            )
-                            if (item.badgeText != null) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                // Glowing circular active-tab lens in Liquid Glass mode
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .offset(x = 8.dp, y = (-4).dp)
-                                        .defaultMinSize(minWidth = 15.dp, minHeight = 15.dp)
+                                        .size(38.dp)
+                                        .graphicsLayer {
+                                            scaleX = lensScale
+                                            scaleY = lensScale
+                                        }
                                         .clip(CircleShape)
-                                        .background(item.badgeColor)
-                                        .padding(horizontal = 4.dp)
+                                        .then(
+                                            if (isSelected && palette.isGlassMode) {
+                                                Modifier
+                                                    .background(
+                                                        Brush.verticalGradient(
+                                                            listOf(
+                                                                palette.accentGlow.copy(alpha = 0.85f),
+                                                                activeLensFill
+                                                            )
+                                                        )
+                                                    )
+                                                    .border(
+                                                        width = 1.dp,
+                                                        color = Color.White.copy(alpha = if (palette.isDark) 0.45f else 0.72f),
+                                                        shape = CircleShape
+                                                    )
+                                            } else if (isSelected) {
+                                                Modifier.background(activeAccent.copy(alpha = if (palette.isDark) 0.16f else 0.12f))
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
                                 ) {
-                                    Text(
-                                        text = item.badgeText,
-                                        color = Color.White,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1
+                                    Icon(
+                                        imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                        contentDescription = item.label,
+                                        tint = tintColor,
+                                        modifier = Modifier.size(21.dp)
                                     )
                                 }
+                                if (item.badgeText != null) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .offset(x = 4.dp, y = (-2).dp)
+                                            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                                            .clip(CircleShape)
+                                            .background(item.badgeColor)
+                                            .padding(horizontal = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = item.badgeText,
+                                            color = Color.White,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = labelColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = item.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            color = tintColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }

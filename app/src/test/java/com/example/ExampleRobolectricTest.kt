@@ -3018,6 +3018,52 @@ class ExampleRobolectricTest {
         val unwrapped = com.example.domain.MarkdownLiteHelper.applyInlineFormat(wrapped, "__", "underline")
         assertEquals("Hello world", unwrapped.text)
     }
+
+    @Test
+    fun `theme catalog resolves all 10 themes in light and dark modes with safe contrast and glass toggle`() {
+        val presets = com.example.ui.theme.AppThemeCatalog.allPresets
+        assertEquals(10, presets.size)
+        assertTrue(com.example.ui.theme.AppThemeCatalog.presetsForGroup(com.example.ui.theme.ThemeGroup.SUBTLE).isNotEmpty())
+        assertTrue(com.example.ui.theme.AppThemeCatalog.presetsForGroup(com.example.ui.theme.ThemeGroup.GRADIENT).isNotEmpty())
+        assertTrue(com.example.ui.theme.AppThemeCatalog.presetsForGroup(com.example.ui.theme.ThemeGroup.PREMIUM).isNotEmpty())
+
+        presets.forEach { preset ->
+            listOf(true, false).forEach { isDark ->
+                val glass = com.example.ui.theme.AppThemeCatalog.resolvePalette(
+                    selectedThemeId = preset.id,
+                    category = com.example.ui.theme.TimeCategory.MORNING,
+                    isDark = isDark,
+                    isGlassMode = true,
+                    legacyStyle = preset.baseStyle
+                )
+                val solid = com.example.ui.theme.AppThemeCatalog.resolvePalette(
+                    selectedThemeId = preset.id,
+                    category = com.example.ui.theme.TimeCategory.MORNING,
+                    isDark = isDark,
+                    isGlassMode = false,
+                    legacyStyle = preset.baseStyle
+                )
+                assertTrue(glass.isGlassMode)
+                org.junit.Assert.assertFalse(solid.isGlassMode)
+                assertEquals(preset.id, glass.activeThemeId)
+                assertTrue(
+                    "Glass card should be translucent for ${preset.id} dark=$isDark",
+                    glass.cardBackground.alpha < solid.cardBackground.alpha
+                )
+                assertEquals(1f, solid.cardBackground.alpha, 0.001f)
+            }
+        }
+
+        // Bright gold dark-mode primary must receive dark foreground ink (not unreadable white)
+        val blackGoldDark = com.example.ui.theme.AppThemeCatalog.resolvePalette(
+            selectedThemeId = com.example.ui.theme.AppThemeCatalog.KEY_BLACK_GOLD,
+            category = com.example.ui.theme.TimeCategory.NIGHT,
+            isDark = true,
+            isGlassMode = true,
+            legacyStyle = com.example.ui.theme.ThemeStyle.GENTS
+        )
+        assertTrue(blackGoldDark.onPrimary != androidx.compose.ui.graphics.Color.White)
+    }
 }
 
 

@@ -464,14 +464,9 @@ private fun RoutineConsistencyCard(
                 )
             }
 
-            LinearProgressIndicator(
-                progress = { (routinePercentage / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(AppRadii.full)),
-                color = palette.primary,
-                trackColor = palette.primary.copy(alpha = 0.18f)
+            com.example.ui.components.GlowingPillProgressBar(
+                progress = (routinePercentage / 100f).coerceIn(0f, 1f),
+                height = 9.dp
             )
 
             Row(
@@ -551,14 +546,9 @@ private fun FocusStudyStatsCard(
                 )
             }
 
-            LinearProgressIndicator(
-                progress = { (focusProgressPct / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(AppRadii.full)),
-                color = AppStatusColors.Success,
-                trackColor = AppStatusColors.Success.copy(alpha = 0.18f)
+            com.example.ui.components.GlowingPillProgressBar(
+                progress = (focusProgressPct / 100f).coerceIn(0f, 1f),
+                height = 9.dp
             )
         }
     }
@@ -675,14 +665,9 @@ private fun MetricProgressCard(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        LinearProgressIndicator(
-            progress = { (percentage / 100f).coerceIn(0f, 1f) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(AppRadii.full)),
-            color = palette.primary,
-            trackColor = palette.primary.copy(alpha = 0.18f)
+        com.example.ui.components.GlowingPillProgressBar(
+            progress = (percentage / 100f).coerceIn(0f, 1f),
+            height = 9.dp
         )
     }
 }

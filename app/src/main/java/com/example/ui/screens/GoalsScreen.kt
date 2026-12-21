@@ -334,12 +334,19 @@ private fun GoalCard(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = { progress },
-                color = if (goal.isCompleted) AppStatusColors.Success else palette.primary,
-                trackColor = palette.primary.copy(alpha = 0.14f),
-                modifier = Modifier.fillMaxWidth().height(7.dp)
-            )
+            if (goal.isCompleted) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    color = AppStatusColors.Success,
+                    trackColor = AppStatusColors.Success.copy(alpha = 0.16f),
+                    modifier = Modifier.fillMaxWidth().height(8.dp)
+                )
+            } else {
+                com.example.ui.components.GlowingPillProgressBar(
+                    progress = progress,
+                    height = 8.dp
+                )
+            }
             if (milestones.isNotEmpty() && !goal.isCompleted) {
                 Spacer(Modifier.height(8.dp))
                 milestones.take(4).forEach { ms ->

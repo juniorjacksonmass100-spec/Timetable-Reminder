@@ -65,7 +65,15 @@ data class TimeThemePalette(
     val editorialAccent: Color = Color(0xFFE5B93C),
     val onEditorialAccent: Color = Color(0xFF0B1F3A),
     val onEditorialPrimary: Color = Color(0xFFF8FAFC),
-    val onEditorialSecondary: Color = Color(0xFFCBD5E1)
+    val onEditorialSecondary: Color = Color(0xFFCBD5E1),
+    // Liquid Glass & Theme Gallery tokens
+    val onPrimary: Color = Color.White,
+    val spotlightColor: Color = primary.copy(alpha = if (isDark) 0.24f else 0.14f),
+    val glassHighlight: Color = if (isDark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.85f),
+    val isGlassMode: Boolean = true,
+    val progressBrush: Brush = Brush.horizontalGradient(listOf(primary, accentGlow)),
+    val dockSurfaceColor: Color = if (isDark) editorialSurfaceDeep.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.82f),
+    val activeThemeId: String = "CLASSIC"
 )
 
 val LocalTimeThemePalette = staticCompositionLocalOf {

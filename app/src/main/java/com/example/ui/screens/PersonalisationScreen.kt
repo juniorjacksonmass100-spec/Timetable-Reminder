@@ -60,8 +60,10 @@ fun PersonalisationScreen(
     val context = LocalContext.current
     val profile by viewModel.userProfile.collectAsState()
     val savedNickname by viewModel.userNickname.collectAsState()
+    val selectedThemeId by viewModel.selectedThemeId.collectAsState()
+    val isGlassMode by viewModel.isGlassMode.collectAsState()
 
-    var activeTab by remember { mutableStateOf("Profile") } // "Profile" or "Background"
+    var activeTab by remember { mutableStateOf("Themes") } // "Themes", "Profile", or "Background"
     var editableName by remember(profile.name) { mutableStateOf(profile.name) }
     var editableNickname by remember(savedNickname) { mutableStateOf(savedNickname) }
     var blurValue by remember(profile.backgroundBlur) { mutableFloatStateOf(profile.backgroundBlur) }
@@ -109,7 +111,7 @@ fun PersonalisationScreen(
                 )
             }
 
-            // Segmented Tabs: Profile vs Background
+            // Segmented Tabs: Themes vs Profile vs Background
             item {
                 Surface(
                     color = palette.cardBackground,
@@ -121,9 +123,10 @@ fun PersonalisationScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         listOf(
+                            "Themes" to (if (isSw) "Mandhari" else "Themes"),
                             "Profile" to strings.personaliseTabProfile,
                             "Background" to strings.personaliseTabBackground
                         ).forEach { (tabKey, tabLabel) ->
@@ -136,13 +139,15 @@ fun PersonalisationScreen(
                                     .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(AppRadii.sm))
                                     .clickable { activeTab = tabKey }
+                                    .testTag("personalise_tab_${tabKey.lowercase()}")
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
                                     Text(
                                         text = tabLabel,
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) Color.White else palette.textSecondary
+                                        color = if (isSelected) palette.onPrimary else palette.textSecondary,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -151,7 +156,17 @@ fun PersonalisationScreen(
                 }
             }
 
-            if (activeTab == "Profile") {
+            if (activeTab == "Themes") {
+                item {
+                    com.example.ui.components.ThemeGalleryContent(
+                        selectedThemeId = selectedThemeId,
+                        isGlassMode = isGlassMode,
+                        isSw = isSw,
+                        onToggleGlassMode = { viewModel.setGlassMode(it) },
+                        onSelectTheme = { viewModel.selectThemePreset(it) }
+                    )
+                }
+            } else if (activeTab == "Profile") {
                 if (isWide) {
                     item {
                         Row(
