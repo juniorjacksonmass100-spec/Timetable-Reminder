@@ -47,10 +47,31 @@ import com.example.ui.theme.ThemeStyle
 import java.util.Calendar
 import kotlin.math.sin
 
+import com.example.ui.components.ConfirmDeleteDialog
+
 private enum class UserContactFilter(val label: String) {
     ALL("All"),
     PHONE("Phone"),
-    EMAIL("Email")
+    EMAIL("Email"),
+    DUPLICATES("Duplicates")
+}
+
+internal fun normalizeUserName(name: String): String =
+    name.trim().lowercase().replace(Regex("\\s+"), " ")
+
+internal fun findDuplicateNameGroups(
+    users: List<CloudActiveUserRow>
+): List<Pair<String, List<CloudActiveUserRow>>> {
+    return users
+        .filter { normalizeUserName(it.fullName).isNotBlank() && normalizeUserName(it.fullName) != "student" }
+        .groupBy { normalizeUserName(it.fullName) }
+        .filterValues { it.size > 1 }
+        .entries
+        .sortedByDescending { it.value.size }
+        .map { entry ->
+            val displayTitle = entry.value.first().fullName.trim().ifBlank { entry.key }
+            displayTitle to entry.value.sortedByDescending { it.createdAt }
+        }
 }
 
 private fun formatShortDate(isoRaw: String): String {
@@ -73,12 +94,15 @@ fun AdminUsersTab(
     isLoading: Boolean,
     loadError: String?,
     onRefresh: () -> Unit,
+    onDeleteUser: ((CloudActiveUserRow) -> Unit)? = null,
+    isDeletingUserId: String? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTimeThemePalette.current
     var searchQuery by remember { mutableStateOf("") }
     var contactFilter by remember { mutableStateOf(UserContactFilter.ALL) }
     var selectedUniversity by remember { mutableStateOf("ALL") }
+    var userPendingDelete by remember { mutableStateOf<CloudActiveUserRow?>(null) }
 
     val totalUsers = users.size
     val universitiesBreakdown = remember(users) {
@@ -87,14 +111,19 @@ fun AdminUsersTab(
             .toList()
             .sortedByDescending { it.second }
     }
+    val duplicateGroups = remember(users) { findDuplicateNameGroups(users) }
+    val duplicateUserIds = remember(duplicateGroups) {
+        duplicateGroups.flatMap { group -> group.second.map { it.id } }.toSet()
+    }
 
-    val filteredUsers = remember(users, searchQuery, contactFilter, selectedUniversity) {
+    val filteredUsers = remember(users, searchQuery, contactFilter, selectedUniversity, duplicateUserIds) {
         val q = searchQuery.trim().lowercase()
         users.filter { user ->
             val filterOk = when (contactFilter) {
                 UserContactFilter.ALL -> true
                 UserContactFilter.PHONE -> user.contactType.equals("Phone", ignoreCase = true) || user.phoneNumber.isNotBlank()
                 UserContactFilter.EMAIL -> user.contactType.equals("Email", ignoreCase = true) || user.email.isNotBlank()
+                UserContactFilter.DUPLICATES -> user.id in duplicateUserIds
             }
             val uniOk = selectedUniversity == "ALL" || user.university.equals(selectedUniversity, ignoreCase = true)
             val queryOk = q.isEmpty() ||
@@ -106,6 +135,9 @@ fun AdminUsersTab(
                 user.email.lowercase().contains(q)
             filterOk && uniOk && queryOk
         }
+    }
+    val filteredDuplicateGroups = remember(filteredUsers) {
+        findDuplicateNameGroups(filteredUsers)
     }
 
     LazyColumn(
@@ -178,27 +210,33 @@ fun AdminUsersTab(
                         .testTag("admin_users_search")
                 )
 
-                Row(
+                LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    UserContactFilter.entries.forEach { f ->
+                    items(UserContactFilter.entries, key = { it.name }) { f ->
                         val selected = contactFilter == f
+                        val chipText = if (f == UserContactFilter.DUPLICATES && duplicateGroups.isNotEmpty()) {
+                            "${f.label} (${duplicateGroups.size})"
+                        } else {
+                            f.label
+                        }
                         FilterChip(
                             selected = selected,
                             onClick = { contactFilter = f },
                             label = {
                                 Text(
-                                    text = f.label,
+                                    text = chipText,
                                     fontSize = 11.sp,
+                                    maxLines = 1,
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = palette.primary,
-                                selectedLabelColor = Color.White
+                                selectedLabelColor = palette.onPrimary
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.testTag("admin_users_filter_${f.name.lowercase()}")
                         )
                     }
                 }
@@ -267,11 +305,112 @@ fun AdminUsersTab(
                     }
                 }
             }
+        } else if (contactFilter == UserContactFilter.DUPLICATES) {
+            if (filteredDuplicateGroups.isEmpty()) {
+                item(key = "duplicates_empty") {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = AppStatusColors.Success,
+                                modifier = Modifier.size(30.dp)
+                            )
+                            Text(
+                                text = "No duplicate names found",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = palette.textPrimary
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(filteredDuplicateGroups, key = { "dup_${normalizeUserName(it.first)}" }) { (groupName, groupUsers) ->
+                    Surface(
+                        color = palette.surfaceVariant.copy(alpha = 0.45f),
+                        shape = RoundedCornerShape(AppRadii.md),
+                        border = if (palette.isDark) BorderStroke(0.5.dp, palette.cardBorder.copy(alpha = 0.6f)) else null,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = groupName,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Surface(
+                                    color = AppStatusColors.Warning.copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        text = "${groupUsers.size} accounts",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = AppStatusColors.Warning,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            groupUsers.forEach { student ->
+                                ActiveStudentRowCard(
+                                    student = student,
+                                    isDeleting = isDeletingUserId == student.id,
+                                    onDeleteClick = if (onDeleteUser != null && !student.role.equals("admin", ignoreCase = true)) {
+                                        { userPendingDelete = student }
+                                    } else null
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         } else {
             items(filteredUsers, key = { it.id }) { student ->
-                ActiveStudentRowCard(student = student)
+                ActiveStudentRowCard(
+                    student = student,
+                    isDeleting = isDeletingUserId == student.id,
+                    onDeleteClick = if (onDeleteUser != null && !student.role.equals("admin", ignoreCase = true)) {
+                        { userPendingDelete = student }
+                    } else null
+                )
             }
         }
+    }
+
+    userPendingDelete?.let { target ->
+        ConfirmDeleteDialog(
+            title = "Delete user account?",
+            body = "Permanently remove ${target.fullName} (${target.contactValue}) from the cloud database? This cannot be undone.",
+            confirmLabel = "Delete User",
+            onConfirm = {
+                userPendingDelete = null
+                onDeleteUser?.invoke(target)
+            },
+            onDismiss = { userPendingDelete = null }
+        )
     }
 }
 
@@ -596,7 +735,9 @@ private fun GoalMiniStatPill(
 
 @Composable
 private fun ActiveStudentRowCard(
-    student: CloudActiveUserRow
+    student: CloudActiveUserRow,
+    isDeleting: Boolean = false,
+    onDeleteClick: (() -> Unit)? = null
 ) {
     val palette = LocalTimeThemePalette.current
     val initial = student.fullName.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "S"
@@ -612,7 +753,7 @@ private fun ActiveStudentRowCard(
     Card(
         colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.25f)),
+        border = if (palette.isDark) BorderStroke(0.5.dp, palette.cardBorder.copy(alpha = 0.5f)) else null,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -721,6 +862,29 @@ private fun ActiveStudentRowCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+
+            if (onDeleteClick != null) {
+                IconButton(
+                    onClick = onDeleteClick,
+                    enabled = !isDeleting,
+                    modifier = Modifier.testTag("admin_delete_user_${student.id}")
+                ) {
+                    if (isDeleting) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = AppStatusColors.Danger
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Delete ${student.fullName}",
+                            tint = AppStatusColors.Danger,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }

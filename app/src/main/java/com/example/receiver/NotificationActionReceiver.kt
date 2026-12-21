@@ -9,6 +9,7 @@ import com.example.data.AppDatabase
 import com.example.data.Repository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
 class NotificationActionReceiver : BroadcastReceiver() {
@@ -151,11 +152,47 @@ class NotificationActionReceiver : BroadcastReceiver() {
             }
             ACTION_FOCUS_STOP -> {
                 val appContext = context.applicationContext
+                val p = com.example.data.FocusSessionPrefs.loadSession(appContext)
+                val elapsedMinutes = com.example.data.UserExperiencePrefs.computeElapsedFocusMinutes(
+                    durationMinutes = p.durationMinutes,
+                    remainingSeconds = p.remainingSeconds,
+                    isRunning = p.isRunning,
+                    endEpochMillis = p.endEpochMillis
+                )
+                val stopKey = "stop_${p.endEpochMillis}_${p.durationMinutes}_$elapsedMinutes"
                 com.example.data.FocusSessionPrefs.clearSession(appContext)
                 SoundPlayer.stopFocusAmbientLoop()
                 com.example.notification.AlarmScheduler.cancelFocusCompletionAlarm(appContext)
                 com.example.notification.NotificationHelper.setPriorityDnd(appContext, false)
                 com.example.notification.NotificationHelper.cancelFocusCountdownNotification(appContext)
+                if ((p.isRunning || p.isPaused) && elapsedMinutes >= 1 &&
+                    com.example.data.FocusSessionPrefs.tryClaimSessionLog(appContext, stopKey)
+                ) {
+                    val pendingResult = goAsync()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            val repo = com.example.data.Repository(
+                                com.example.data.AppDatabase.getInstance(appContext).appDao(),
+                                appContext
+                            )
+                            val language = repo.userProfile.firstOrNull()?.language ?: "en"
+                            val strings = com.example.i18n.stringsFor(language)
+                            val label = p.linkedCourseName.ifBlank { strings.focusGeneralStudy }
+                            val modeLabel = com.example.data.UserExperiencePrefs.formatFocusModeLabel(
+                                modeLabel = p.modeLabel,
+                                endedEarly = true
+                            )
+                            repo.logFocusSession(
+                                courseCode = p.linkedCourseCode,
+                                courseName = label,
+                                durationMinutes = elapsedMinutes,
+                                modeLabel = modeLabel
+                            )
+                        } finally {
+                            pendingResult.finish()
+                        }
+                    }
+                }
             }
         }
     }

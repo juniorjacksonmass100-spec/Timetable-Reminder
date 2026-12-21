@@ -113,4 +113,20 @@ object FocusSessionPrefs {
             endEpochMillis = p.getLong(KEY_END_EPOCH_MILLIS, 0L)
         )
     }
+
+    private const val KEY_LAST_LOGGED_KEY = "last_logged_session_key"
+
+    /**
+     * Atomically claims a session key so competing paths (UI ticker, alarm receiver,
+     * app resume, notification stop action) never drop or duplicate a Focus log.
+     */
+    @Synchronized
+    fun tryClaimSessionLog(context: Context, sessionKey: String): Boolean {
+        if (sessionKey.isBlank()) return true
+        val p = getPrefs(context.applicationContext)
+        val last = p.getString(KEY_LAST_LOGGED_KEY, "")
+        if (last == sessionKey) return false
+        p.edit().putString(KEY_LAST_LOGGED_KEY, sessionKey).commit()
+        return true
+    }
 }

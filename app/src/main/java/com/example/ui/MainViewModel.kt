@@ -62,6 +62,7 @@ enum class AppScreen(val title: String) {
     SMART_PLAN("Smart Plan"),
     ACHIEVEMENTS("Achievements"),
     PROGRESS("Progress"),
+    GPA_TRACKER("GPA Tracker"),
     PERSONALISATION("Personalisation"),
     SETTINGS("Settings")
 }
@@ -1464,14 +1465,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             isRunning = state.isRunning,
             endEpochMillis = state.endEpochMillis
         )
-        if ((state.isRunning || state.isPaused) && elapsedMinutes >= 1) {
+        val stopKey = "stop_${state.endEpochMillis}_${state.durationMinutes}_$elapsedMinutes"
+        if ((state.isRunning || state.isPaused) && elapsedMinutes >= 1 &&
+            FocusSessionPrefs.tryClaimSessionLog(app, stopKey)
+        ) {
             val strings = stringsFor(userProfile.value.language)
             val courseLabel = state.linkedCourseName.ifBlank { strings.focusGeneralStudy }
             val loggedModeLabel = com.example.data.UserExperiencePrefs.formatFocusModeLabel(
                 modeLabel = state.modeLabel,
                 endedEarly = true
             )
-            viewModelScope.launch {
+            viewModelScope.launch(kotlinx.coroutines.NonCancellable) {
                 repository.logFocusSession(
                     courseCode = state.linkedCourseCode,
                     courseName = courseLabel,
@@ -1514,6 +1518,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun onFocusTimerCompleted(state: FocusUiState) {
         val app = getApplication<Application>()
+        val sessionKey = "run_${state.endEpochMillis}_${state.durationMinutes}"
         SoundPlayer.stopFocusAmbientLoop()
         AlarmScheduler.cancelFocusCompletionAlarm(app)
         setPriorityDnd(false)
@@ -1521,12 +1526,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         NotificationHelper.cancelFocusCountdownNotification(app)
         val strings = stringsFor(userProfile.value.language)
         val courseLabel = state.linkedCourseName.ifBlank { strings.focusGeneralStudy }
-        repository.logFocusSession(
-            courseCode = state.linkedCourseCode,
-            courseName = courseLabel,
-            durationMinutes = state.durationMinutes,
-            modeLabel = state.modeLabel
-        )
+        if (FocusSessionPrefs.tryClaimSessionLog(app, sessionKey)) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                repository.logFocusSession(
+                    courseCode = state.linkedCourseCode,
+                    courseName = courseLabel,
+                    durationMinutes = state.durationMinutes,
+                    modeLabel = state.modeLabel
+                )
+            }
+        }
         NotificationHelper.showNotification(
             context = app,
             notificationId = AlarmScheduler.OFFSET_FOCUS + 1,
@@ -1555,18 +1564,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (p.isRunning && p.endEpochMillis > 0L) {
             val remSec = ((p.endEpochMillis - System.currentTimeMillis()) / 1000L).toInt()
             if (remSec <= 0) {
+                val sessionKey = "run_${p.endEpochMillis}_${p.durationMinutes}"
                 FocusSessionPrefs.clearSession(app)
                 NotificationHelper.cancelFocusCountdownNotification(app)
                 NotificationHelper.setPriorityDnd(app, false)
-                val strings = stringsFor(userProfile.value.language)
-                val courseLabel = p.linkedCourseName.ifBlank { strings.focusGeneralStudy }
-                viewModelScope.launch {
-                    repository.logFocusSession(
-                        courseCode = p.linkedCourseCode,
-                        courseName = courseLabel,
-                        durationMinutes = p.durationMinutes,
-                        modeLabel = p.modeLabel
-                    )
+                if (FocusSessionPrefs.tryClaimSessionLog(app, sessionKey)) {
+                    val strings = stringsFor(userProfile.value.language)
+                    val courseLabel = p.linkedCourseName.ifBlank { strings.focusGeneralStudy }
+                    viewModelScope.launch(kotlinx.coroutines.NonCancellable) {
+                        repository.logFocusSession(
+                            courseCode = p.linkedCourseCode,
+                            courseName = courseLabel,
+                            durationMinutes = p.durationMinutes,
+                            modeLabel = p.modeLabel
+                        )
+                    }
                 }
                 _focusUiState.value = FocusUiState(
                     durationMinutes = p.durationMinutes,
@@ -1622,9 +1634,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (p.isRunning && p.endEpochMillis > 0L) {
             val remSec = ((p.endEpochMillis - System.currentTimeMillis()) / 1000L).toInt()
             if (remSec <= 0) {
+                val sessionKey = "run_${p.endEpochMillis}_${p.durationMinutes}"
                 FocusSessionPrefs.clearSession(app)
                 NotificationHelper.cancelFocusCountdownNotification(app)
                 NotificationHelper.setPriorityDnd(app, false)
+                if (FocusSessionPrefs.tryClaimSessionLog(app, sessionKey)) {
+                    val strings = stringsFor(userProfile.value.language)
+                    val courseLabel = p.linkedCourseName.ifBlank { strings.focusGeneralStudy }
+                    viewModelScope.launch(kotlinx.coroutines.NonCancellable) {
+                        repository.logFocusSession(
+                            courseCode = p.linkedCourseCode,
+                            courseName = courseLabel,
+                            durationMinutes = p.durationMinutes,
+                            modeLabel = p.modeLabel
+                        )
+                    }
+                }
                 _focusUiState.value = cur.copy(
                     isRunning = false,
                     isPaused = false,

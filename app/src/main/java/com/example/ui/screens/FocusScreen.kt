@@ -852,7 +852,7 @@ private fun FocusHistoryCard(
                     Surface(
                         color = palette.surfaceVariant.copy(alpha = 0.48f),
                         shape = RoundedCornerShape(AppRadii.sm),
-                        border = BorderStroke(1.dp, palette.cardBorder),
+                        border = if (palette.isDark) BorderStroke(0.5.dp, palette.cardBorder.copy(alpha = 0.55f)) else null,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(

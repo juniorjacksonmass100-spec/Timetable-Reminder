@@ -684,16 +684,28 @@ private fun MoreHubBottomSheet(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                MoreHubTile(
-                    title = strings.navProgress,
-                    subtitle = strings.quickActionProgressSub,
-                    icon = Icons.AutoMirrored.Rounded.TrendingUp,
-                    accent = palette.secondary,
-                    isSelected = currentScreen == AppScreen.PROGRESS,
-                    testTag = "more_tile_progress",
-                    onClick = { onNavigate(AppScreen.PROGRESS) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoreHubTile(
+                        title = strings.navProgress,
+                        subtitle = strings.quickActionProgressSub,
+                        icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                        accent = palette.secondary,
+                        isSelected = currentScreen == AppScreen.PROGRESS,
+                        testTag = "more_tile_progress",
+                        onClick = { onNavigate(AppScreen.PROGRESS) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    MoreHubTile(
+                        title = if (strings.languageCode == "sw") "GPA Tracker" else "GPA Tracker",
+                        subtitle = if (strings.languageCode == "sw") "Kiwango cha TCU 5.0" else "TCU 5.0 scale",
+                        icon = Icons.Rounded.Calculate,
+                        accent = palette.primary,
+                        isSelected = currentScreen == AppScreen.GPA_TRACKER,
+                        testTag = "more_tile_gpa_tracker",
+                        onClick = { onNavigate(AppScreen.GPA_TRACKER) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
                 MoreHubTile(
                     title = strings.navStatusUpdates,
                     subtitle = strings.quickActionStatusSub,

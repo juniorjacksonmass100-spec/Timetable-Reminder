@@ -162,6 +162,8 @@ object FreeVenuesFinder {
             "F/H", "TH_A", "TH_B", "TH_C", "TH_D", "TH_E",
             "TH_F", "TH_G", "TH_H", "TH_J", "TH_K", "TH_L"
         ).forEach { add(AllowedVenue(it, VenueCategory.THEATRE)) }
+
+        (1..6).forEach { n -> add(AllowedVenue("LAB_$n", VenueCategory.LAB)) }
     }
 
     private val IGNORED_ROOM_TOKENS = setOf(
@@ -477,13 +479,27 @@ object FreeVenuesFinder {
             )
         }
 
-        val activeVenues = snapshot.venues
+        val baseVenues = snapshot.venues
             .distinctBy { it.code.trim().uppercase(Locale.US) }
             .ifEmpty { DEFAULT_IFM_VENUES }
-        val allowedByKey = LinkedHashMap<String, AllowedVenue>(activeVenues.size)
-        for (venue in activeVenues) {
+        val allowedByKey = LinkedHashMap<String, AllowedVenue>()
+        for (venue in baseVenues) {
             allowedByKey[venue.code.trim().uppercase(Locale.US)] = venue
         }
+        // Always restore Lab 1..Lab 6 plus any synced or timetabled LAB_* venues
+        for (n in 1..6) {
+            val labKey = "LAB_$n"
+            allowedByKey.putIfAbsent(labKey, AllowedVenue(labKey, VenueCategory.LAB))
+        }
+        for (session in snapshot.sessions) {
+            for (room in normalizeRooms(session.room)) {
+                val upper = room.uppercase(Locale.US)
+                if (upper.startsWith("LAB_")) {
+                    allowedByKey.putIfAbsent(upper, AllowedVenue(upper, VenueCategory.LAB))
+                }
+            }
+        }
+        val activeVenues = allowedByKey.values.toList()
         val hasActiveLabs = activeVenues.any { it.category == VenueCategory.LAB }
 
         val referenceYear = targetDateIso.take(4).toIntOrNull()

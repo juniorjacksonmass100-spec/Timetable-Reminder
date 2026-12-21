@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.app.Activity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -365,8 +366,16 @@ fun DiaryScreen(
     var showInsights by remember { mutableStateOf(false) }
     var selectedDateFilter by remember { mutableStateOf<String?>(null) }
     var activeFilter by remember { mutableStateOf("ALL") } // ALL, FAV, PRIVATE, or mood code
+    var isViewingFolderContent by remember { mutableStateOf(false) }
     val revealedPrivateIds = remember { mutableStateListOf<String>() }
     val todayKey = remember { HabitStatsHelper.todayDateKey() }
+
+    BackHandler(enabled = isUnlocked && isViewingFolderContent) {
+        isViewingFolderContent = false
+        showCalendarView = false
+        selectedDateFilter = null
+        activeFilter = "ALL"
+    }
 
     val filteredEntries = remember(entries, activeFilter, selectedDateFilter) {
         entries.filter { e ->
@@ -419,7 +428,16 @@ fun DiaryScreen(
                     modifier = Modifier.size(48.dp)
                 ) {
                     IconButton(
-                        onClick = { viewModel.navigateTo(AppScreen.DASHBOARD) },
+                        onClick = {
+                            if (isUnlocked && isViewingFolderContent) {
+                                isViewingFolderContent = false
+                                showCalendarView = false
+                                selectedDateFilter = null
+                                activeFilter = "ALL"
+                            } else {
+                                viewModel.navigateTo(AppScreen.DASHBOARD)
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxSize()
                             .testTag("button_back_home")
@@ -690,6 +708,171 @@ fun DiaryScreen(
                                 }
                             }
                         }
+                }
+            } else if (!isViewingFolderContent) {
+                val favCount = remember(entries) { entries.count { it.isFavorite } }
+                val privateCount = remember(entries) { entries.count { it.isPrivate } }
+                val moodCounts = remember(entries) {
+                    entries.groupingBy { it.moodTag }.eachCount()
+                }
+                val diaryFolderBorder = if (journal.isDark) BorderStroke(0.5.dp, journal.sheetBorder.copy(alpha = 0.65f)) else null
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    contentPadding = PaddingValues(bottom = 112.dp + bottomNavPadding)
+                ) {
+                    item(key = "diary_collections_group") {
+                        Text(
+                            text = if (strings.languageCode == "sw") "Mikusanyiko" else "Collections",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = journal.inkMuted,
+                            modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
+                        )
+                        Surface(
+                            color = journal.sheetBg,
+                            shape = RoundedCornerShape(AppRadii.lg),
+                            border = diaryFolderBorder,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column {
+                                DiaryFolderRow(
+                                    icon = Icons.Rounded.AutoStories,
+                                    title = if (strings.languageCode == "sw") "Kurasa Zote" else "All Entries",
+                                    count = entries.size,
+                                    journal = journal,
+                                    testTag = "diary_folder_all",
+                                    onClick = {
+                                        activeFilter = "ALL"
+                                        showCalendarView = false
+                                        selectedDateFilter = null
+                                        isViewingFolderContent = true
+                                    }
+                                )
+                                HorizontalDivider(color = journal.ruleLine, modifier = Modifier.padding(start = 58.dp))
+                                DiaryFolderRow(
+                                    icon = Icons.Rounded.Star,
+                                    title = if (strings.languageCode == "sw") "Pendwa" else "Favourites",
+                                    count = favCount,
+                                    journal = journal,
+                                    testTag = "diary_folder_fav",
+                                    onClick = {
+                                        activeFilter = "FAV"
+                                        showCalendarView = false
+                                        selectedDateFilter = null
+                                        isViewingFolderContent = true
+                                    }
+                                )
+                                HorizontalDivider(color = journal.ruleLine, modifier = Modifier.padding(start = 58.dp))
+                                DiaryFolderRow(
+                                    icon = Icons.Rounded.VisibilityOff,
+                                    title = if (strings.languageCode == "sw") "Binafsi" else "Private",
+                                    count = privateCount,
+                                    journal = journal,
+                                    testTag = "diary_folder_private",
+                                    onClick = {
+                                        activeFilter = "PRIVATE"
+                                        showCalendarView = false
+                                        selectedDateFilter = null
+                                        isViewingFolderContent = true
+                                    }
+                                )
+                                HorizontalDivider(color = journal.ruleLine, modifier = Modifier.padding(start = 58.dp))
+                                DiaryFolderRow(
+                                    icon = Icons.Rounded.CalendarMonth,
+                                    title = if (strings.languageCode == "sw") "Kalenda" else "Calendar",
+                                    count = entries.map { it.dateKey }.distinct().size,
+                                    journal = journal,
+                                    testTag = "diary_folder_calendar",
+                                    onClick = {
+                                        activeFilter = "ALL"
+                                        showCalendarView = true
+                                        isViewingFolderContent = true
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    item(key = "diary_moods_group") {
+                        Text(
+                            text = if (strings.languageCode == "sw") "Kwa Hisia" else "By Mood",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = journal.inkMuted,
+                            modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
+                        )
+                        Surface(
+                            color = journal.sheetBg,
+                            shape = RoundedCornerShape(AppRadii.lg),
+                            border = diaryFolderBorder,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column {
+                                DiaryEntryEntity.ALL_MOODS.forEachIndexed { idx, mood ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                activeFilter = mood
+                                                showCalendarView = false
+                                                selectedDateFilter = null
+                                                isViewingFolderContent = true
+                                            }
+                                            .padding(horizontal = 16.dp, vertical = 13.dp)
+                                            .testTag("diary_folder_mood_${mood.lowercase()}")
+                                    ) {
+                                        Text(moodEmoji(mood), fontSize = 18.sp)
+                                        Spacer(modifier = Modifier.width(14.dp))
+                                        Text(
+                                            text = moodLabel(mood),
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = journal.inkPrimary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = "${moodCounts[mood] ?: 0}",
+                                            color = journal.inkMuted,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.ChevronRight,
+                                            contentDescription = null,
+                                            tint = journal.inkMuted,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    if (idx < DiaryEntryEntity.ALL_MOODS.lastIndex) {
+                                        HorizontalDivider(
+                                            color = journal.ruleLine,
+                                            modifier = Modifier.padding(start = 48.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (entries.size > 1) {
+                        item(key = "diary_root_on_this_day") {
+                            DiaryOnThisDayCard(
+                                entries = entries,
+                                todayKey = todayKey,
+                                sheetBg = journal.sheetBg,
+                                borderColor = journal.sheetBorder,
+                                inkPrimary = journal.inkPrimary,
+                                inkSecondary = journal.inkSecondary,
+                                accentColor = journal.accent,
+                                onOpenEntry = { mem ->
+                                    editingEntry = mem
+                                    newEntryDateKey = null
+                                    showEditor = true
+                                }
+                            )
+                        }
+                    }
                 }
             } else {
                 LazyColumn(
@@ -1867,3 +2050,59 @@ private fun DiaryLockSettingsDialog(
         )
     }
 }
+
+@Composable
+private fun DiaryFolderRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    count: Int,
+    journal: DiaryJournalPalette,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp)
+            .testTag(testTag)
+    ) {
+        Surface(
+            color = journal.sealBg,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier.size(32.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = journal.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = title,
+            fontWeight = FontWeight.SemiBold,
+            color = journal.inkPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = "$count",
+            color = journal.inkMuted,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(end = 4.dp)
+        )
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = journal.inkMuted,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+

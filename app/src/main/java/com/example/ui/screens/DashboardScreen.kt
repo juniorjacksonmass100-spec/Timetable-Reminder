@@ -126,8 +126,10 @@ fun DashboardScreen(
     var showAppUpdatesDialog by remember { mutableStateOf(false) }
     var showStatusUpdatesDialog by remember { mutableStateOf(false) }
     var showAvatarChooserDialog by remember { mutableStateOf(false) }
+    var showMessageAdminSheet by remember { mutableStateOf(false) }
     var showReportErrorDialog by remember { mutableStateOf(false) }
     var showFreeVenuesDialog by remember { mutableStateOf(false) }
+    var checkInPrefsTick by remember { mutableIntStateOf(0) }
     var assignmentQuickAddTarget by remember { mutableStateOf<TimetableItem?>(null) }
     var timelineFilter by remember { mutableStateOf(DashboardTimelineFilter.ALL) }
     val listState = rememberLazyListState()
@@ -294,7 +296,29 @@ fun DashboardScreen(
         val isWide = maxWidth >= 680.dp
         val graceStatus = com.example.data.PlanEntitlementHelper.evaluate(profile)
         val showGraceNotice = graceStatus.billingEnabled && graceStatus.showEndingSoonNotice
+        val checkInPrefs = remember(context) {
+            context.getSharedPreferences("lecture_checkin_dismissed_prefs", android.content.Context.MODE_PRIVATE)
+        }
+        val todayDateKey = remember(nowMillis) {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(nowMillis))
+        }
+        val nowMinutesOfDay = remember(nowMillis) {
+            val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+            cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+        }
+        val dismissedCheckInKeys = remember(checkInPrefsTick, todayDateKey) {
+            checkInPrefs.getStringSet("dismissed_$todayDateKey", emptySet())?.toSet().orEmpty()
+        }
+        val recentLectureToRate = remember(todayTimetables, nowMinutesOfDay, dismissedCheckInKeys, todayDateKey) {
+            com.example.data.LectureCheckInHelper.findRecentlyEndedLecture(
+                todaySessions = todayTimetables,
+                nowMinutesOfDay = nowMinutesOfDay,
+                dismissedKeys = dismissedCheckInKeys,
+                dateKey = todayDateKey
+            )
+        }
         val timelineHeaderIndex = 2 + // header + news_ticker
+            (if (recentLectureToRate != null) 1 else 0) +
             (if (showGraceNotice) 1 else 0) +
             (if (profile.isTimetableSuspended) 1 else 0) +
             (if (isWide) 1 else 2) + // wide_hero_bento or next_up + overview
@@ -339,15 +363,15 @@ fun DashboardScreen(
                     } else {
                         1f
                     }
-                    val whatsappGreen = Color(0xFF25D366)
-                    val outerRingColor = if (hasUnreadStatus) whatsappGreen.copy(alpha = ringPulseAlpha) else palette.accentText
+                    val pulseColor = palette.primary
+                    val outerRingColor = if (hasUnreadStatus) pulseColor.copy(alpha = ringPulseAlpha) else palette.accentText
                     Box(
                         modifier = Modifier
                             .size(62.dp)
                             .clip(CircleShape)
                             .then(
                                 if (hasUnreadStatus) {
-                                    Modifier.background(whatsappGreen.copy(alpha = 0.14f * ringPulseAlpha))
+                                    Modifier.background(pulseColor.copy(alpha = 0.14f * ringPulseAlpha))
                                 } else {
                                     Modifier
                                 }
@@ -477,7 +501,7 @@ fun DashboardScreen(
                                     .padding(top = 4.dp, end = 4.dp)
                                     .size(10.dp)
                                     .clip(CircleShape)
-                                    .background(AppStatusColors.Success)
+                                    .background(palette.primary)
                             )
                         }
 
@@ -493,7 +517,7 @@ fun DashboardScreen(
                                 label = strings.navStatusUpdates,
                                 badge = if (statusUpdatesState.unreadCount > 0) "${statusUpdatesState.unreadCount}" else null,
                                 textColor = palette.textPrimary,
-                                badgeColor = AppStatusColors.Success,
+                                badgeColor = palette.primary,
                                 onClick = {
                                     showQuickActionsMenu = false
                                     showStatusUpdatesDialog = true
@@ -573,6 +597,15 @@ fun DashboardScreen(
                                 onClick = {
                                     showQuickActionsMenu = false
                                     viewModel.navigateTo(AppScreen.NOTES)
+                                }
+                            )
+                            QuickMenuItem(
+                                icon = Icons.Default.Calculate,
+                                label = if (isSw) "Kikokotoo cha GPA" else "GPA Tracker",
+                                textColor = palette.textPrimary,
+                                onClick = {
+                                    showQuickActionsMenu = false
+                                    viewModel.navigateTo(AppScreen.GPA_TRACKER)
                                 }
                             )
                             QuickMenuItem(
@@ -735,6 +768,101 @@ fun DashboardScreen(
                         viewModel.markAllAnnouncementsRead()
                     }
                 )
+            }
+
+            // 2b. Subtle Post-Lecture Check-In & Rate Class Card
+            if (recentLectureToRate != null) {
+                item(key = "post_lecture_checkin_card_${recentLectureToRate.courseCode}") {
+                    val sessionKey = com.example.data.LectureCheckInHelper.sessionKey(todayDateKey, recentLectureToRate)
+                    Surface(
+                        color = palette.cardBackground,
+                        shape = RoundedCornerShape(AppRadii.md),
+                        border = if (palette.isDark) BorderStroke(0.5.dp, palette.cardBorder.copy(alpha = 0.6f)) else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dashboard_lecture_checkin_card")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Surface(
+                                color = palette.primary.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Default.RateReview,
+                                        contentDescription = null,
+                                        tint = palette.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isSw) {
+                                        "Kipindi cha ${recentLectureToRate.courseName} kiliendaje?"
+                                    } else {
+                                        "How was ${recentLectureToRate.courseName}?"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isSw) {
+                                        "Kimeisha ${recentLectureToRate.endTime} • Tathmini fupi"
+                                    } else {
+                                        "Ended at ${recentLectureToRate.endTime} • Quick rate & note"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    val updated = dismissedCheckInKeys + sessionKey
+                                    checkInPrefs.edit().putStringSet("dismissed_$todayDateKey", updated).apply()
+                                    checkInPrefsTick++
+                                    viewModel.openLectureCheckIn(
+                                        courseCode = recentLectureToRate.courseCode,
+                                        courseName = recentLectureToRate.courseName,
+                                        sessionType = recentLectureToRate.type
+                                    )
+                                },
+                                modifier = Modifier.testTag("dashboard_rate_class_button")
+                            ) {
+                                Text(
+                                    text = if (isSw) "Tathmini" else "Rate",
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.primary
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    val updated = dismissedCheckInKeys + sessionKey
+                                    checkInPrefs.edit().putStringSet("dismissed_$todayDateKey", updated).apply()
+                                    checkInPrefsTick++
+                                },
+                                modifier = Modifier.testTag("dashboard_dismiss_checkin_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = if (isSw) "Funga" else "Dismiss",
+                                    tint = palette.textSecondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
 
@@ -1362,6 +1490,43 @@ fun DashboardScreen(
                             }
                         }
                     }
+                    Surface(
+                        onClick = {
+                            showAvatarChooserDialog = false
+                            showMessageAdminSheet = true
+                        },
+                        shape = RoundedCornerShape(AppRadii.md),
+                        color = palette.cardBackground,
+                        border = if (palette.isDark) BorderStroke(0.5.dp, palette.cardBorder.copy(alpha = 0.6f)) else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("avatar_chooser_message_admin_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SupportAgent,
+                                contentDescription = null,
+                                tint = palette.accentText
+                            )
+                            Column {
+                                Text(
+                                    text = if (isSw) "Mtumie Msimamizi Ujumbe" else "Message Admin",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = if (isSw) "WhatsApp, Piga Simu au SMS" else "WhatsApp, Call, or SMS • 0695 119 136",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {},
@@ -1370,6 +1535,13 @@ fun DashboardScreen(
                     Text(strings.close, color = palette.textSecondary)
                 }
             }
+        )
+    }
+
+    if (showMessageAdminSheet) {
+        com.example.ui.components.MessageAdminBottomSheet(
+            isSw = isSw,
+            onDismiss = { showMessageAdminSheet = false }
         )
     }
 

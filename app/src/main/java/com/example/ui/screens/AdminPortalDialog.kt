@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import android.view.WindowManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -45,6 +46,8 @@ import com.example.ui.components.premiumOutlinedFieldColors
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
+import com.example.security.DiaryLockManager
+import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -101,7 +104,12 @@ fun AdminPortalDialog(
     val adminUsersRefreshTick by viewModel.adminUsersRefreshTick.collectAsState()
     var activeUsers by remember { mutableStateOf<List<CloudActiveUserRow>>(emptyList()) }
     var isLoadingUsers by remember { mutableStateOf(false) }
+    var deletingUserId by remember { mutableStateOf<String?>(null) }
     var usersLoadError by remember { mutableStateOf<String?>(null) }
+    var isBiometricUnlocked by remember { mutableStateOf(false) }
+    var biometricPromptError by remember { mutableStateOf<String?>(null) }
+    var biometricAttemptCount by remember { mutableIntStateOf(0) }
+    val requiresBiometricGate = adminToken.isNotBlank() && !isBiometricUnlocked
     var pendingResetCount by remember { mutableIntStateOf(0) }
     var pendingSubmissionCount by remember { mutableIntStateOf(0) }
 
@@ -129,6 +137,31 @@ fun AdminPortalDialog(
     var rowPendingDelete by remember { mutableStateOf<CloudTimetableRow?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isBusy by remember { mutableStateOf(false) }
+
+    LaunchedEffect(adminToken.isNotBlank(), biometricAttemptCount) {
+        if (adminToken.isNotBlank() && !isBiometricUnlocked) {
+            val activity = context as? FragmentActivity
+            if (activity != null && DiaryLockManager.isDeviceLockAvailable(context)) {
+                biometricPromptError = null
+                DiaryLockManager.authenticateWithBiometric(
+                    activity = activity,
+                    title = "Unlock Admin Console",
+                    subtitle = "Confirm your fingerprint or device PIN to continue",
+                    onSuccess = {
+                        isBiometricUnlocked = true
+                        biometricPromptError = null
+                    },
+                    onFallbackToKeyguardOrError = { err ->
+                        biometricPromptError = err.ifBlank { "Authentication required to open Admin Console." }
+                    }
+                )
+            } else {
+                // Device has no screen lock / biometric — require explicit password sign-in instead of auto-opening.
+                adminToken = ""
+                statusMessage = "Set up a device screen lock or sign in with your Admin password."
+            }
+        }
+    }
 
     // Add / edit programme fields
     var showAddProgramForm by remember { mutableStateOf(false) }
@@ -196,8 +229,8 @@ fun AdminPortalDialog(
         }
     }
 
-    LaunchedEffect(adminToken) {
-        if (adminToken.isNotBlank()) {
+    LaunchedEffect(adminToken, isBiometricUnlocked) {
+        if (adminToken.isNotBlank() && isBiometricUnlocked) {
             isVerifyingSession = true
             val stillAdmin = CloudSyncClient.verifyAdminSession(adminToken)
             isVerifyingSession = false
@@ -208,14 +241,14 @@ fun AdminPortalDialog(
         }
     }
 
-    LaunchedEffect(adminToken, selectedStream) {
-        if (adminToken.isNotBlank()) {
+    LaunchedEffect(adminToken, selectedStream, isBiometricUnlocked) {
+        if (adminToken.isNotBlank() && isBiometricUnlocked) {
             loadStreamRows()
         }
     }
 
-    LaunchedEffect(adminToken, adminUsersRefreshTick) {
-        if (adminToken.isNotBlank()) {
+    LaunchedEffect(adminToken, adminUsersRefreshTick, isBiometricUnlocked) {
+        if (adminToken.isNotBlank() && isBiometricUnlocked) {
             loadActiveUsers()
             loadPhoneReviewQueue()
             CloudSyncClient.adminFetchPasswordResetRequests(adminToken)
@@ -335,6 +368,7 @@ fun AdminPortalDialog(
                                             is CloudAuthResult.Success -> {
                                                 if (res.profile.role == "admin") {
                                                     adminToken = res.profile.accessToken
+                                                    isBiometricUnlocked = true
                                                     statusMessage = "Authenticated as Administrator."
                                                 } else {
                                                     statusMessage = "Signed in, but this account does not have role='admin' in profiles."
@@ -350,7 +384,54 @@ fun AdminPortalDialog(
                                 colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (isBusy) "Verifying..." else "Sign In as Admin", color = Color.White)
+                                Text(if (isBusy) "Verifying..." else "Sign In as Admin", color = palette.onPrimary)
+                            }
+                        }
+                    }
+                } else if (requiresBiometricGate) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Fingerprint,
+                                contentDescription = "Unlock Admin Console",
+                                tint = palette.primary,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Text(
+                                text = "Admin Console Locked",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = biometricPromptError ?: "Verify your fingerprint or device PIN every time you open the Admin Console.",
+                                fontSize = 12.sp,
+                                color = palette.textSecondary
+                            )
+                            Button(
+                                onClick = { biometricAttemptCount++ },
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("admin_biometric_unlock_button")
+                            ) {
+                                Text("Unlock with Fingerprint or PIN", color = palette.onPrimary)
+                            }
+                            TextButton(
+                                onClick = { adminToken = "" },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Sign in with password instead", color = palette.textSecondary)
                             }
                         }
                     }
@@ -385,7 +466,7 @@ fun AdminPortalDialog(
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = palette.primary,
-                                    selectedLabelColor = Color.White
+                                    selectedLabelColor = palette.onPrimary
                                 )
                             )
                         }
@@ -398,7 +479,22 @@ fun AdminPortalDialog(
                                     users = activeUsers,
                                     isLoading = isLoadingUsers,
                                     loadError = usersLoadError,
-                                    onRefresh = { loadActiveUsers() }
+                                    onRefresh = { loadActiveUsers() },
+                                    isDeletingUserId = deletingUserId,
+                                    onDeleteUser = { target ->
+                                        scope.launch {
+                                            deletingUserId = target.id
+                                            CloudSyncClient.adminDeleteUser(target.id, adminToken)
+                                                .onSuccess {
+                                                    activeUsers = activeUsers.filterNot { it.id == target.id }
+                                                    statusMessage = "Deleted ${target.fullName}."
+                                                }
+                                                .onFailure { err ->
+                                                    statusMessage = err.message ?: "Failed to delete ${target.fullName}."
+                                                }
+                                            deletingUserId = null
+                                        }
+                                    }
                                 )
                             }
 

@@ -1234,8 +1234,8 @@ class ExampleRobolectricTest {
         assertEquals(listOf("IFM_MK3", "IFM_MK4"), finder.normalizeRooms("IFM_MK3[24], IFM_MK4 *"))
         assertEquals(listOf("TH_A", "115"), finder.normalizeRooms("TH-A[93], Room 115, Not stated, TBA"))
         assertEquals(listOf("LAB_1"), finder.normalizeRooms("Lab-1[15] / TBA / ONLINE"))
-        assertEquals(48, finder.DEFAULT_IFM_VENUES.size)
-        assertTrue(finder.DEFAULT_IFM_VENUES.none { it.category == com.example.data.VenueCategory.LAB })
+        assertEquals(54, finder.DEFAULT_IFM_VENUES.size)
+        assertEquals(6, finder.DEFAULT_IFM_VENUES.count { it.category == com.example.data.VenueCategory.LAB })
 
         val allowlist = listOf(
             com.example.data.AllowedVenue("F/H", com.example.data.VenueCategory.THEATRE),
@@ -1320,8 +1320,8 @@ class ExampleRobolectricTest {
             nowMinutesOverride = 9 * 60 + 45
         )
         assertTrue(liveResult.hasSnapshot)
-        assertEquals(5, liveResult.totalKnownRooms) // No EcLb, UTL_H, LAB_1, or duplicate 120[51]
-        assertTrue(!liveResult.hasActiveLabs)
+        assertEquals(11, liveResult.totalKnownRooms) // 5 allowlist + LAB_1..LAB_6 restored (no EcLb, UTL_H, or duplicate 120[51])
+        assertTrue(liveResult.hasActiveLabs)
         assertEquals(1, liveResult.occupiedVenues.size)
         val fh = liveResult.occupiedVenues.first()
         assertEquals("F/H", fh.roomName)
@@ -3178,7 +3178,143 @@ class ExampleRobolectricTest {
         assertEquals(com.example.ui.screens.NoteDateBucket.PREVIOUS_7_DAYS, grouped[2].first)
         assertEquals(com.example.ui.screens.NoteDateBucket.EARLIER, grouped[3].first)
     }
+
+    @Test
+    fun `tcu 5_0 gpa calculator truncates to 1 decimal and classifies degree bands`() {
+        assertEquals(4.3, com.example.domain.TcuGpaCalculator.truncateOneDecimal(4.39), 0.0001)
+        assertEquals(3.4, com.example.domain.TcuGpaCalculator.truncateOneDecimal(3.499), 0.0001)
+        assertEquals("4.3", com.example.domain.TcuGpaCalculator.formatGpa(4.39))
+        assertEquals(com.example.domain.TcuDegreeClass.FIRST_CLASS, com.example.domain.TcuGpaCalculator.classify(4.4))
+        assertEquals(com.example.domain.TcuDegreeClass.UPPER_SECOND, com.example.domain.TcuGpaCalculator.classify(4.39))
+        assertEquals(com.example.domain.TcuDegreeClass.LOWER_SECOND, com.example.domain.TcuGpaCalculator.classify(3.4))
+        assertEquals(com.example.domain.TcuDegreeClass.PASS, com.example.domain.TcuGpaCalculator.classify(2.0))
+        assertEquals(com.example.domain.TcuDegreeClass.FAIL, com.example.domain.TcuGpaCalculator.classify(1.9))
+
+        val courses = listOf(
+            com.example.domain.GpaCourseEntry("1", "CS101", "Intro", 3.0, com.example.domain.TcuGrade.A),
+            com.example.domain.GpaCourseEntry("2", "CS102", "Math", 3.0, com.example.domain.TcuGrade.B_PLUS),
+            com.example.domain.GpaCourseEntry("3", "GS100", "PassOnly", 2.0, com.example.domain.TcuGrade.PASS),
+            com.example.domain.GpaCourseEntry("4", "CS103", "Unmarked", 4.0, com.example.domain.TcuGrade.PENDING)
+        )
+        val summary = com.example.domain.TcuGpaCalculator.calculateCourses(courses)
+        assertEquals(6.0, summary.totalCredits, 0.001)
+        assertEquals(4.5, summary.gpa, 0.001)
+
+        val est = com.example.domain.TcuGpaCalculator.requiredGpaForTarget(
+            currentQualityPoints = 27.0,
+            completedCredits = 6.0,
+            remainingCredits = 6.0,
+            targetGpa = 4.4
+        )
+        assertTrue(est.achievable)
+        assertEquals(4.3, est.requiredAverageGpa, 0.01)
+    }
+
+    @Test
+    fun `ifm free venues includes default LAB_1 to LAB_6 plus synced lab rooms`() {
+        val result = com.example.data.FreeVenuesFinder.computeFreeVenues(
+            university = "IFM",
+            snapshot = com.example.data.IfmVenuesSnapshot(
+                syncedAtMillis = System.currentTimeMillis(),
+                releaseFingerprint = "test",
+                activeStreamCount = 1,
+                venues = listOf(
+                    com.example.data.AllowedVenue("TH_A", com.example.data.VenueCategory.THEATRE),
+                    com.example.data.AllowedVenue("TH_B", com.example.data.VenueCategory.THEATRE)
+                ),
+                sessions = listOf(
+                    com.example.data.FreeVenueSession(
+                        stream = "BIT 1A",
+                        groupName = "ALL",
+                        dayOfWeek = 1,
+                        startTime = "08:00",
+                        endTime = "10:00",
+                        type = "Lab",
+                        courseCode = "IT101",
+                        courseName = "IT Basics",
+                        room = "LAB_9"
+                    )
+                )
+            ),
+            targetDateIso = "2026-12-21",
+            dayOfWeek = 1,
+            slotStartHHmm = "12:00",
+            slotEndHHmm = "14:00",
+            isLiveNow = false,
+            nowMinutesOverride = 12 * 60
+        )
+        val freeNames = result.freeVenues.map { it.roomName }
+        for (i in 1..6) {
+            assertTrue("Expected LAB_$i in IFM free venues", "LAB_$i" in freeNames)
+        }
+        assertTrue("Expected synced LAB_9 in IFM free venues", "LAB_9" in freeNames)
+        assertTrue("Expected hasActiveLabs to be true", result.hasActiveLabs)
+    }
+
+    @Test
+    fun `admin duplicate name grouping normalizes case and spacing`() {
+        fun row(id: String, name: String, phone: String) = com.example.cloud.CloudActiveUserRow(
+            id = id,
+            fullName = name,
+            university = "IFM",
+            campus = "Main Campus",
+            course = "BEF",
+            yearLevel = 2,
+            stream = "BEF 2A",
+            groupName = "ALL",
+            phoneNumber = phone,
+            email = "",
+            contactType = "Phone",
+            contactValue = phone,
+            role = "student",
+            createdAt = "2026-12-01",
+            lastSignInAt = "2026-12-21",
+            updatedAt = "2026-12-21"
+        )
+        val users = listOf(
+            row("u1", "John  Doe", "0711111111"),
+            row("u2", "john doe", "0722222222"),
+            row("u3", "Amina Said", "0733333333"),
+            row("u4", "Student", "0744444444"),
+            row("u5", "student", "0755555555")
+        )
+        val groups = com.example.ui.screens.findDuplicateNameGroups(users)
+        assertEquals(1, groups.size)
+        assertEquals(2, groups.first().second.size)
+    }
+
+    @Test
+    fun `lecture check-in helper returns most recent ended class within 120m window`() {
+        val morning = TimetableItem(
+            id = 1L, stream = "BEF 2A", groupName = "ALL", dayOfWeek = 1,
+            startTime = "08:00", endTime = "10:00", type = "Lecture",
+            courseCode = "EFU 07301", courseName = "Micro", room = "TH_A", lecturer = ""
+        )
+        val noon = morning.copy(id = 2L, startTime = "11:00", endTime = "12:00", courseCode = "EFU 07302", courseName = "Macro")
+        val dateKey = "2026-12-21"
+
+        val picked = com.example.data.LectureCheckInHelper.findRecentlyEndedLecture(
+            todaySessions = listOf(morning, noon),
+            nowMinutesOfDay = 12 * 60 + 30,
+            dismissedKeys = emptySet(),
+            dateKey = dateKey
+        )
+        assertEquals("EFU 07302", picked?.courseCode)
+
+        val afterDismiss = com.example.data.LectureCheckInHelper.findRecentlyEndedLecture(
+            todaySessions = listOf(morning, noon),
+            nowMinutesOfDay = 12 * 60 + 30,
+            dismissedKeys = setOf(com.example.data.LectureCheckInHelper.sessionKey(dateKey, noon)),
+            dateKey = dateKey
+        )
+        org.junit.Assert.assertNull(afterDismiss)
+    }
+
+    @Test
+    fun `focus session tryClaimSessionLog allows only one log per session key`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val key = "test_run_${System.nanoTime()}"
+        assertTrue(com.example.data.FocusSessionPrefs.tryClaimSessionLog(context, key))
+        assertTrue(!com.example.data.FocusSessionPrefs.tryClaimSessionLog(context, key))
+    }
 }
-
-
-

@@ -429,6 +429,7 @@ class MainActivity : FragmentActivity() {
                                                 AppScreen.SMART_PLAN -> SmartPlanScreen(viewModel = viewModel)
                                                 AppScreen.ACHIEVEMENTS -> AchievementsScreen(viewModel = viewModel)
                                                 AppScreen.PROGRESS -> ProgressScreen(viewModel = viewModel)
+                                                AppScreen.GPA_TRACKER -> GpaTrackerScreen(viewModel = viewModel)
                                                 AppScreen.PERSONALISATION -> PersonalisationScreen(viewModel = viewModel)
                                                 AppScreen.SETTINGS -> SettingsScreen(viewModel = viewModel)
                                             }
