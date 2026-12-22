@@ -156,6 +156,36 @@ object LibraryOrganizationHelper {
             isPersonal && catOk && qOk
         }
     }
+
+    fun sortLocalDocs(
+        docs: List<LibraryDocumentEntity>,
+        sort: LibrarySortOption
+    ): List<LibraryDocumentEntity> = when (sort) {
+        LibrarySortOption.NEWEST -> docs.sortedByDescending { it.createdAtMillis }
+        LibrarySortOption.OLDEST -> docs.sortedBy { it.createdAtMillis }
+        LibrarySortOption.TITLE_AZ -> docs.sortedBy { it.title.lowercase() }
+        LibrarySortOption.COURSE -> docs.sortedWith(compareBy({ it.courseCode.lowercase() }, { it.title.lowercase() }))
+        LibrarySortOption.SIZE_DESC -> docs.sortedByDescending { it.fileSizeBytes }
+    }
+
+    fun sortCloudDocs(
+        docs: List<CloudLibraryDocumentRow>,
+        sort: LibrarySortOption
+    ): List<CloudLibraryDocumentRow> = when (sort) {
+        LibrarySortOption.NEWEST -> docs.sortedByDescending { it.createdAtIso }
+        LibrarySortOption.OLDEST -> docs.sortedBy { it.createdAtIso }
+        LibrarySortOption.TITLE_AZ -> docs.sortedBy { it.title.lowercase() }
+        LibrarySortOption.COURSE -> docs.sortedWith(compareBy({ it.courseCode.lowercase() }, { it.title.lowercase() }))
+        LibrarySortOption.SIZE_DESC -> docs.sortedByDescending { it.fileSizeBytes }
+    }
+}
+
+enum class LibrarySortOption(val labelEn: String, val labelSw: String) {
+    NEWEST("Newest", "Mpya Zaidi"),
+    OLDEST("Oldest", "Za Zamani"),
+    TITLE_AZ("Title (A–Z)", "Kichwa (A–Z)"),
+    COURSE("Course", "Somo"),
+    SIZE_DESC("File Size", "Ukubwa wa Faili")
 }
 
 @Composable
@@ -189,7 +219,10 @@ fun LibraryScreen(
     var selectedModule by remember { mutableStateOf(LibraryOrganizationHelper.ALL_MODULES) }
     var selectedCategory by remember { mutableStateOf("ALL") }
     var searchQuery by remember { mutableStateOf("") }
+    var sortOption by remember { mutableStateOf(LibrarySortOption.NEWEST) }
+    var showSortMenu by remember { mutableStateOf(false) }
     var showModulePickerDialog by remember { mutableStateOf(false) }
+    val libHaptics = com.example.ui.theme.rememberAppHaptics()
 
     BackHandler(enabled = activeFolderKey != null) {
         activeFolderKey = null
@@ -281,27 +314,36 @@ fun LibraryScreen(
         }
     }
 
-    val filteredModuleDocs = remember(localDocs, selectedModule, selectedCategory, searchQuery) {
-        LibraryOrganizationHelper.filterModuleDocs(localDocs, selectedModule, selectedCategory, searchQuery)
+    val filteredModuleDocs = remember(localDocs, selectedModule, selectedCategory, searchQuery, sortOption) {
+        LibraryOrganizationHelper.sortLocalDocs(
+            LibraryOrganizationHelper.filterModuleDocs(localDocs, selectedModule, selectedCategory, searchQuery),
+            sortOption
+        )
     }
 
-    val filteredPersonalDocs = remember(localDocs, selectedCategory, searchQuery) {
-        LibraryOrganizationHelper.filterPersonalDocs(localDocs, selectedCategory, searchQuery)
+    val filteredPersonalDocs = remember(localDocs, selectedCategory, searchQuery, sortOption) {
+        LibraryOrganizationHelper.sortLocalDocs(
+            LibraryOrganizationHelper.filterPersonalDocs(localDocs, selectedCategory, searchQuery),
+            sortOption
+        )
     }
 
-    val filteredCloud = remember(cloudCatalog, selectedModule, selectedCategory, searchQuery) {
+    val filteredCloud = remember(cloudCatalog, selectedModule, selectedCategory, searchQuery, sortOption) {
         val normMod = LibraryOrganizationHelper.normalizeModuleCode(selectedModule)
         val q = searchQuery.trim().lowercase()
-        cloudCatalog.filter { row ->
-            val modOk = normMod == LibraryOrganizationHelper.ALL_MODULES ||
-                LibraryOrganizationHelper.normalizeModuleCode(row.courseCode) == normMod
-            val catOk = selectedCategory == "ALL" || row.category.equals(selectedCategory, ignoreCase = true)
-            val qOk = q.isEmpty() ||
-                row.title.lowercase().contains(q) ||
-                row.courseCode.lowercase().contains(q) ||
-                row.description.lowercase().contains(q)
-            modOk && catOk && qOk
-        }
+        LibraryOrganizationHelper.sortCloudDocs(
+            cloudCatalog.filter { row ->
+                val modOk = normMod == LibraryOrganizationHelper.ALL_MODULES ||
+                    LibraryOrganizationHelper.normalizeModuleCode(row.courseCode) == normMod
+                val catOk = selectedCategory == "ALL" || row.category.equals(selectedCategory, ignoreCase = true)
+                val qOk = q.isEmpty() ||
+                    row.title.lowercase().contains(q) ||
+                    row.courseCode.lowercase().contains(q) ||
+                    row.description.lowercase().contains(q)
+                modOk && catOk && qOk
+            },
+            sortOption
+        )
     }
 
     fun categoryLabel(cat: String): String = when (cat.uppercase()) {
@@ -643,21 +685,88 @@ fun LibraryScreen(
                 }
             }
 
-            // Category filter chips
-            LazyRow(
+            // Category filter chips + Sort By dropdown
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(vertical = 8.dp)
             ) {
-                val cats = listOf("ALL") + LibraryDocumentEntity.ALL_CATEGORIES
-                items(cats, key = { it }) { cat ->
-                    FilterChip(
-                        selected = selectedCategory == cat,
-                        onClick = { selectedCategory = cat },
-                        label = { Text(categoryLabel(cat), fontSize = 12.sp) },
-                        modifier = Modifier.testTag("library_cat_${cat.lowercase()}")
+                Box {
+                    AssistChip(
+                        onClick = {
+                            libHaptics.tick()
+                            showSortMenu = true
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.SwapVert,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            val isSwSort = profile.language.equals("sw", ignoreCase = true)
+                            Text(
+                                text = if (isSwSort) sortOption.labelSw else sortOption.labelEn,
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.testTag("library_sort_button")
                     )
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                        modifier = Modifier.background(palette.surface)
+                    ) {
+                        val isSwSort = profile.language.equals("sw", ignoreCase = true)
+                        LibrarySortOption.entries.forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (isSwSort) option.labelSw else option.labelEn,
+                                        fontWeight = if (option == sortOption) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (option == sortOption) palette.primary else palette.textPrimary
+                                    )
+                                },
+                                leadingIcon = {
+                                    if (option == sortOption) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = palette.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    libHaptics.tick()
+                                    sortOption = option
+                                    showSortMenu = false
+                                },
+                                modifier = Modifier.testTag("library_sort_${option.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val cats = listOf("ALL") + LibraryDocumentEntity.ALL_CATEGORIES
+                    items(cats, key = { it }) { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = {
+                                libHaptics.tick()
+                                selectedCategory = cat
+                            },
+                            label = { Text(categoryLabel(cat), fontSize = 12.sp) },
+                            modifier = Modifier.testTag("library_cat_${cat.lowercase()}")
+                        )
+                    }
                 }
             }
 
@@ -806,15 +915,18 @@ fun LibraryScreen(
 
                     3, 4 -> {
                         val q = searchQuery.trim().lowercase()
-                        val docs = localDocs.filter { doc ->
-                            val folderOk = if (selectedTab == 3) doc.isBookmarked else true
-                            val catOk = selectedCategory == "ALL" || doc.category.equals(selectedCategory, ignoreCase = true)
-                            val qOk = q.isEmpty() ||
-                                doc.title.lowercase().contains(q) ||
-                                doc.courseCode.lowercase().contains(q) ||
-                                doc.description.lowercase().contains(q)
-                            folderOk && catOk && qOk
-                        }
+                        val docs = LibraryOrganizationHelper.sortLocalDocs(
+                            localDocs.filter { doc ->
+                                val folderOk = if (selectedTab == 3) doc.isBookmarked else true
+                                val catOk = selectedCategory == "ALL" || doc.category.equals(selectedCategory, ignoreCase = true)
+                                val qOk = q.isEmpty() ||
+                                    doc.title.lowercase().contains(q) ||
+                                    doc.courseCode.lowercase().contains(q) ||
+                                    doc.description.lowercase().contains(q)
+                                folderOk && catOk && qOk
+                            },
+                            sortOption
+                        )
                         if (docs.isEmpty()) {
                             item {
                                 LibraryEmptyStateCard(

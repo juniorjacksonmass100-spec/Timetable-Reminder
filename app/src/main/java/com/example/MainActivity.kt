@@ -402,7 +402,10 @@ class MainActivity : FragmentActivity() {
                                         startActivity(Intent.createChooser(shareIntent, appStrings.inviteClassmatesTitle))
                                     },
                                     onOpenReportError = { showMoreReportError = true },
-                                    onOpenAppUpdates = { showMoreAppUpdates = true }
+                                    onOpenAppUpdates = { showMoreAppUpdates = true },
+                                    announcements = announcements,
+                                    isSw = isSw,
+                                    todayClassesCount = todayTimetables.size
                                 ) {
                                     Box(modifier = Modifier.fillMaxSize()) {
                                         AnimatedContent(

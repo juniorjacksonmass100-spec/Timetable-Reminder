@@ -44,10 +44,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `all 309 bundled multi-university programmes resolve valid timetables across all groups`() {
+    fun `all 310 bundled multi-university programmes resolve valid timetables across all groups`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val programs = UniversityTimetablesCatalog.getPrograms(context)
-        assertEquals("Expected all 309 programmes in bundled catalog", 309, programs.size)
+        assertEquals("Expected all 310 programmes in bundled catalog", 310, programs.size)
 
         val universities = programs.map { it.university }.distinct().sorted()
         assertEquals(
@@ -75,7 +75,7 @@ class ExampleRobolectricTest {
         assertEquals("UDSM", UniversityTimetablesCatalog.getUniversityAbbreviation("University of Dar es Salaam"))
 
         val courses = programs.map { it.university to it.course }.distinct()
-        assertEquals("Expected 155 university-course offerings across all 14 institutions", 155, courses.size)
+        assertEquals("Expected 156 university-course offerings across all 14 institutions", 156, courses.size)
 
         val ditCe2a = programs.find { it.stream == "CE 2A" }
         assertTrue("DIT CE 2A (Stream A) should exist under Year 2", ditCe2a != null && ditCe2a.university == "DIT" && ditCe2a.yearLevel == 2 && ditCe2a.streamLabel == "Stream A (BENG25CE-1)")
@@ -3376,5 +3376,156 @@ class ExampleRobolectricTest {
         assertTrue(serbiLmv2 != null && serbiLmv2.campus.contains("SERBI"))
         assertEquals(15, UniversityTimetablesCatalog.getTimetableFor(context, "LMV 2", "ALL").size)
     }
-}
 
+    @Test
+    fun `udom bb1 timetable has 13 sessions with no tutorial groups`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prog = UniversityTimetablesCatalog.getPrograms(context).find { it.stream == "BB1" }
+        assertTrue("UDOM BB1 must exist", prog != null)
+        assertEquals("UDOM", prog!!.university)
+        assertEquals("College of Natural and Mathematical Sciences", prog.campus)
+        assertEquals("Bachelor of Science in Biotechnology / Biology (BB)", prog.courseName)
+        assertEquals(listOf("ALL"), prog.availableGroups())
+
+        val schedule = UniversityTimetablesCatalog.getTimetableFor(context, "BB1", "ALL")
+        assertEquals(13, schedule.size)
+        assertTrue(schedule.any { it.dayOfWeek == 1 && it.startTime == "09:30" && it.courseCode == "BB 1102" && it.lecturer.isEmpty() })
+        assertTrue(schedule.any { it.dayOfWeek == 2 && it.startTime == "11:00" && it.courseCode == "BB 1102" && it.type == "Seminar" && it.lecturer.isEmpty() })
+        assertTrue(schedule.any { it.dayOfWeek == 5 && it.startTime == "17:00" && it.courseCode == "DS 102" && it.lecturer.contains("Deborah Ngusa") })
+    }
+
+    @Test
+    fun `tcu gpa module estimator supports 40-60, 50-50, remaining cw targets and min ue floor`() {
+        // 40/60 complete CW = 32 -> needs 38/60 for A (70%)
+        val est4060 = com.example.domain.TcuGpaCalculator.estimateModuleTarget(
+            cwWeight = 40.0,
+            currentCwScore = 32.0,
+            gradedCwWeight = 40.0,
+            targetGrade = com.example.domain.TcuGrade.A,
+            minUePassPercent = 40.0
+        )
+        assertTrue(est4060.achievable)
+        assertEquals(38.0, est4060.requiredUeMarks, 0.01)
+
+        // 50/50 complete CW = 30 -> needs 40/50 for A (70%)
+        val est5050 = com.example.domain.TcuGpaCalculator.estimateModuleTarget(
+            cwWeight = 50.0,
+            currentCwScore = 30.0,
+            gradedCwWeight = 50.0,
+            targetGrade = com.example.domain.TcuGrade.A,
+            minUePassPercent = null
+        )
+        assertTrue(est5050.achievable)
+        assertEquals(40.0, est5050.requiredUeMarks, 0.01)
+
+        // Impossible A when 40/60 CW = 5
+        val impossible = com.example.domain.TcuGpaCalculator.estimateModuleTarget(
+            cwWeight = 40.0,
+            currentCwScore = 5.0,
+            gradedCwWeight = 40.0,
+            targetGrade = com.example.domain.TcuGrade.A
+        )
+        assertTrue(!impossible.achievable)
+
+        // Min UE pass floor overrides low raw UE needed for C (40%)
+        val floorCheck = com.example.domain.TcuGpaCalculator.estimateModuleTarget(
+            cwWeight = 40.0,
+            currentCwScore = 38.0,
+            gradedCwWeight = 40.0,
+            targetGrade = com.example.domain.TcuGrade.C,
+            minUePassPercent = 40.0
+        )
+        assertEquals(24.0, floorCheck.requiredUeMarks, 0.01) // 40% of 60 UE
+    }
+
+    @Test
+    fun `curated events helper prioritizes live announcements and december holiday break`() {
+        val decCal = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 22, 10, 0)
+        }
+        val live = AnnouncementEntity(
+            id = "ann_1",
+            title = "Holiday Break",
+            message = "IFM tests completed.",
+            priority = "NORMAL",
+            targetUniversity = "IFM",
+            targetStream = "ALL",
+            createdAtMillis = 100L
+        )
+        val feed = com.example.domain.CuratedEventsHelper.buildFeed(
+            cal = decCal,
+            announcements = listOf(live),
+            isIfmUser = true,
+            isSw = false,
+            upcomingClassCount = 0
+        )
+        assertTrue(feed.first().kind == com.example.domain.CuratedEventKind.LIVE_ANNOUNCEMENT)
+        assertTrue(feed.any { it.id == "season_holiday_dec" })
+    }
+
+    @Test
+    fun `library sort helper orders documents by newest, oldest, title, course, and size`() {
+        val a = com.example.data.model.LibraryDocumentEntity(id = "1", title = "Zebra Notes", category = "Notes", courseCode = "CS 201", localFilePath = "", fileSizeBytes = 100L, createdAtMillis = 10L)
+        val b = com.example.data.model.LibraryDocumentEntity(id = "2", title = "Alpha Guide", category = "Notes", courseCode = "AC 101", localFilePath = "", fileSizeBytes = 500L, createdAtMillis = 30L)
+        val c = com.example.data.model.LibraryDocumentEntity(id = "3", title = "Middle Lab", category = "Notes", courseCode = "CS 101", localFilePath = "", fileSizeBytes = 250L, createdAtMillis = 20L)
+        val docs = listOf(a, b, c)
+
+        assertEquals(listOf("2", "3", "1"), com.example.ui.screens.LibraryOrganizationHelper.sortLocalDocs(docs, com.example.ui.screens.LibrarySortOption.NEWEST).map { it.id })
+        assertEquals(listOf("1", "3", "2"), com.example.ui.screens.LibraryOrganizationHelper.sortLocalDocs(docs, com.example.ui.screens.LibrarySortOption.OLDEST).map { it.id })
+        assertEquals(listOf("2", "3", "1"), com.example.ui.screens.LibraryOrganizationHelper.sortLocalDocs(docs, com.example.ui.screens.LibrarySortOption.TITLE_AZ).map { it.id })
+        assertEquals(listOf("2", "3", "1"), com.example.ui.screens.LibraryOrganizationHelper.sortLocalDocs(docs, com.example.ui.screens.LibrarySortOption.COURSE).map { it.id })
+        assertEquals(listOf("2", "3", "1"), com.example.ui.screens.LibraryOrganizationHelper.sortLocalDocs(docs, com.example.ui.screens.LibrarySortOption.SIZE_DESC).map { it.id })
+    }
+
+    @Test
+    fun `coursework mark sources default to 10 percent each, persist deletions, and distribute targets`() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefs = ctx.getSharedPreferences("studysync_gpa_tracker_prefs", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+
+        val defaults = com.example.data.GpaTrackerPrefs.loadEstimatorSources(ctx)
+        assertEquals(2, defaults.size)
+        assertEquals("Individual Assignments", defaults[0].label)
+        assertEquals(10.0, defaults[0].weightPercent, 0.001)
+        assertEquals("Tutorials", defaults[1].label)
+        assertEquals(10.0, defaults[1].weightPercent, 0.001)
+
+        // Explicit delete-all must stay empty and not resurrect defaults
+        com.example.data.GpaTrackerPrefs.saveEstimatorSources(ctx, emptyList())
+        assertTrue(com.example.data.GpaTrackerPrefs.loadEstimatorSources(ctx).isEmpty())
+
+        // Custom sources round-trip inside course entries
+        val customSources = listOf(
+            com.example.domain.GpaAssessmentItem("Individual Assignments", 10.0, 8.0),
+            com.example.domain.GpaAssessmentItem("Midterm", 20.0, null),
+            com.example.domain.GpaAssessmentItem("Group Work", 10.0, null)
+        )
+        val sem = com.example.domain.GpaSemester(
+            id = "s1",
+            title = "Sem 1",
+            courses = listOf(
+                com.example.domain.GpaCourseEntry(
+                    id = "c1",
+                    courseCode = "BB 1101",
+                    courseName = "Cell Biology",
+                    credits = 3.0,
+                    cwWeight = 40.0,
+                    assessments = customSources
+                )
+            )
+        )
+        com.example.data.GpaTrackerPrefs.saveSemesters(ctx, listOf(sem))
+        val loadedCourse = com.example.data.GpaTrackerPrefs.loadSemesters(ctx).first().courses.first()
+        assertEquals(3, loadedCourse.assessments.size)
+        assertEquals(8.0, loadedCourse.effectiveCwScore() ?: -1.0, 0.001)
+        assertEquals(10.0, loadedCourse.gradedCwWeight(), 0.001)
+
+        // Proportional target hints only include ungraded sources
+        val hints = com.example.domain.TcuGpaCalculator.estimateSourceTargets(customSources, 24.0)
+        assertEquals(2, hints.size)
+        assertEquals("Midterm", hints[0].label)
+        assertEquals(16.0, hints[0].recommendedScore, 0.001)
+        assertEquals("Group Work", hints[1].label)
+        assertEquals(8.0, hints[1].recommendedScore, 0.001)
+    }
+}

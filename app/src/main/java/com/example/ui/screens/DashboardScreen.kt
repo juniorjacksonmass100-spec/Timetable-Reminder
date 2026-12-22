@@ -119,7 +119,7 @@ fun DashboardScreen(
         ScheduleStateHelper.filterUpcomingTimetables(timetables)
     }
 
-    var showQuickActionsMenu by remember { mutableStateOf(false) }
+    val dashHaptics = com.example.ui.theme.rememberAppHaptics()
     var showSwitchGroupDialog by remember { mutableStateOf(false) }
     var showSignOutDialog by remember { mutableStateOf(false) }
     var showNewsSheet by remember { mutableStateOf(false) }
@@ -482,19 +482,22 @@ fun DashboardScreen(
                             modifier = Modifier.size(48.dp)
                         ) {
                             IconButton(
-                                onClick = { showQuickActionsMenu = true },
+                                onClick = {
+                                    dashHaptics.click()
+                                    viewModel.navigateTo(AppScreen.SETTINGS)
+                                },
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .testTag("dashboard_more_actions_button")
+                                    .testTag("dashboard_settings_button")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = strings.quickActionsMenuDesc,
+                                    imageVector = Icons.Default.Settings,
+                                    contentDescription = strings.navSettings,
                                     tint = palette.accentText
                                 )
                             }
                         }
-                        if (statusUpdatesState.unreadCount > 0) {
+                        if (statusUpdatesState.unreadCount > 0 || hasAppUpdateAvailable) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -502,232 +505,6 @@ fun DashboardScreen(
                                     .size(10.dp)
                                     .clip(CircleShape)
                                     .background(palette.primary)
-                            )
-                        }
-
-                        DropdownMenu(
-                            expanded = showQuickActionsMenu,
-                            onDismissRequest = { showQuickActionsMenu = false },
-                            modifier = Modifier
-                                .background(palette.surface)
-                                .widthIn(min = 228.dp)
-                        ) {
-                            QuickMenuItem(
-                                icon = Icons.Default.Campaign,
-                                label = strings.navStatusUpdates,
-                                badge = if (statusUpdatesState.unreadCount > 0) "${statusUpdatesState.unreadCount}" else null,
-                                textColor = palette.textPrimary,
-                                badgeColor = palette.primary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    showStatusUpdatesDialog = true
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.CenterFocusStrong,
-                                label = strings.navFocus,
-                                badge = if (focusState.isRunning || focusState.isPaused) "LIVE" else null,
-                                textColor = palette.textPrimary,
-                                badgeColor = palette.primary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.FOCUS)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.CalendarMonth,
-                                label = strings.navTimetable,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.TIMETABLE)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.AutoMirrored.Filled.Assignment,
-                                label = strings.navAssignments,
-                                badge = if (pendingAssignmentsCount > 0) "$pendingAssignmentsCount" else null,
-                                textColor = palette.textPrimary,
-                                badgeColor = palette.primary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.ASSIGNMENTS)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.Notifications,
-                                label = strings.navReminders,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.REMINDERS)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.Alarm,
-                                label = strings.navRoutine,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.ROUTINE)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.DateRange,
-                                label = strings.navCalendar,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.CALENDAR)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.MenuBook,
-                                label = strings.navLibrary,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.LIBRARY)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.EditNote,
-                                label = strings.navNotes,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.NOTES)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.Calculate,
-                                label = if (isSw) "Kikokotoo cha GPA" else "GPA Tracker",
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.GPA_TRACKER)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.Flag,
-                                label = strings.navGoals,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.GOALS)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.TrackChanges,
-                                label = strings.navHabits,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.HABITS)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.Lock,
-                                label = strings.navDiary,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.DIARY)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.AutoAwesome,
-                                label = strings.navSmartPlan,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.SMART_PLAN)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.EmojiEvents,
-                                label = strings.navAchievements,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.ACHIEVEMENTS)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.AutoMirrored.Filled.TrendingUp,
-                                label = strings.navProgress,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.PROGRESS)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.Palette,
-                                label = strings.navPersonalise,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.PERSONALISATION)
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.Settings,
-                                label = strings.navSettings,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    viewModel.navigateTo(AppScreen.SETTINGS)
-                                }
-                            )
-                            HorizontalDivider(color = palette.cardBorder)
-                            if (isIfmUser) {
-                                QuickMenuItem(
-                                    icon = Icons.Default.AccountBalance,
-                                    label = strings.freeVenuesTitle,
-                                    badge = strings.comingSoonBadge,
-                                    textColor = palette.textPrimary,
-                                    badgeColor = AppStatusColors.Success,
-                                    onClick = {
-                                        showQuickActionsMenu = false
-                                        showFreeVenuesDialog = true
-                                    }
-                                )
-                            }
-                            QuickMenuItem(
-                                icon = Icons.Default.Share,
-                                label = strings.inviteClassmatesTitle,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    val shareText = AppReleaseCatalog.buildInviteShareText(profile.stream, isSw)
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_SUBJECT, strings.appName)
-                                        putExtra(Intent.EXTRA_TEXT, shareText)
-                                    }
-                                    context.startActivity(Intent.createChooser(shareIntent, strings.inviteClassmatesTitle))
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = Icons.Default.BugReport,
-                                label = strings.reportErrorCardLabel,
-                                textColor = palette.textPrimary,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    showReportErrorDialog = true
-                                }
-                            )
-                            QuickMenuItem(
-                                icon = if (hasAppUpdateAvailable) Icons.Default.SystemUpdate else Icons.Default.CheckCircle,
-                                label = strings.navAppUpdates,
-                                badge = if (hasAppUpdateAvailable) strings.appUpdatesBadgeUpdate else null,
-                                textColor = palette.textPrimary,
-                                badgeColor = AppStatusColors.Success,
-                                onClick = {
-                                    showQuickActionsMenu = false
-                                    showAppUpdatesDialog = true
-                                }
                             )
                         }
                     }
@@ -764,6 +541,7 @@ fun DashboardScreen(
                     currentTimeStr = currentTimeStr,
                     reducedMotion = profile.reducedMotion,
                     onClick = {
+                        dashHaptics.click()
                         showNewsSheet = true
                         viewModel.markAllAnnouncementsRead()
                     }
@@ -828,6 +606,7 @@ fun DashboardScreen(
                             }
                             TextButton(
                                 onClick = {
+                                    dashHaptics.confirm()
                                     val updated = dismissedCheckInKeys + sessionKey
                                     checkInPrefs.edit().putStringSet("dismissed_$todayDateKey", updated).apply()
                                     checkInPrefsTick++

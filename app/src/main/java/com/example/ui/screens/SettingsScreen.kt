@@ -822,6 +822,45 @@ fun SettingsScreen(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    val ctxForHaptics = androidx.compose.ui.platform.LocalContext.current
+                    val viewForHaptics = androidx.compose.ui.platform.LocalView.current
+                    var hapticsEnabled by remember {
+                        mutableStateOf(com.example.data.UserExperiencePrefs.isHapticsEnabled(ctxForHaptics))
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isSw) "Mtetemo Laini wa Mguso" else "Taptic-Style Haptics",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = if (isSw) "Mtikisiko mfupi na laini kama iOS kwenye vitufe na vichupo"
+                                else "Crisp, subtle iOS-style feedback on taps, tabs & completions",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                        Switch(
+                            checked = hapticsEnabled,
+                            onCheckedChange = { enabled ->
+                                hapticsEnabled = enabled
+                                com.example.data.UserExperiencePrefs.setHapticsEnabled(ctxForHaptics, enabled)
+                                if (enabled) {
+                                    com.example.ui.theme.AppHaptics.confirm(ctxForHaptics, viewForHaptics)
+                                }
+                            },
+                            modifier = Modifier.testTag("toggle_haptics_enabled")
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
                     // Subtle read-only Visual Performance Profile badge
                     val perfDesc = when {
                         perf.reducedMotion -> strings.perfModeReducedMotion

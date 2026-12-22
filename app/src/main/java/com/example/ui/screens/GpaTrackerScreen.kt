@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -53,7 +55,9 @@ fun GpaTrackerScreen(
     val timetables by viewModel.allTimetables.collectAsState()
     val isSw = profile.language.equals("sw", ignoreCase = true)
 
+    val gpaHaptics = com.example.ui.theme.rememberAppHaptics()
     var semesters by remember { mutableStateOf(GpaTrackerPrefs.loadSemesters(context)) }
+    var defaultCwWeight by remember { mutableStateOf(GpaTrackerPrefs.loadDefaultCwWeight(context)) }
     var selectedSemesterId by remember { mutableStateOf<String?>(null) }
 
     var showAddSemesterDialog by remember { mutableStateOf(false) }
@@ -442,6 +446,12 @@ fun GpaTrackerScreen(
                                                             append(" • ")
                                                         }
                                                         append("${String.format(java.util.Locale.US, "%.1f", course.credits).removeSuffix(".0")} cr")
+                                                        val effCw = course.effectiveCwScore()
+                                                        if (effCw != null) {
+                                                            append(" • CW ${String.format(java.util.Locale.US, "%.1f", effCw).removeSuffix(".0")}/${String.format(java.util.Locale.US, "%.0f", course.cwWeight)}")
+                                                        } else if (course.assessments.isNotEmpty()) {
+                                                            append(" • ${course.assessments.size} ${if (isSw) "vyanzo" else "sources"}")
+                                                        }
                                                     },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = palette.textSecondary,
@@ -543,6 +553,22 @@ fun GpaTrackerScreen(
             )
         }
         var selectedGrade by remember(editingCourse) { mutableStateOf(editingCourse?.grade ?: TcuGrade.A) }
+        var cwWeightText by remember(editingCourse, defaultCwWeight) {
+            val w = editingCourse?.cwWeight ?: defaultCwWeight
+            mutableStateOf(String.format(java.util.Locale.US, "%.0f", w))
+        }
+        var cwScoreText by remember(editingCourse) {
+            mutableStateOf(editingCourse?.courseworkScore?.let { String.format(java.util.Locale.US, "%.1f", it).removeSuffix(".0") }.orEmpty())
+        }
+        var courseSourceRows by remember(editingCourse) {
+            val starter = if (editingCourse == null) {
+                TcuGpaCalculator.defaultCourseworkSources()
+            } else {
+                editingCourse!!.assessments
+            }
+            mutableStateOf(starter.map { EditableSourceRow.fromAssessment(it) })
+        }
+        val parsedCwWeight = cwWeightText.toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: defaultCwWeight
 
         AlertDialog(
             onDismissRequest = { showCourseDialog = false },
@@ -558,7 +584,13 @@ fun GpaTrackerScreen(
                 )
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
                     OutlinedTextField(
                         value = code,
                         onValueChange = { code = it },
@@ -575,15 +607,44 @@ fun GpaTrackerScreen(
                         colors = premiumOutlinedFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = creditsText,
+                            onValueChange = { creditsText = it },
+                            label = { Text(if (isSw) "Credits" else "Credits") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = premiumOutlinedFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = cwWeightText,
+                            onValueChange = { cwWeightText = it },
+                            label = { Text("CW %") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = premiumOutlinedFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     OutlinedTextField(
-                        value = creditsText,
-                        onValueChange = { creditsText = it },
-                        label = { Text(if (isSw) "Credits / Units" else "Credits / Units") },
+                        value = cwScoreText,
+                        onValueChange = { cwScoreText = it },
+                        label = { Text(if (isSw) "Alama za CW moja kwa moja (hiari)" else "Direct CW total (optional)") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         colors = premiumOutlinedFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.14f))
+                    CourseworkSourcesEditor(
+                        rows = courseSourceRows,
+                        cwWeightTarget = parsedCwWeight,
+                        isSw = isSw,
+                        tagPrefix = "course_cw",
+                        onRowsChange = { courseSourceRows = it }
+                    )
+                    HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.14f))
                     Text(
                         text = if (isSw) "Daraja (TCU 5.0)" else "Grade (TCU 5.0)",
                         style = MaterialTheme.typography.labelMedium,
@@ -594,7 +655,10 @@ fun GpaTrackerScreen(
                             val selected = selectedGrade == g
                             FilterChip(
                                 selected = selected,
-                                onClick = { selectedGrade = g },
+                                onClick = {
+                                    gpaHaptics.tick()
+                                    selectedGrade = g
+                                },
                                 label = { Text(g.label, fontWeight = FontWeight.Bold) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = palette.primary,
@@ -608,13 +672,24 @@ fun GpaTrackerScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        gpaHaptics.confirm()
                         val credits = creditsText.toDoubleOrNull()?.coerceIn(0.5, 30.0) ?: 3.0
+                        val cwWeight = cwWeightText.toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: defaultCwWeight
+                        val assessments = courseSourceRows
+                            .map { it.toAssessmentItem() }
+                            .filter { it.label.isNotBlank() || it.weightPercent > 0.0 || it.scoreObtained != null }
+                        val manualCw = cwScoreText.toDoubleOrNull()?.coerceIn(0.0, cwWeight)
+                        val cwScore = manualCw ?: TcuGpaCalculator.totalScoredFromSources(assessments)?.coerceIn(0.0, cwWeight)
                         val entry = GpaCourseEntry(
                             id = editingCourse?.id ?: UUID.randomUUID().toString(),
                             courseCode = code.trim().ifBlank { name.trim().take(10).ifBlank { "COURSE" } },
                             courseName = name.trim(),
                             credits = credits,
-                            grade = selectedGrade
+                            grade = selectedGrade,
+                            cwWeight = cwWeight,
+                            courseworkScore = cwScore,
+                            minUePassPercent = editingCourse?.minUePassPercent,
+                            assessments = assessments
                         )
                         persist(
                             semesters.map { sem ->
@@ -682,58 +757,277 @@ fun GpaTrackerScreen(
     if (showTargetSheet) {
         var targetText by remember { mutableStateOf("4.4") }
         var remainingText by remember { mutableStateOf("18") }
+        var cwWeightText by remember { mutableStateOf(String.format(java.util.Locale.US, "%.0f", defaultCwWeight)) }
+        var currentCwText by remember { mutableStateOf("") }
+        var gradedCwWeightText by remember { mutableStateOf("") }
+        var desiredGrade by remember { mutableStateOf(TcuGrade.A) }
+        var enforceMinUe by remember { mutableStateOf(true) }
+        var estimatorSourceRows by remember {
+            mutableStateOf(GpaTrackerPrefs.loadEstimatorSources(context).map { EditableSourceRow.fromAssessment(it) })
+        }
+
+        val cwWeight = cwWeightText.toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: defaultCwWeight
+        val estimatorItems = estimatorSourceRows.map { it.toAssessmentItem() }
+        val scoredFromSources = TcuGpaCalculator.totalScoredFromSources(estimatorItems)
+        val gradedWeightFromSources = TcuGpaCalculator.totalGradedWeightFromSources(estimatorItems)
+        val effectiveCurrentCw = scoredFromSources ?: currentCwText.toDoubleOrNull()
+        val effectiveGradedWeight = if (scoredFromSources != null) gradedWeightFromSources else gradedCwWeightText.toDoubleOrNull()
+
         val estimate = TcuGpaCalculator.requiredGpaForTarget(
             currentQualityPoints = cumulativeSummary.totalQualityPoints,
             completedCredits = cumulativeSummary.totalCredits,
             remainingCredits = remainingText.toDoubleOrNull() ?: 0.0,
             targetGpa = targetText.toDoubleOrNull() ?: 4.4
         )
+        val moduleEstimate = TcuGpaCalculator.estimateModuleTarget(
+            cwWeight = cwWeight,
+            currentCwScore = effectiveCurrentCw,
+            gradedCwWeight = effectiveGradedWeight,
+            targetGrade = desiredGrade,
+            minUePassPercent = if (enforceMinUe) 40.0 else null
+        )
+        val sourceTargetHints = TcuGpaCalculator.estimateSourceTargets(
+            sources = estimatorItems,
+            recommendedRemainingCwMarks = moduleEstimate.recommendedRemainingCwMarks
+        )
+
         ModalBottomSheet(
             onDismissRequest = { showTargetSheet = false },
             containerColor = palette.surface
         ) {
-            Column(
+            LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
+                    .padding(horizontal = 20.dp),
+                contentPadding = PaddingValues(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = if (isSw) "Mpangilio wa Lengo la GPA" else "Target GPA Planner",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textPrimary
-                )
-                OutlinedTextField(
-                    value = targetText,
-                    onValueChange = { targetText = it },
-                    label = { Text(if (isSw) "GPA unayolenga (0.0 – 5.0)" else "Target CGPA (0.0 – 5.0)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = premiumOutlinedFieldColors(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = remainingText,
-                    onValueChange = { remainingText = it },
-                    label = { Text(if (isSw) "Credits zilizobaki" else "Remaining Credits") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    colors = premiumOutlinedFieldColors(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Surface(
-                    color = (if (estimate.achievable) AppStatusColors.Success else AppStatusColors.Warning).copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(AppRadii.md),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                item {
                     Text(
-                        text = estimate.message,
-                        color = palette.textPrimary,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(14.dp)
+                        text = if (isSw) "Mpangilio & Kikadirio cha GPA" else "Target GPA & CW/UE Estimator",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary
                     )
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = targetText,
+                            onValueChange = { targetText = it },
+                            label = { Text(if (isSw) "Lengo (0–5)" else "Target CGPA") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = premiumOutlinedFieldColors(),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = remainingText,
+                            onValueChange = { remainingText = it },
+                            label = { Text(if (isSw) "Credits baki" else "Credits Left") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = premiumOutlinedFieldColors(),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                item {
+                    Surface(
+                        color = (if (estimate.achievable) AppStatusColors.Success else AppStatusColors.Warning).copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(AppRadii.md),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = estimate.message,
+                            color = palette.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+                item {
+                    HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.16f))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = if (isSw) "Mgawanyo wa CW / UE wa Chuo Chako" else "University CW / UE Split",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(AssessmentSplitPreset.entries, key = { it.name }) { preset ->
+                            val selected = AssessmentSplitPreset.fromCwWeight(cwWeight) == preset &&
+                                (preset != AssessmentSplitPreset.CUSTOM || kotlin.math.abs(cwWeight - 40.0) > 0.01)
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    gpaHaptics.tick()
+                                    if (preset != AssessmentSplitPreset.CUSTOM) {
+                                        cwWeightText = String.format(java.util.Locale.US, "%.0f", preset.cwWeight)
+                                        defaultCwWeight = preset.cwWeight
+                                        GpaTrackerPrefs.saveDefaultCwWeight(context, preset.cwWeight)
+                                    }
+                                },
+                                label = { Text(preset.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
+                            )
+                        }
+                    }
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = cwWeightText,
+                            onValueChange = { cwWeightText = it },
+                            label = { Text("CW %") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = premiumOutlinedFieldColors(),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = currentCwText,
+                            onValueChange = { currentCwText = it },
+                            label = { Text(if (isSw) "CW sasa" else "Current CW") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = premiumOutlinedFieldColors(),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = gradedCwWeightText,
+                            onValueChange = { gradedCwWeightText = it },
+                            label = { Text(if (isSw) "CW iliyopimwa" else "Graded CW %") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = premiumOutlinedFieldColors(),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (scoredFromSources != null) {
+                        Text(
+                            text = if (isSw) "Inatumia jumla ya vyanzo hapa chini (${String.format(java.util.Locale.US, "%.1f", scoredFromSources).removeSuffix(".0")} / ${String.format(java.util.Locale.US, "%.1f", gradedWeightFromSources).removeSuffix(".0")}%)"
+                            else "Using coursework sources below (${String.format(java.util.Locale.US, "%.1f", scoredFromSources).removeSuffix(".0")} earned / ${String.format(java.util.Locale.US, "%.1f", gradedWeightFromSources).removeSuffix(".0")}% graded)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.primary,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                }
+                item {
+                    HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.14f))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    CourseworkSourcesEditor(
+                        rows = estimatorSourceRows,
+                        cwWeightTarget = cwWeight,
+                        isSw = isSw,
+                        tagPrefix = "estimator_cw",
+                        onRowsChange = { next ->
+                            estimatorSourceRows = next
+                            GpaTrackerPrefs.saveEstimatorSources(context, next.map { it.toAssessmentItem() })
+                        }
+                    )
+                }
+                item {
+                    Text(
+                        text = if (isSw) "Daraja unalolenga kwa somo" else "Desired Grade for Module",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val gradeTargets = listOf(TcuGrade.A, TcuGrade.B_PLUS, TcuGrade.B, TcuGrade.C)
+                        items(gradeTargets, key = { it.name }) { g ->
+                            FilterChip(
+                                selected = desiredGrade == g,
+                                onClick = {
+                                    gpaHaptics.tick()
+                                    desiredGrade = g
+                                },
+                                label = { Text("${g.label} (${TcuGpaCalculator.minPercentForGrade(g).toInt()}%)", fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = palette.primary,
+                                    selectedLabelColor = palette.onPrimary
+                                )
+                            )
+                        }
+                    }
+                }
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isSw) "Sheria ya chini ya UE (40%)" else "Enforce min 40% UE pass rule",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                        Switch(
+                            checked = enforceMinUe,
+                            onCheckedChange = {
+                                gpaHaptics.tick()
+                                enforceMinUe = it
+                            }
+                        )
+                    }
+                }
+                item {
+                    Surface(
+                        color = (if (moduleEstimate.achievable) palette.primary else AppStatusColors.Warning).copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(AppRadii.md),
+                        modifier = Modifier.fillMaxWidth().testTag("gpa_cw_ue_estimate_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = if (isSw) "Mapendekezo (${moduleEstimate.cwWeight.toInt()}/${moduleEstimate.ueWeight.toInt()})"
+                                else "Recommended Score Plan (${moduleEstimate.cwWeight.toInt()}/${moduleEstimate.ueWeight.toInt()})",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.primary
+                            )
+                            Text(
+                                text = moduleEstimate.summary,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.textPrimary
+                            )
+                            if (moduleEstimate.achievable && sourceTargetHints.isNotEmpty()) {
+                                HorizontalDivider(
+                                    color = palette.primary.copy(alpha = 0.22f),
+                                    modifier = Modifier.padding(vertical = 4.dp)
+                                )
+                                Text(
+                                    text = if (isSw) "Lengo kwa kila chanzo kilichobaki:" else "Target per ungraded source:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textSecondary
+                                )
+                                sourceTargetHints.forEach { hint ->
+                                    Row(
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            text = hint.label,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textPrimary
+                                        )
+                                        Text(
+                                            text = "~${String.format(java.util.Locale.US, "%.1f", hint.recommendedScore).removeSuffix(".0")} / ${String.format(java.util.Locale.US, "%.1f", hint.weightPercent).removeSuffix(".0")}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.primary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

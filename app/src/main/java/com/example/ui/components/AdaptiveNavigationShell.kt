@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,12 +37,16 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.model.AnnouncementEntity
+import com.example.domain.CuratedEventKind
+import com.example.domain.CuratedEventsHelper
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
+import com.example.ui.theme.rememberAppHaptics
 
 /**
  * Extra bottom clearance that screens should add to scroll containers and FABs
@@ -73,6 +79,9 @@ fun AdaptiveNavigationShell(
     onInviteClassmates: () -> Unit,
     onOpenReportError: () -> Unit,
     onOpenAppUpdates: () -> Unit,
+    announcements: List<AnnouncementEntity> = emptyList(),
+    isSw: Boolean = false,
+    todayClassesCount: Int = 0,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
@@ -219,7 +228,10 @@ fun AdaptiveNavigationShell(
             onOpenAppUpdates = {
                 showMoreSheet = false
                 onOpenAppUpdates()
-            }
+            },
+            announcements = announcements,
+            isSw = isSw,
+            todayClassesCount = todayClassesCount
         )
     }
 }
@@ -301,6 +313,7 @@ private fun FloatingBottomNavBar(
                         label = "nav_label_${item.id}"
                     )
 
+                    val dockHaptics = com.example.ui.theme.rememberAppHaptics()
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -308,6 +321,7 @@ private fun FloatingBottomNavBar(
                             .heightIn(min = 52.dp)
                             .clip(RoundedCornerShape(AppRadii.full))
                             .clickable {
+                                dockHaptics.tick()
                                 if (item.screen != null) onSelectScreen(item.screen) else onOpenMore()
                             }
                             .padding(horizontal = 2.dp, vertical = 2.dp)
@@ -534,11 +548,23 @@ private fun MoreHubBottomSheet(
     onOpenFreeVenues: () -> Unit,
     onInviteClassmates: () -> Unit,
     onOpenReportError: () -> Unit,
-    onOpenAppUpdates: () -> Unit
+    onOpenAppUpdates: () -> Unit,
+    announcements: List<AnnouncementEntity> = emptyList(),
+    isSw: Boolean = false,
+    todayClassesCount: Int = 0
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
+    val haptics = rememberAppHaptics()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val curatedEvents = remember(announcements, isIfmUser, isSw, todayClassesCount) {
+        CuratedEventsHelper.buildFeed(
+            announcements = announcements,
+            isIfmUser = isIfmUser,
+            isSw = isSw,
+            upcomingClassCount = todayClassesCount
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -569,6 +595,95 @@ private fun MoreHubBottomSheet(
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary
                 )
+            }
+
+            // Compact Curated Events strip (moved here from Home to keep Home clean)
+            if (curatedEvents.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MoreSectionLabel(if (isSw) "Matukio ya Leo" else "Curated For You")
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("more_curated_events_row")
+                    ) {
+                        items(curatedEvents, key = { it.id }) { event ->
+                            val badgeColor = when (event.kind) {
+                                CuratedEventKind.LIVE_ANNOUNCEMENT -> AppStatusColors.Danger
+                                CuratedEventKind.SEASONAL -> palette.primary
+                                CuratedEventKind.FOCUS_SPRINT -> AppStatusColors.Success
+                                else -> palette.accentText
+                            }
+                            Surface(
+                                color = palette.surfaceVariant.copy(alpha = 0.72f),
+                                shape = RoundedCornerShape(AppRadii.md),
+                                border = BorderStroke(0.8.dp, palette.cardBorder),
+                                modifier = Modifier
+                                    .width(228.dp)
+                                    .clip(RoundedCornerShape(AppRadii.md))
+                                    .clickable {
+                                        haptics.tick()
+                                        when (event.actionRoute) {
+                                            "NEWS" -> onOpenStatusUpdates()
+                                            "FOCUS" -> onNavigate(AppScreen.FOCUS)
+                                            "GOALS" -> onNavigate(AppScreen.GOALS)
+                                            "GPA_TRACKER" -> onNavigate(AppScreen.GPA_TRACKER)
+                                            "LIBRARY" -> onNavigate(AppScreen.LIBRARY)
+                                        }
+                                    }
+                                    .testTag("more_curated_event_${event.id}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Surface(
+                                            color = badgeColor.copy(alpha = 0.14f),
+                                            shape = RoundedCornerShape(AppRadii.full)
+                                        ) {
+                                            Text(
+                                                text = event.badge,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = badgeColor,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        if (event.actionLabel.isNotBlank()) {
+                                            Text(
+                                                text = "${event.actionLabel} →",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = palette.primary
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = event.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = event.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontSize = 11.sp,
+                                        color = palette.textSecondary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // Section 1: Study & Planning

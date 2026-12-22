@@ -1,5 +1,5 @@
 {
-  "version": 10,
+  "version": 11,
   "university": "MULTI",
   "semester": "Semester 1, 2026/27 (IFM, DIT, DMI, SFUCHAS, NIT & UDOM)",
   "programs": [
@@ -3966,6 +3966,18 @@
       "yearLevel": 2,
       "stream": "LMV5",
       "streamLabel": "NTA 5",
+      "groups": [
+        "ALL"
+      ]
+    },
+    {
+      "university": "UDOM",
+      "campus": "College of Natural and Mathematical Sciences",
+      "course": "BB",
+      "courseName": "Bachelor of Science in Biotechnology / Biology (BB)",
+      "yearLevel": 1,
+      "stream": "BB1",
+      "streamLabel": "Year 1",
       "groups": [
         "ALL"
       ]
@@ -76810,6 +76822,175 @@
       "room": "Room 2",
       "lecturer": "Mpoki",
       "colorHex": "#00CEC9"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 1,
+      "startTime": "09:30",
+      "endTime": "11:30",
+      "type": "Lecture",
+      "courseCode": "BB 1102",
+      "courseName": "Introductory Zoology",
+      "room": "CNMS_AB1_LR101",
+      "lecturer": "",
+      "colorHex": "#6C5CE7"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 1,
+      "startTime": "14:30",
+      "endTime": "17:30",
+      "type": "Lecture",
+      "courseCode": "BB 1101",
+      "courseName": "Introductory Cell Biology and Genetics",
+      "room": "CNMS_AB1_LR103",
+      "lecturer": "Dr. Julius Misanga",
+      "colorHex": "#00B894"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 2,
+      "startTime": "07:30",
+      "endTime": "10:30",
+      "type": "Lecture",
+      "courseCode": "BB 1104",
+      "courseName": "Introduction to Biotechnology",
+      "room": "CHSS_AB3_LR104",
+      "lecturer": "Dr. Janeth Mbuma",
+      "colorHex": "#E17055"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 2,
+      "startTime": "11:00",
+      "endTime": "12:00",
+      "type": "Seminar",
+      "courseCode": "BB 1102",
+      "courseName": "Introductory Zoology",
+      "room": "CNMS_AB1_LR102",
+      "lecturer": "",
+      "colorHex": "#6C5CE7"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 2,
+      "startTime": "13:30",
+      "endTime": "15:30",
+      "type": "Lecture",
+      "courseCode": "IT 111",
+      "courseName": "IT 111",
+      "room": "CIVE-AUDITORIUM",
+      "lecturer": "Mr. Abdurahaman Salama",
+      "colorHex": "#0984E3"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 3,
+      "startTime": "11:30",
+      "endTime": "13:30",
+      "type": "Tutorial",
+      "courseCode": "BB 1105/BI 115",
+      "courseName": "Biochemistry",
+      "room": "CHSS_AB3_LR04",
+      "lecturer": "Dr. Jackson Katonge",
+      "colorHex": "#F39C12"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 3,
+      "startTime": "14:30",
+      "endTime": "16:30",
+      "type": "Tutorial",
+      "courseCode": "BB 1102",
+      "courseName": "Introductory Zoology",
+      "room": "CNMS_AB1_LR103",
+      "lecturer": "Dr. Faith Mpondo",
+      "colorHex": "#6C5CE7"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 3,
+      "startTime": "17:00",
+      "endTime": "20:00",
+      "type": "Lecture",
+      "courseCode": "BB 1103",
+      "courseName": "Introductory Botany",
+      "room": "CNMS_AB1_LR106",
+      "lecturer": "Dr. Mhuji Kilonzo",
+      "colorHex": "#2ECC71"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 4,
+      "startTime": "09:30",
+      "endTime": "11:30",
+      "type": "Lecture",
+      "courseCode": "BB 1102",
+      "courseName": "Introductory Zoology",
+      "room": "CNMS_AB1_LR102",
+      "lecturer": "Dr. Faith Mpondo",
+      "colorHex": "#6C5CE7"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 4,
+      "startTime": "14:00",
+      "endTime": "16:00",
+      "type": "Lecture",
+      "courseCode": "BB 1105/BI 115",
+      "courseName": "Biochemistry",
+      "room": "CHSS_AB2_LR103",
+      "lecturer": "Dr. Jackson Katonge",
+      "colorHex": "#F39C12"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 4,
+      "startTime": "17:00",
+      "endTime": "20:00",
+      "type": "Lecture",
+      "courseCode": "LG 102",
+      "courseName": "Communication Skills",
+      "room": "CIVE-AUDITORIUM",
+      "lecturer": "Dr. Augustino Elia Kessy",
+      "colorHex": "#E84393"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 5,
+      "startTime": "07:30",
+      "endTime": "09:30",
+      "type": "Tutorial",
+      "courseCode": "BB 1101",
+      "courseName": "Introductory Cell Biology and Genetics",
+      "room": "CHSS_AB2_LR04",
+      "lecturer": "Dr. Julius Misanga",
+      "colorHex": "#00B894"
+    },
+    {
+      "stream": "BB1",
+      "groupName": "ALL",
+      "dayOfWeek": 5,
+      "startTime": "17:00",
+      "endTime": "20:00",
+      "type": "Lecture",
+      "courseCode": "DS 102",
+      "courseName": "Development Perspectives",
+      "room": "CIVE-AUDITORIUM",
+      "lecturer": "Dr. Emiliana Assenga, Dr. Deborah Ngusa",
+      "colorHex": "#9B59B6"
     }
   ]
 }

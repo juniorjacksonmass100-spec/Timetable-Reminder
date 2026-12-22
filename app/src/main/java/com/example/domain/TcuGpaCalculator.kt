@@ -49,12 +49,78 @@ enum class TcuDegreeClass(
     FAIL("Fail / Discontinue", "Kufeli", 0.0, 1.9);
 }
 
+enum class AssessmentSplitPreset(
+    val label: String,
+    val cwWeight: Double,
+    val ueWeight: Double
+) {
+    SPLIT_40_60("40 / 60", 40.0, 60.0),
+    SPLIT_50_50("50 / 50", 50.0, 50.0),
+    SPLIT_30_70("30 / 70", 30.0, 70.0),
+    CUSTOM("Custom", 40.0, 60.0);
+
+    companion object {
+        fun fromCwWeight(cw: Double): AssessmentSplitPreset = when {
+            kotlin.math.abs(cw - 40.0) < 0.01 -> SPLIT_40_60
+            kotlin.math.abs(cw - 50.0) < 0.01 -> SPLIT_50_50
+            kotlin.math.abs(cw - 30.0) < 0.01 -> SPLIT_30_70
+            else -> CUSTOM
+        }
+    }
+}
+
+data class GpaAssessmentItem(
+    val label: String,
+    val weightPercent: Double,
+    val scoreObtained: Double? = null
+)
+
 data class GpaCourseEntry(
     val id: String,
     val courseCode: String,
     val courseName: String,
     val credits: Double,
-    val grade: TcuGrade = TcuGrade.PENDING
+    val grade: TcuGrade = TcuGrade.PENDING,
+    val cwWeight: Double = 40.0,
+    val courseworkScore: Double? = null,
+    val minUePassPercent: Double? = null,
+    val assessments: List<GpaAssessmentItem> = emptyList()
+) {
+    val ueWeight: Double get() = (100.0 - cwWeight.coerceIn(0.0, 100.0)).coerceIn(0.0, 100.0)
+
+    fun effectiveCwScore(): Double? =
+        TcuGpaCalculator.totalScoredFromSources(assessments)
+            ?: courseworkScore?.coerceIn(0.0, cwWeight.coerceAtLeast(0.0))
+
+    fun gradedCwWeight(): Double =
+        if (assessments.any { it.scoreObtained != null }) {
+            TcuGpaCalculator.totalGradedWeightFromSources(assessments)
+        } else if (courseworkScore != null) {
+            cwWeight.coerceIn(0.0, 100.0)
+        } else {
+            0.0
+        }
+}
+
+data class SourceTargetHint(
+    val label: String,
+    val weightPercent: Double,
+    val recommendedScore: Double
+)
+
+data class CourseTargetEstimate(
+    val targetGrade: TcuGrade,
+    val requiredTotalPercent: Double,
+    val cwWeight: Double,
+    val ueWeight: Double,
+    val currentCwScore: Double,
+    val remainingCwWeight: Double,
+    val recommendedRemainingCwMarks: Double,
+    val requiredUeMarks: Double,
+    val requiredUePercent: Double,
+    val minUePassFloorMarks: Double?,
+    val achievable: Boolean,
+    val summary: String
 )
 
 data class GpaSemester(
@@ -100,6 +166,23 @@ object TcuGpaCalculator {
             g >= 2.0 -> TcuDegreeClass.PASS
             else -> TcuDegreeClass.FAIL
         }
+    }
+
+    fun minPercentForGrade(grade: TcuGrade): Double = when (grade) {
+        TcuGrade.A -> 70.0
+        TcuGrade.B_PLUS -> 60.0
+        TcuGrade.B -> 50.0
+        TcuGrade.C -> 40.0
+        TcuGrade.D -> 35.0
+        else -> 0.0
+    }
+
+    fun nearestTargetGrade(requiredAverageGpa: Double): TcuGrade = when {
+        requiredAverageGpa > 4.0 -> TcuGrade.A
+        requiredAverageGpa > 3.0 -> TcuGrade.B_PLUS
+        requiredAverageGpa > 2.0 -> TcuGrade.B
+        requiredAverageGpa > 1.0 -> TcuGrade.C
+        else -> TcuGrade.D
     }
 
     fun calculateCourses(courses: List<GpaCourseEntry>): GpaSummary {
@@ -156,6 +239,109 @@ object TcuGpaCalculator {
                 achievable = true,
                 requiredAverageGpa = required,
                 message = "Average at least ${String.format(java.util.Locale.US, "%.2f", required)} GPA over your remaining credits."
+            )
+        }
+    }
+
+    /**
+     * Estimates exact remaining Coursework (CW) and University Exam (UE) marks required
+     * to reach [targetGrade] under a custom CW/UE split (default 40/60, supports 50/50 & custom).
+     */
+    fun estimateModuleTarget(
+        cwWeight: Double,
+        currentCwScore: Double?,
+        gradedCwWeight: Double? = null,
+        targetGrade: TcuGrade,
+        minUePassPercent: Double? = null
+    ): CourseTargetEstimate {
+        val cleanCwWeight = cwWeight.coerceIn(0.0, 100.0)
+        val cleanUeWeight = (100.0 - cleanCwWeight).coerceIn(0.0, 100.0)
+        val requiredTotal = minPercentForGrade(targetGrade)
+        val currentCw = (currentCwScore ?: 0.0).coerceIn(0.0, cleanCwWeight)
+        val effectiveGradedCw = (gradedCwWeight ?: if (currentCwScore != null) cleanCwWeight else 0.0)
+            .coerceIn(0.0, cleanCwWeight)
+        val remainingCwWeight = (cleanCwWeight - effectiveGradedCw).coerceAtLeast(0.0)
+        val minUeFloor = minUePassPercent?.takeIf { it > 0.0 }?.let { cleanUeWeight * (it.coerceIn(0.0, 100.0) / 100.0) }
+
+        val targetRate = (requiredTotal / 100.0).coerceIn(0.0, 1.0)
+        // Balanced recommendation: aim at targetRate (slightly boosted by 5% buffer capped at remaining weight) for CW still ahead
+        val recommendedRemainingCw = if (remainingCwWeight > 0.0) {
+            (remainingCwWeight * (targetRate + 0.05).coerceAtMost(0.95)).coerceIn(0.0, remainingCwWeight)
+        } else {
+            0.0
+        }
+
+        val rawNeededFromUe = requiredTotal - currentCw - recommendedRemainingCw
+        val ueMarksNeededWithPlan = maxOf(rawNeededFromUe, minUeFloor ?: 0.0).coerceAtLeast(0.0)
+
+        // Strict feasibility check: even scoring 100% on remaining CW, can the student still hit targetTotal?
+        val minPossibleUe = maxOf(requiredTotal - currentCw - remainingCwWeight, minUeFloor ?: 0.0).coerceAtLeast(0.0)
+        val achievable = minPossibleUe <= cleanUeWeight + 1e-6
+
+        val finalUeMarks = if (ueMarksNeededWithPlan <= cleanUeWeight) ueMarksNeededWithPlan else minPossibleUe
+        val uePercent = if (cleanUeWeight > 0.0) (finalUeMarks / cleanUeWeight) * 100.0 else 0.0
+
+        val fmt = { v: Double -> String.format(java.util.Locale.US, "%.1f", v).removeSuffix(".0") }
+        val summary = when {
+            !achievable -> "Even with full remaining coursework, ${targetGrade.label} (${fmt(requiredTotal)}%) needs ${fmt(minPossibleUe)}/${fmt(cleanUeWeight)} in UE (above max)."
+            remainingCwWeight > 0.0 -> "Aim for ${fmt(recommendedRemainingCw)}/${fmt(remainingCwWeight)} in remaining tests/assignments and ${fmt(finalUeMarks)}/${fmt(cleanUeWeight)} (${fmt(uePercent)}%) in UE for ${targetGrade.label}."
+            else -> "With ${fmt(currentCw)}/${fmt(cleanCwWeight)} CW, score at least ${fmt(finalUeMarks)}/${fmt(cleanUeWeight)} (${fmt(uePercent)}%) in UE for ${targetGrade.label}."
+        }
+
+        return CourseTargetEstimate(
+            targetGrade = targetGrade,
+            requiredTotalPercent = requiredTotal,
+            cwWeight = cleanCwWeight,
+            ueWeight = cleanUeWeight,
+            currentCwScore = currentCw,
+            remainingCwWeight = remainingCwWeight,
+            recommendedRemainingCwMarks = recommendedRemainingCw,
+            requiredUeMarks = finalUeMarks,
+            requiredUePercent = uePercent,
+            minUePassFloorMarks = minUeFloor,
+            achievable = achievable,
+            summary = summary
+        )
+    }
+
+    /**
+     * Starter coursework mark sources (10% each, fully editable and deletable by the student).
+     */
+    fun defaultCourseworkSources(): List<GpaAssessmentItem> = listOf(
+        GpaAssessmentItem(label = "Individual Assignments", weightPercent = 10.0, scoreObtained = null),
+        GpaAssessmentItem(label = "Tutorials", weightPercent = 10.0, scoreObtained = null)
+    )
+
+    fun totalAllocatedWeight(sources: List<GpaAssessmentItem>): Double =
+        sources.sumOf { it.weightPercent.coerceAtLeast(0.0) }
+
+    fun totalScoredFromSources(sources: List<GpaAssessmentItem>): Double? =
+        if (sources.any { it.scoreObtained != null }) {
+            sources.sumOf { (it.scoreObtained ?: 0.0).coerceIn(0.0, it.weightPercent.coerceAtLeast(0.0)) }
+        } else {
+            null
+        }
+
+    fun totalGradedWeightFromSources(sources: List<GpaAssessmentItem>): Double =
+        sources.filter { it.scoreObtained != null }.sumOf { it.weightPercent.coerceAtLeast(0.0) }
+
+    /**
+     * Distributes recommended remaining CW marks across ungraded sources proportionally to each source's weight.
+     */
+    fun estimateSourceTargets(
+        sources: List<GpaAssessmentItem>,
+        recommendedRemainingCwMarks: Double
+    ): List<SourceTargetHint> {
+        val ungraded = sources.filter { it.scoreObtained == null && it.weightPercent > 0.0 }
+        val totalUngradedWeight = ungraded.sumOf { it.weightPercent }
+        if (ungraded.isEmpty() || totalUngradedWeight <= 0.0) return emptyList()
+        val targetMarks = recommendedRemainingCwMarks.coerceAtLeast(0.0)
+        return ungraded.map { item ->
+            val share = (item.weightPercent / totalUngradedWeight) * targetMarks
+            SourceTargetHint(
+                label = item.label.ifBlank { "Source" },
+                weightPercent = item.weightPercent,
+                recommendedScore = share.coerceIn(0.0, item.weightPercent)
             )
         }
     }

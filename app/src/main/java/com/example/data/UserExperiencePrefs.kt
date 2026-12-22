@@ -17,6 +17,7 @@ object UserExperiencePrefs {
     private const val KEY_WEEKLY_REVIEW_SHOWN_KEY = "weekly_review_shown_week_key"
     private const val KEY_WEEKLY_NOTIF_SENT_KEY = "weekly_notif_sent_week_key"
     private const val KEY_FOCUS_INTENTION = "onboarding_focus_intention"
+    private const val KEY_HAPTICS_ENABLED = "ios_style_haptics_enabled"
 
     const val ENDED_EARLY_SUFFIX = " • Ended early"
 
@@ -35,6 +36,13 @@ object UserExperiencePrefs {
 
     fun setFocusIntention(context: Context, intention: String) {
         prefs(context).edit().putString(KEY_FOCUS_INTENTION, intention.trim()).apply()
+    }
+
+    fun isHapticsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_HAPTICS_ENABLED, true)
+
+    fun setHapticsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_HAPTICS_ENABLED, enabled).apply()
     }
 
     /**
