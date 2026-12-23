@@ -30,6 +30,9 @@ import com.example.data.model.TimetableItem
 import com.example.domain.*
 import com.example.ui.components.GlowingPillProgressBar
 import com.example.ui.components.LocalBottomNavPadding
+import com.example.ui.components.ModuleIdentitySelectorSection
+import com.example.ui.components.TimetableModuleHelper
+import com.example.ui.components.TimetableModulePickerSheet
 import com.example.ui.components.premiumOutlinedFieldColors
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
@@ -51,6 +54,9 @@ private val CwQuickCategories = listOf(
 fun CourseworkCalculatorTab(
     records: List<CourseworkRecord>,
     timetables: List<TimetableItem>,
+    streamLabel: String = "",
+    requestedExpandId: String? = null,
+    onConsumeExpandId: () -> Unit = {},
     isSw: Boolean,
     onRecordsChange: (List<CourseworkRecord>) -> Unit,
     onSendToActualGpa: (CourseworkRecord) -> Unit,
@@ -63,7 +69,13 @@ fun CourseworkCalculatorTab(
     val bottomNavPadding = LocalBottomNavPadding.current
     val cardBorder = if (palette.isDark) BorderStroke(0.5.dp, palette.cardBorder.copy(alpha = 0.55f)) else null
 
-    var expandedId by remember(records.size) { mutableStateOf(records.firstOrNull()?.id) }
+    var expandedId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(requestedExpandId) {
+        if (requestedExpandId != null) {
+            expandedId = requestedExpandId
+            onConsumeExpandId()
+        }
+    }
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -208,12 +220,19 @@ fun CourseworkCalculatorTab(
                     CourseworkRecordCard(
                         record = record,
                         eval = eval,
+                        timetables = timetables,
+                        allRecords = records,
+                        streamLabel = streamLabel,
                         isExpanded = isExpanded,
                         isSw = isSw,
                         cardBorder = cardBorder,
                         onToggleExpand = {
                             haptics.light()
                             expandedId = if (isExpanded) null else record.id
+                        },
+                        onDoneCollapse = {
+                            if (eval.hasValidationErrors) haptics.warning() else haptics.confirm()
+                            expandedId = null
                         },
                         onUpdate = { updated ->
                             onRecordsChange(records.map { if (it.id == record.id) updated else it })
@@ -233,6 +252,7 @@ fun CourseworkCalculatorTab(
                                 ).show()
                             } else {
                                 haptics.mediumSave()
+                                expandedId = null
                                 onSendToActualGpa(record)
                             }
                         }
@@ -247,16 +267,21 @@ fun CourseworkCalculatorTab(
 private fun CourseworkRecordCard(
     record: CourseworkRecord,
     eval: CourseworkCalculationResult,
+    timetables: List<TimetableItem>,
+    allRecords: List<CourseworkRecord>,
+    streamLabel: String,
     isExpanded: Boolean,
     isSw: Boolean,
     cardBorder: BorderStroke?,
     onToggleExpand: () -> Unit,
+    onDoneCollapse: () -> Unit,
     onUpdate: (CourseworkRecord) -> Unit,
     onDelete: () -> Unit,
     onSendToActualGpa: () -> Unit
 ) {
     val palette = LocalTimeThemePalette.current
     val haptics = rememberAppHaptics()
+    var showModuleSwitchSheet by remember { mutableStateOf(false) }
 
     var maxCwText by remember(record.id, record.maxCwMarks) { mutableStateOf(CourseworkEngine.fmtNum(record.maxCwMarks)) }
     var maxUeText by remember(record.id, record.maxUeMarks) { mutableStateOf(CourseworkEngine.fmtNum(record.maxUeMarks)) }
@@ -374,13 +399,32 @@ private fun CourseworkRecordCard(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.14f))
 
-                    // Max CW / Max UE split configurator
-                    Text(
-                        text = if (isSw) "Mpangilio wa CW / UE" else "CW / UE Maximum Marks",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = palette.textSecondary
-                    )
+                    // Max CW / Max UE split configurator + module change shortcut
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = if (isSw) "Mpangilio wa CW / UE" else "CW / UE Maximum Marks",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textSecondary
+                        )
+                        if (timetables.isNotEmpty()) {
+                            TextButton(
+                                onClick = {
+                                    haptics.light()
+                                    showModuleSwitchSheet = true
+                                },
+                                modifier = Modifier.testTag("cw_change_module_${record.id}")
+                            ) {
+                                Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(if (isSw) "Badili Somo" else "Change Module", fontSize = 12.sp)
+                            }
+                        }
+                    }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(listOf(40.0 to 60.0, 50.0 to 50.0, 30.0 to 70.0), key = { it.first }) { (cw, ue) ->
                             val selected = kotlin.math.abs(record.maxCwMarks - cw) < 0.01 && kotlin.math.abs(record.maxUeMarks - ue) < 0.01
@@ -649,28 +693,66 @@ private fun CourseworkRecordCard(
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        TextButton(onClick = onDelete) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = AppStatusColors.Danger, modifier = Modifier.size(18.dp))
+                        IconButton(onClick = onDelete) {
+                            Icon(
+                                Icons.Default.DeleteOutline,
+                                contentDescription = if (isSw) "Futa" else "Delete",
+                                tint = AppStatusColors.Danger,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        OutlinedButton(
+                            onClick = onDoneCollapse,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("cw_done_${record.id}")
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isSw) "Futa" else "Delete", color = AppStatusColors.Danger)
+                            Text(if (isSw) "Maliza" else "Done", maxLines = 1)
                         }
                         Button(
                             onClick = onSendToActualGpa,
                             colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
-                            modifier = Modifier.testTag("cw_send_to_gpa_${record.id}")
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("cw_send_to_gpa_${record.id}")
                         ) {
                             Icon(Icons.Default.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (isSw) "Tuma Actual GPA" else "Send to Actual GPA", color = palette.onPrimary)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (isSw) "Actual GPA" else "To GPA", color = palette.onPrimary, maxLines = 1)
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showModuleSwitchSheet) {
+        val addedKeys = remember(allRecords, record.id) {
+            allRecords.filter { it.id != record.id }
+                .map { TimetableModuleHelper.normalizeKey(it.courseCode, it.courseName) }
+                .toSet()
+        }
+        val options = remember(timetables, addedKeys) {
+            TimetableModuleHelper.buildModuleOptions(timetables, addedKeys)
+        }
+        TimetableModulePickerSheet(
+            options = options,
+            streamLabel = streamLabel,
+            isSw = isSw,
+            onSelectModule = { opt ->
+                haptics.confirm()
+                onUpdate(record.copy(courseCode = opt.courseCode, courseName = opt.courseName))
+                showModuleSwitchSheet = false
+            },
+            onChooseCustom = { showModuleSwitchSheet = false },
+            onDismiss = {
+                haptics.back()
+                showModuleSwitchSheet = false
+            }
+        )
     }
 }
 
@@ -806,6 +888,9 @@ private fun AssessmentComponentEditorRow(
 
 @Composable
 fun AddCourseworkDialog(
+    timetables: List<TimetableItem>,
+    existingRecords: List<CourseworkRecord>,
+    streamLabel: String,
     isSw: Boolean,
     onAdd: (CourseworkRecord) -> Unit,
     onDismiss: () -> Unit
@@ -814,8 +899,14 @@ fun AddCourseworkDialog(
     val haptics = rememberAppHaptics()
     var code by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
+    var customEntryMode by remember(timetables) { mutableStateOf(timetables.isEmpty()) }
     var maxCw by remember { mutableStateOf("40") }
     var maxUe by remember { mutableStateOf("60") }
+
+    val addedKeys = remember(existingRecords) {
+        existingRecords.map { TimetableModuleHelper.normalizeKey(it.courseCode, it.courseName) }.toSet()
+    }
+    val canCreate = code.isNotBlank() || name.isNotBlank()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -823,21 +914,21 @@ fun AddCourseworkDialog(
         title = { Text(if (isSw) "Somo Jipya (Coursework)" else "New Coursework", color = palette.textPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it },
-                    label = { Text(if (isSw) "Msimbo (mf. CS 201)" else "Course Code") },
-                    singleLine = true,
-                    colors = premiumOutlinedFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(if (isSw) "Jina la somo" else "Course Name") },
-                    singleLine = true,
-                    colors = premiumOutlinedFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
+                ModuleIdentitySelectorSection(
+                    courseCode = code,
+                    courseName = name,
+                    customEntryMode = customEntryMode,
+                    timetables = timetables,
+                    addedKeys = addedKeys,
+                    streamLabel = streamLabel,
+                    isSw = isSw,
+                    onModulePicked = { pickedCode, pickedName ->
+                        code = pickedCode
+                        name = pickedName
+                    },
+                    onCustomCodeChange = { code = it },
+                    onCustomNameChange = { name = it },
+                    onCustomEntryModeChange = { customEntryMode = it }
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
@@ -869,12 +960,16 @@ fun AddCourseworkDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    if (!canCreate) {
+                        haptics.warning()
+                        return@Button
+                    }
                     val cw = maxCw.toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 40.0
                     val ue = maxUe.toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: (100.0 - cw)
                     haptics.mediumSave()
                     onAdd(
                         CourseworkRecord(
-                            courseCode = code.trim().ifBlank { name.trim().take(10).ifBlank { "COURSE" } },
+                            courseCode = code.trim().ifBlank { name.trim().take(10) },
                             courseName = name.trim(),
                             maxCwMarks = cw,
                             maxUeMarks = ue,

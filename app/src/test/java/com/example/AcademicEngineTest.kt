@@ -5,7 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.AcademicPrefs
 import com.example.data.GpaTrackerPrefs
 import com.example.data.UserExperiencePrefs
+import com.example.data.model.TimetableItem
 import com.example.domain.*
+import com.example.ui.components.TimetableModuleHelper
 import com.example.ui.theme.AppHaptics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -332,5 +334,28 @@ class AcademicEngineTest {
         assertEquals(1, loadedCw.size)
         assertEquals(80.0, loadedCw.first().resolvedUePercent()!!, 0.001)
         assertEquals(48.0, loadedCw.first().scaledUeMarks()!!, 0.001)
+    }
+
+    @Test
+    fun `timetable module helper deduplicates sessions, flags added modules, and filters by code or name`() {
+        val items = listOf(
+            TimetableItem(dayOfWeek = 1, startTime = "08:00", endTime = "10:00", type = "Lecture", courseCode = "CS 201", courseName = "Data Structures", room = "LT1", lecturer = "Dr A"),
+            TimetableItem(dayOfWeek = 3, startTime = "10:00", endTime = "12:00", type = "Tutorial", courseCode = "cs 201", courseName = "Data Structures", room = "R2", lecturer = "Dr A"),
+            TimetableItem(dayOfWeek = 2, startTime = "14:00", endTime = "16:00", type = "Lecture", courseCode = "AFU 102", courseName = "Financial Accounting", room = "LT2", lecturer = "Dr B")
+        )
+        val options = TimetableModuleHelper.buildModuleOptions(items, addedKeys = setOf("CS 201"))
+        assertEquals(2, options.size)
+        assertEquals("AFU 102", options[0].courseCode)
+        assertFalse(options[0].isAlreadyAdded)
+        assertEquals("CS 201", options[1].courseCode)
+        assertTrue(options[1].isAlreadyAdded)
+
+        val byName = TimetableModuleHelper.filterOptions(options, "accounting")
+        assertEquals(1, byName.size)
+        assertEquals("AFU 102", byName.first().courseCode)
+
+        val byCode = TimetableModuleHelper.filterOptions(options, "cs 201")
+        assertEquals(1, byCode.size)
+        assertEquals("Data Structures", byCode.first().courseName)
     }
 }

@@ -72,6 +72,8 @@ fun GpaTrackerScreen(
     var showEditCourseDialog by remember { mutableStateOf(false) }
     var editingCourse by remember { mutableStateOf<AcademicCourseRecord?>(null) }
     var showAddEstimatorDialog by remember { mutableStateOf(false) }
+    var requestedCwExpandId by remember { mutableStateOf<String?>(null) }
+    val streamLabel = profile.stream.ifBlank { profile.course }
 
     val activeSemester = if (activeTab == AcademicTab.ACTUAL_GPA) {
         semesters.firstOrNull { it.id == selectedSemesterId }
@@ -248,6 +250,9 @@ fun GpaTrackerScreen(
                 AcademicTab.COURSEWORK -> CourseworkCalculatorTab(
                     records = courseworkRecords,
                     timetables = timetables,
+                    streamLabel = streamLabel,
+                    requestedExpandId = requestedCwExpandId,
+                    onConsumeExpandId = { requestedCwExpandId = null },
                     isSw = isSw,
                     onRecordsChange = ::persistCoursework,
                     onSendToActualGpa = { cw ->
@@ -357,9 +362,13 @@ fun GpaTrackerScreen(
 
     if (showAddCourseworkDialog) {
         AddCourseworkDialog(
+            timetables = timetables,
+            existingRecords = courseworkRecords,
+            streamLabel = streamLabel,
             isSw = isSw,
             onAdd = { record ->
                 persistCoursework(courseworkRecords + record)
+                requestedCwExpandId = record.id
                 showAddCourseworkDialog = false
             },
             onDismiss = { showAddCourseworkDialog = false }
@@ -414,6 +423,9 @@ fun GpaTrackerScreen(
         EditAcademicCourseDialog(
             existing = editingCourse,
             scale = gradingScale,
+            timetables = timetables,
+            existingCourses = activeSemester.courses,
+            streamLabel = streamLabel,
             isSw = isSw,
             onSave = { saved ->
                 persistSemesters(
@@ -436,6 +448,9 @@ fun GpaTrackerScreen(
 
     if (showAddEstimatorDialog) {
         AddEstimatorSubjectDialog(
+            timetables = timetables,
+            existingSubjects = estimatorSubjects,
+            streamLabel = streamLabel,
             isSw = isSw,
             onAdd = { subj ->
                 val updated = estimatorSubjects + subj

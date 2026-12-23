@@ -37,6 +37,8 @@ import com.example.data.model.TimetableItem
 import com.example.domain.*
 import com.example.ui.components.GlowingPillProgressBar
 import com.example.ui.components.LocalBottomNavPadding
+import com.example.ui.components.ModuleIdentitySelectorSection
+import com.example.ui.components.TimetableModuleHelper
 import com.example.ui.components.premiumOutlinedFieldColors
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
@@ -764,6 +766,9 @@ fun IntelligentEstimatorTab(
 
 @Composable
 fun AddEstimatorSubjectDialog(
+    timetables: List<TimetableItem>,
+    existingSubjects: List<EstimatorSubjectPlan>,
+    streamLabel: String,
     isSw: Boolean,
     onAdd: (EstimatorSubjectPlan) -> Unit,
     onDismiss: () -> Unit
@@ -773,9 +778,15 @@ fun AddEstimatorSubjectDialog(
 
     var code by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
+    var customEntryMode by remember(timetables) { mutableStateOf(timetables.isEmpty()) }
     var creditsText by remember { mutableStateOf("") } // blank — never hardcoded 3.0!
     var maxCwText by remember { mutableStateOf("40") }
     var difficulty by remember { mutableStateOf(CourseDifficulty.MEDIUM) }
+
+    val addedKeys = remember(existingSubjects) {
+        existingSubjects.map { TimetableModuleHelper.normalizeKey(it.courseCode, it.courseName) }.toSet()
+    }
+    val canAdd = code.isNotBlank() || name.isNotBlank()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -783,8 +794,22 @@ fun AddEstimatorSubjectDialog(
         title = { Text(if (isSw) "Ongeza Somo (Estimator)" else "Add Subject to Estimator", color = palette.textPrimary) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(value = code, onValueChange = { code = it }, label = { Text("Course Code") }, singleLine = true, colors = premiumOutlinedFieldColors(), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Course Name") }, singleLine = true, colors = premiumOutlinedFieldColors(), modifier = Modifier.fillMaxWidth())
+                ModuleIdentitySelectorSection(
+                    courseCode = code,
+                    courseName = name,
+                    customEntryMode = customEntryMode,
+                    timetables = timetables,
+                    addedKeys = addedKeys,
+                    streamLabel = streamLabel,
+                    isSw = isSw,
+                    onModulePicked = { pickedCode, pickedName ->
+                        code = pickedCode
+                        name = pickedName
+                    },
+                    onCustomCodeChange = { code = it },
+                    onCustomNameChange = { name = it },
+                    onCustomEntryModeChange = { customEntryMode = it }
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = creditsText,
@@ -828,11 +853,15 @@ fun AddEstimatorSubjectDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    if (!canAdd) {
+                        haptics.warning()
+                        return@Button
+                    }
                     val cw = maxCwText.toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 40.0
                     haptics.mediumSave()
                     onAdd(
                         EstimatorSubjectPlan(
-                            courseCode = code.trim().ifBlank { name.trim().take(10).ifBlank { "SUBJECT" } },
+                            courseCode = code.trim().ifBlank { name.trim().take(10) },
                             courseName = name.trim(),
                             credits = creditsText.trim().toDoubleOrNull()?.takeIf { it > 0.0 },
                             difficulty = difficulty,

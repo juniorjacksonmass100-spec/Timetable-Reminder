@@ -32,6 +32,8 @@ import com.example.domain.*
 import com.example.ui.components.ConfirmDeleteDialog
 import com.example.ui.components.GlowingPillProgressBar
 import com.example.ui.components.LocalBottomNavPadding
+import com.example.ui.components.ModuleIdentitySelectorSection
+import com.example.ui.components.TimetableModuleHelper
 import com.example.ui.components.premiumOutlinedFieldColors
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
@@ -818,6 +820,9 @@ fun GradingScaleEditorSheet(
 fun EditAcademicCourseDialog(
     existing: AcademicCourseRecord?,
     scale: GradingScaleConfig,
+    timetables: List<TimetableItem>,
+    existingCourses: List<AcademicCourseRecord>,
+    streamLabel: String,
     isSw: Boolean,
     onSave: (AcademicCourseRecord) -> Unit,
     onDismiss: () -> Unit
@@ -827,6 +832,12 @@ fun EditAcademicCourseDialog(
 
     var code by remember(existing) { mutableStateOf(existing?.courseCode.orEmpty()) }
     var name by remember(existing) { mutableStateOf(existing?.courseName.orEmpty()) }
+    var customEntryMode by remember(existing, timetables) { mutableStateOf(timetables.isEmpty()) }
+    val addedKeys = remember(existingCourses, existing?.id) {
+        existingCourses.filter { it.id != existing?.id }
+            .map { TimetableModuleHelper.normalizeKey(it.courseCode, it.courseName) }
+            .toSet()
+    }
     // NEVER prefill 3.0 — leave blank for new courses so students enter real credit units
     var creditsText by remember(existing) { mutableStateOf(existing?.credits?.let { CourseworkEngine.fmtNum(it) }.orEmpty()) }
 
@@ -901,21 +912,21 @@ fun EditAcademicCourseDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it },
-                    label = { Text(if (isSw) "Msimbo (mf. CS 201)" else "Course Code") },
-                    singleLine = true,
-                    colors = premiumOutlinedFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(if (isSw) "Jina la somo" else "Course Name") },
-                    singleLine = true,
-                    colors = premiumOutlinedFieldColors(),
-                    modifier = Modifier.fillMaxWidth()
+                ModuleIdentitySelectorSection(
+                    courseCode = code,
+                    courseName = name,
+                    customEntryMode = customEntryMode,
+                    timetables = timetables,
+                    addedKeys = addedKeys,
+                    streamLabel = streamLabel,
+                    isSw = isSw,
+                    onModulePicked = { pickedCode, pickedName ->
+                        code = pickedCode
+                        name = pickedName
+                    },
+                    onCustomCodeChange = { code = it },
+                    onCustomNameChange = { name = it },
+                    onCustomEntryModeChange = { customEntryMode = it }
                 )
                 OutlinedTextField(
                     value = creditsText,
