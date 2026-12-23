@@ -69,11 +69,62 @@ enum class AssessmentSplitPreset(
     }
 }
 
+enum class CourseDifficulty(
+    val labelEn: String,
+    val labelSw: String,
+    val priority: Int
+) {
+    EASY("Easy", "Rahisi", 0),
+    MEDIUM("Medium", "Wastani", 1),
+    HARD("Hard", "Ngumu", 2);
+
+    companion object {
+        fun fromStored(raw: String): CourseDifficulty =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) || it.labelEn.equals(raw, ignoreCase = true) }
+                ?: MEDIUM
+    }
+}
+
+/**
+ * Single coursework mark source (e.g. Individual Assignments carrying 10 CW points).
+ * Students enter [scorePercent] out of 100% and [earnedPoints] automatically calculates
+ * (scorePercent / 100) * weightPercent. [scoreObtained] is kept only for legacy migration.
+ */
 data class GpaAssessmentItem(
     val label: String,
     val weightPercent: Double,
-    val scoreObtained: Double? = null
-)
+    val scoreObtained: Double? = null,
+    val scorePercent: Double? = null
+) {
+    fun hasScore(): Boolean = scorePercent != null || scoreObtained != null
+
+    /** Effective score out of 100%, migrating legacy raw [scoreObtained] if present. */
+    fun resolvedScorePercent(): Double? = when {
+        scorePercent != null && scorePercent.isFinite() -> scorePercent.coerceIn(0.0, 100.0)
+        scoreObtained != null && scoreObtained.isFinite() && weightPercent > 0.0 ->
+            ((scoreObtained / weightPercent) * 100.0).coerceIn(0.0, 100.0)
+        else -> null
+    }
+
+    /** Actual CW credit points earned: (scorePercent / 100) * weightPercent. */
+    fun earnedPoints(): Double? {
+        val pct = resolvedScorePercent() ?: return null
+        val maxPts = weightPercent.coerceAtLeast(0.0)
+        return ((pct / 100.0) * maxPts).coerceIn(0.0, maxPts)
+    }
+}
+
+data class EstimatorCoursePlan(
+    val id: String,
+    val courseCode: String,
+    val courseName: String,
+    val credits: Double = 3.0,
+    val difficulty: CourseDifficulty = CourseDifficulty.MEDIUM,
+    val cwWeight: Double = 40.0,
+    val assessments: List<GpaAssessmentItem> = emptyList()
+) {
+    val ueWeight: Double get() = (100.0 - cwWeight.coerceIn(0.0, 100.0)).coerceIn(0.0, 100.0)
+}
 
 data class GpaCourseEntry(
     val id: String,
@@ -93,7 +144,7 @@ data class GpaCourseEntry(
             ?: courseworkScore?.coerceIn(0.0, cwWeight.coerceAtLeast(0.0))
 
     fun gradedCwWeight(): Double =
-        if (assessments.any { it.scoreObtained != null }) {
+        if (assessments.any { it.hasScore() }) {
             TcuGpaCalculator.totalGradedWeightFromSources(assessments)
         } else if (courseworkScore != null) {
             cwWeight.coerceIn(0.0, 100.0)
@@ -105,7 +156,8 @@ data class GpaCourseEntry(
 data class SourceTargetHint(
     val label: String,
     val weightPercent: Double,
-    val recommendedScore: Double
+    val recommendedScore: Double,
+    val recommendedPercent: Double = if (weightPercent > 0.0) (recommendedScore / weightPercent) * 100.0 else 0.0
 )
 
 data class CourseTargetEstimate(
@@ -305,25 +357,25 @@ object TcuGpaCalculator {
     }
 
     /**
-     * Starter coursework mark sources (10% each, fully editable and deletable by the student).
+     * Starter coursework mark sources (10 CW points each, fully editable and deletable by the student).
      */
     fun defaultCourseworkSources(): List<GpaAssessmentItem> = listOf(
-        GpaAssessmentItem(label = "Individual Assignments", weightPercent = 10.0, scoreObtained = null),
-        GpaAssessmentItem(label = "Tutorials", weightPercent = 10.0, scoreObtained = null)
+        GpaAssessmentItem(label = "Individual Assignments", weightPercent = 10.0),
+        GpaAssessmentItem(label = "Tutorials", weightPercent = 10.0)
     )
 
     fun totalAllocatedWeight(sources: List<GpaAssessmentItem>): Double =
         sources.sumOf { it.weightPercent.coerceAtLeast(0.0) }
 
     fun totalScoredFromSources(sources: List<GpaAssessmentItem>): Double? =
-        if (sources.any { it.scoreObtained != null }) {
-            sources.sumOf { (it.scoreObtained ?: 0.0).coerceIn(0.0, it.weightPercent.coerceAtLeast(0.0)) }
+        if (sources.any { it.hasScore() }) {
+            sources.sumOf { it.earnedPoints() ?: 0.0 }
         } else {
             null
         }
 
     fun totalGradedWeightFromSources(sources: List<GpaAssessmentItem>): Double =
-        sources.filter { it.scoreObtained != null }.sumOf { it.weightPercent.coerceAtLeast(0.0) }
+        sources.filter { it.hasScore() }.sumOf { it.weightPercent.coerceAtLeast(0.0) }
 
     /**
      * Distributes recommended remaining CW marks across ungraded sources proportionally to each source's weight.
@@ -332,35 +384,39 @@ object TcuGpaCalculator {
         sources: List<GpaAssessmentItem>,
         recommendedRemainingCwMarks: Double
     ): List<SourceTargetHint> {
-        val ungraded = sources.filter { it.scoreObtained == null && it.weightPercent > 0.0 }
+        val ungraded = sources.filter { !it.hasScore() && it.weightPercent > 0.0 }
         val totalUngradedWeight = ungraded.sumOf { it.weightPercent }
         if (ungraded.isEmpty() || totalUngradedWeight <= 0.0) return emptyList()
         val targetMarks = recommendedRemainingCwMarks.coerceAtLeast(0.0)
         return ungraded.map { item ->
-            val share = (item.weightPercent / totalUngradedWeight) * targetMarks
+            val share = ((item.weightPercent / totalUngradedWeight) * targetMarks).coerceIn(0.0, item.weightPercent)
+            val pct = ((share / item.weightPercent) * 100.0).coerceIn(0.0, 100.0)
             SourceTargetHint(
                 label = item.label.ifBlank { "Source" },
                 weightPercent = item.weightPercent,
-                recommendedScore = share.coerceIn(0.0, item.weightPercent)
+                recommendedScore = share,
+                recommendedPercent = pct
             )
         }
     }
 
     /**
-     * Single-source-of-truth coursework estimator: derives total CW points, UE points (100 - CW),
-     * earned marks, remaining marks, and per-source target hints directly from the student's
-     * coursework sources without requiring any manual CW% input.
+     * Calculates CW earned marks, remaining marks, and UE target directly from coursework sources.
+     * When [expectedCwWeight] is provided (e.g. university 40/60 or 50/50 split), UE is fixed to
+     * (100 - expectedCwWeight); otherwise CW points are summed automatically from the sources.
      */
     fun estimateFromSources(
         sources: List<GpaAssessmentItem>,
         targetGrade: TcuGrade,
-        minUePassPercent: Double? = null
+        minUePassPercent: Double? = null,
+        expectedCwWeight: Double? = null
     ): AutoCourseworkEstimate {
         val rawTotalCw = totalAllocatedWeight(sources)
         val exceedsHundred = rawTotalCw > 100.0 + 1e-6
-        val cwPoints = rawTotalCw.coerceIn(0.0, 100.0)
+        val exceedsExpectedCw = expectedCwWeight != null && rawTotalCw > expectedCwWeight + 1e-6
+        val cwPoints = (expectedCwWeight ?: rawTotalCw).coerceIn(0.0, 100.0)
         val uePoints = (100.0 - cwPoints).coerceAtLeast(0.0)
-        val hasAnyScore = sources.any { it.scoreObtained != null }
+        val hasAnyScore = sources.any { it.hasScore() }
         val earned = totalScoredFromSources(sources) ?: 0.0
         val graded = totalGradedWeightFromSources(sources).coerceIn(0.0, cwPoints)
         val remaining = (cwPoints - graded).coerceAtLeast(0.0)
@@ -385,7 +441,109 @@ object TcuGpaCalculator {
             remainingCwPoints = remaining,
             exceedsHundred = exceedsHundred,
             moduleEstimate = moduleEstimate,
-            sourceTargetHints = sourceHints
+            sourceTargetHints = sourceHints,
+            exceedsExpectedCw = exceedsExpectedCw
+        )
+    }
+
+    /**
+     * Smart Target GPA Planner: distributes recommended grades across [courses] based on
+     * student-assigned difficulty (EASY -> MEDIUM -> HARD, tie-broken by list/drag order).
+     * Within each difficulty tier, grades rise evenly step-by-step (C -> B -> B+ -> A)
+     * until projected TCU 1-decimal truncated GPA meets [targetGpa] or max GPA is reached.
+     */
+    fun allocateTargetGradesByDifficulty(
+        courses: List<EstimatorCoursePlan>,
+        targetGpa: Double,
+        completedQualityPoints: Double = 0.0,
+        completedCredits: Double = 0.0,
+        enforceMinUePass: Boolean = true
+    ): EstimatorAllocationResult {
+        val cleanTarget = targetGpa.coerceIn(0.0, 5.0)
+        if (courses.isEmpty()) {
+            val baseGpa = if (completedCredits > 0.0) truncateOneDecimal(completedQualityPoints / completedCredits) else 0.0
+            return EstimatorAllocationResult(
+                targetGpa = cleanTarget,
+                projectedGpa = baseGpa,
+                maxPossibleGpa = baseGpa,
+                degreeClass = classify(baseGpa),
+                achievable = completedCredits > 0.0 && baseGpa >= cleanTarget - 1e-6,
+                allocations = emptyList(),
+                summaryMessage = "Add courses to calculate your smart CW & UE plan."
+            )
+        }
+
+        val ladder = listOf(TcuGrade.C, TcuGrade.B, TcuGrade.B_PLUS, TcuGrade.A)
+        val indices = IntArray(courses.size) { 0 }
+        val totalPlannedCredits = courses.sumOf { it.credits.coerceAtLeast(0.0) }
+        val totalCredits = completedCredits.coerceAtLeast(0.0) + totalPlannedCredits
+
+        fun projectedFor(gradeIdx: IntArray): Double {
+            if (totalCredits <= 0.0) return 0.0
+            val plannedQp = courses.indices.sumOf { i ->
+                (ladder[gradeIdx[i]].gradePoint ?: 0.0) * courses[i].credits.coerceAtLeast(0.0)
+            }
+            return truncateOneDecimal((completedQualityPoints.coerceAtLeast(0.0) + plannedQp) / totalCredits)
+        }
+
+        val maxIndices = IntArray(courses.size) { ladder.lastIndex }
+        val maxPossible = projectedFor(maxIndices)
+
+        val tiers = listOf(CourseDifficulty.EASY, CourseDifficulty.MEDIUM, CourseDifficulty.HARD)
+        var currentGpa = projectedFor(indices)
+        for (tier in tiers) {
+            if (currentGpa + 1e-9 >= cleanTarget) break
+            val tierMemberIndices = courses.indices.filter { courses[it].difficulty == tier }
+            if (tierMemberIndices.isEmpty()) continue
+            var upgraded = true
+            while (currentGpa + 1e-9 < cleanTarget && upgraded) {
+                upgraded = false
+                // Raise the lowest-graded member in this tier first (tie-broken by drag order)
+                val nextIdx = tierMemberIndices
+                    .filter { indices[it] < ladder.lastIndex }
+                    .minByOrNull { indices[it] }
+                if (nextIdx != null) {
+                    indices[nextIdx] = indices[nextIdx] + 1
+                    currentGpa = projectedFor(indices)
+                    upgraded = true
+                }
+            }
+        }
+
+        val achievable = currentGpa + 1e-9 >= cleanTarget
+        val allocations = courses.mapIndexed { i, course ->
+            val recGrade = ladder[indices[i]]
+            val autoEst = estimateFromSources(
+                sources = course.assessments,
+                targetGrade = recGrade,
+                minUePassPercent = if (enforceMinUePass) 40.0 else null,
+                expectedCwWeight = course.cwWeight.coerceIn(0.0, 100.0)
+            )
+            EstimatorCourseAllocation(
+                course = course,
+                recommendedGrade = recGrade,
+                moduleEstimate = autoEst.moduleEstimate,
+                sourceTargetHints = autoEst.sourceTargetHints,
+                earnedCwPoints = autoEst.earnedCwPoints,
+                gradedCwPoints = autoEst.gradedCwPoints,
+                exceedsCwMax = autoEst.exceedsExpectedCw || autoEst.exceedsHundred
+            )
+        }
+
+        val summaryMessage = if (achievable) {
+            "Projected ${formatGpa(currentGpa)} GPA (${classify(currentGpa).label}) — Easy courses take the lead so you stay balanced."
+        } else {
+            "Max possible with all A's is ${formatGpa(maxPossible)} GPA (below ${formatGpa(cleanTarget)} target)."
+        }
+
+        return EstimatorAllocationResult(
+            targetGpa = cleanTarget,
+            projectedGpa = currentGpa,
+            maxPossibleGpa = maxPossible,
+            degreeClass = classify(currentGpa),
+            achievable = achievable,
+            allocations = allocations,
+            summaryMessage = summaryMessage
         )
     }
 }
@@ -398,5 +556,26 @@ data class AutoCourseworkEstimate(
     val remainingCwPoints: Double,
     val exceedsHundred: Boolean,
     val moduleEstimate: CourseTargetEstimate,
-    val sourceTargetHints: List<SourceTargetHint>
+    val sourceTargetHints: List<SourceTargetHint>,
+    val exceedsExpectedCw: Boolean = false
+)
+
+data class EstimatorCourseAllocation(
+    val course: EstimatorCoursePlan,
+    val recommendedGrade: TcuGrade,
+    val moduleEstimate: CourseTargetEstimate,
+    val sourceTargetHints: List<SourceTargetHint>,
+    val earnedCwPoints: Double,
+    val gradedCwPoints: Double,
+    val exceedsCwMax: Boolean
+)
+
+data class EstimatorAllocationResult(
+    val targetGpa: Double,
+    val projectedGpa: Double,
+    val maxPossibleGpa: Double,
+    val degreeClass: TcuDegreeClass,
+    val achievable: Boolean,
+    val allocations: List<EstimatorCourseAllocation>,
+    val summaryMessage: String
 )

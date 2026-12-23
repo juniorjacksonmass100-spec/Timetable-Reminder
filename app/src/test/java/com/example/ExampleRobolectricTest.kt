@@ -3577,4 +3577,105 @@ class ExampleRobolectricTest {
         org.junit.Assert.assertFalse(com.example.ui.theme.AppHaptics.canTriggerForTest(enabled = true, lastMs = 100L, nowMs = 115L))
         assertTrue(com.example.ui.theme.AppHaptics.canTriggerForTest(enabled = true, lastMs = 100L, nowMs = 140L))
     }
+
+    @Test
+    fun `coursework score percent auto-scales into earned CW credit points and migrates legacy json`() {
+        val item = com.example.domain.GpaAssessmentItem(
+            label = "Individual Assignments",
+            weightPercent = 10.0,
+            scorePercent = 90.0
+        )
+        assertEquals(9.0, item.earnedPoints() ?: -1.0, 0.001)
+        assertEquals(90.0, item.resolvedScorePercent() ?: -1.0, 0.001)
+
+        val over = com.example.domain.GpaAssessmentItem(
+            label = "Quiz",
+            weightPercent = 10.0,
+            scorePercent = 135.0
+        )
+        assertEquals(10.0, over.earnedPoints() ?: -1.0, 0.001)
+
+        val sum = com.example.domain.TcuGpaCalculator.totalScoredFromSources(
+            listOf(
+                com.example.domain.GpaAssessmentItem("Assignments", 10.0, scorePercent = 90.0), // 9.0
+                com.example.domain.GpaAssessmentItem("Tutorials", 10.0, scorePercent = 80.0),   // 8.0
+                com.example.domain.GpaAssessmentItem("Midterm", 20.0, scorePercent = 75.0)      // 15.0
+            )
+        )
+        assertEquals(32.0, sum ?: -1.0, 0.001)
+
+        // Legacy raw scoreObtained JSON must migrate cleanly to scorePercent
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = ctx.getSharedPreferences("studysync_gpa_tracker_prefs", Context.MODE_PRIVATE)
+        val legacyJson = """
+            [{"id":"s_leg","title":"Legacy Sem","courses":[
+              {"id":"c_leg","courseCode":"CS 101","courseName":"Intro","credits":3.0,"grade":"A","cwWeight":40.0,
+               "assessments":[{"label":"Individual Assignments","weightPercent":10.0,"scoreObtained":9.0}]}
+            ]}]
+        """.trimIndent()
+        prefs.edit().putString("semesters_json_v1", legacyJson).commit()
+        val migrated = com.example.data.GpaTrackerPrefs.loadSemesters(ctx).first().courses.first().assessments.first()
+        assertEquals(90.0, migrated.resolvedScorePercent() ?: -1.0, 0.001)
+        assertEquals(9.0, migrated.earnedPoints() ?: -1.0, 0.001)
+    }
+
+    @Test
+    fun `smart gpa estimator prioritizes easy courses over hard and persists preferences`() {
+        val plans = listOf(
+            com.example.domain.EstimatorCoursePlan("c1", "E1", "Easy One", 3.0, com.example.domain.CourseDifficulty.EASY, 40.0,
+                listOf(com.example.domain.GpaAssessmentItem("Assignments", 10.0, scorePercent = 90.0))),
+            com.example.domain.EstimatorCoursePlan("c2", "E2", "Easy Two", 3.0, com.example.domain.CourseDifficulty.EASY, 50.0),
+            com.example.domain.EstimatorCoursePlan("c3", "M1", "Medium One", 3.0, com.example.domain.CourseDifficulty.MEDIUM, 40.0),
+            com.example.domain.EstimatorCoursePlan("c4", "H1", "Hard One", 3.0, com.example.domain.CourseDifficulty.HARD, 30.0)
+        )
+        val result = com.example.domain.TcuGpaCalculator.allocateTargetGradesByDifficulty(
+            courses = plans,
+            targetGpa = 4.5,
+            enforceMinUePass = true
+        )
+        assertTrue(result.achievable)
+        assertEquals(4.5, result.projectedGpa, 0.001)
+        val byId = result.allocations.associateBy { it.course.id }
+        assertEquals(com.example.domain.TcuGrade.A, byId["c1"]!!.recommendedGrade)
+        assertEquals(com.example.domain.TcuGrade.A, byId["c2"]!!.recommendedGrade)
+        assertEquals(com.example.domain.TcuGrade.A, byId["c3"]!!.recommendedGrade)
+        assertEquals(com.example.domain.TcuGrade.B, byId["c4"]!!.recommendedGrade)
+        // Custom CW/UE splits respected per course
+        assertEquals(50.0, byId["c2"]!!.moduleEstimate.ueWeight, 0.001)
+        assertEquals(70.0, byId["c4"]!!.moduleEstimate.ueWeight, 0.001)
+        assertEquals(9.0, byId["c1"]!!.earnedCwPoints, 0.001)
+
+        // Unreachable target with prior low CGPA flags achievable = false
+        val unreachable = com.example.domain.TcuGpaCalculator.allocateTargetGradesByDifficulty(
+            courses = listOf(plans.first()),
+            targetGpa = 4.8,
+            completedQualityPoints = 6.0, // 2.0 across 3 cr
+            completedCredits = 3.0
+        )
+        org.junit.Assert.assertFalse(unreachable.achievable)
+        assertEquals(3.5, unreachable.maxPossibleGpa, 0.001)
+
+        // Persistence round-trip
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        com.example.data.GpaTrackerPrefs.saveEstimatorCourses(ctx, plans)
+        com.example.data.GpaTrackerPrefs.saveEstimatorTargetGpa(ctx, 4.6)
+        com.example.data.GpaTrackerPrefs.saveEstimatorIncludeCurrentCgpa(ctx, true)
+        com.example.data.GpaTrackerPrefs.saveEstimatorMinUePass(ctx, false)
+        assertEquals(4, com.example.data.GpaTrackerPrefs.loadEstimatorCourses(ctx).size)
+        assertEquals(com.example.domain.CourseDifficulty.HARD, com.example.data.GpaTrackerPrefs.loadEstimatorCourses(ctx)[3].difficulty)
+        assertEquals(4.6, com.example.data.GpaTrackerPrefs.loadEstimatorTargetGpa(ctx), 0.01)
+        assertTrue(com.example.data.GpaTrackerPrefs.loadEstimatorIncludeCurrentCgpa(ctx))
+        org.junit.Assert.assertFalse(com.example.data.GpaTrackerPrefs.loadEstimatorMinUePass(ctx))
+    }
+
+    @Test
+    fun `haptic strength preference defaults to normal and persists selection`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        ctx.getSharedPreferences("studysync_ux_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+        assertEquals(com.example.data.UserExperiencePrefs.HapticStrength.NORMAL, com.example.data.UserExperiencePrefs.getHapticStrength(ctx))
+        com.example.data.UserExperiencePrefs.setHapticStrength(ctx, com.example.data.UserExperiencePrefs.HapticStrength.CRISP)
+        assertEquals(com.example.data.UserExperiencePrefs.HapticStrength.CRISP, com.example.data.UserExperiencePrefs.getHapticStrength(ctx))
+        com.example.data.UserExperiencePrefs.setHapticStrength(ctx, com.example.data.UserExperiencePrefs.HapticStrength.LIGHT)
+        assertEquals(com.example.data.UserExperiencePrefs.HapticStrength.LIGHT, com.example.data.UserExperiencePrefs.getHapticStrength(ctx))
+    }
 }

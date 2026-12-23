@@ -13,25 +13,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.example.data.UserExperiencePrefs
+import com.example.data.UserExperiencePrefs.HapticStrength
 
 /**
- * Ultra-light, whisper-crisp iOS Taptic Engine-inspired haptics built strictly on
- * native Android tactile primitives (zero extra permissions beyond normal VIBRATE).
+ * Calibrated, crisp iOS Taptic Engine-inspired haptics built on native Android
+ * primitives (zero extra permissions beyond normal VIBRATE).
  *
- * Avoids heavy/bulky buzz constants (CONTEXT_CLICK, CONFIRM, VIRTUAL_KEY, DOUBLE_CLICK)
- * and instead uses low-amplitude PRIMITIVE_TICK / PRIMITIVE_CLICK compositions on API 30+
- * with gentle CLOCK_TICK / SEGMENT_FREQUENT_TICK fallbacks plus a short debounce guard
- * so nested clickables never double-fire.
+ * Uses user-configurable Light / Normal / Crisp strength (default NORMAL: 0.62–0.70)
+ * so feedback is clearly felt across Samsung, Tecno, Infinix, Xiaomi, and Pixel motors,
+ * with reliable fallback to standard predefined effects & view haptic constants.
  */
 object AppHaptics {
     private const val DEBOUNCE_MS = 28L
     @Volatile
     private var lastTriggerAtMs: Long = 0L
 
-    private fun shouldFire(context: Context, nowMs: Long = SystemClock.elapsedRealtime()): Boolean {
+    private fun shouldFire(context: Context, nowMs: Long = SystemClock.elapsedRealtime(), bypassDebounce: Boolean = false): Boolean {
         if (!UserExperiencePrefs.isHapticsEnabled(context)) return false
-        val previous = lastTriggerAtMs
-        if (previous > 0L && nowMs - previous < DEBOUNCE_MS) return false
+        if (!bypassDebounce) {
+            val previous = lastTriggerAtMs
+            if (previous > 0L && nowMs - previous < DEBOUNCE_MS) return false
+        }
         lastTriggerAtMs = nowMs
         return true
     }
@@ -40,63 +42,85 @@ object AppHaptics {
     internal fun canTriggerForTest(enabled: Boolean, lastMs: Long, nowMs: Long): Boolean =
         enabled && (lastMs <= 0L || nowMs - lastMs >= DEBOUNCE_MS)
 
-    internal fun resetDebounceForTest() {
-        lastTriggerAtMs = 0L
-    }
-
-    /** Whisper-light detent for tabs, cards, list rows, chips, and switches. */
+    /** Crisp detent for tabs, cards, list rows, chips, and switches. */
     fun tick(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
-        if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_TICK, 0.24f)) return
-        performGentleViewTick(view)
+        val strength = UserExperiencePrefs.getHapticStrength(context)
+        if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_TICK, strength.tickScale)) return
+        if (playPredefined(context, if (strength == HapticStrength.CRISP) VibrationEffect.EFFECT_CLICK else VibrationEffect.EFFECT_TICK)) return
+        performViewFallback(view, strength, isBack = false)
     }
 
-    /** Subtle crisp tap for secondary actions and interactive cards. */
+    /** Clear tap for buttons, selectors, and featured cards. */
     fun click(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
-        if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_CLICK, 0.28f)) return
-        performGentleViewTick(view)
+        val strength = UserExperiencePrefs.getHapticStrength(context)
+        if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_CLICK, strength.clickScale)) return
+        if (playPredefined(context, VibrationEffect.EFFECT_CLICK)) return
+        performViewFallback(view, strength, isBack = false)
     }
 
-    /** Slightly lighter rewind detent for back buttons and sheet/dialog dismissal. */
+    /** Clean rewind detent for back buttons and sheet/dialog dismissal. */
     fun back(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
-        if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_TICK, 0.20f)) return
-        performGentleViewTick(view)
+        val strength = UserExperiencePrefs.getHapticStrength(context)
+        if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_TICK, strength.tickScale * 0.9f)) return
+        if (playPredefined(context, VibrationEffect.EFFECT_TICK)) return
+        performViewFallback(view, strength, isBack = true)
     }
 
-    /** Delicate two-step micro-tap for saves, completions, and confirmations. */
+    /** Distinct two-step crisp tap for saves, completions, and confirmations. */
     fun confirm(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
-        if (playConfirmComposition(context)) return
-        performGentleViewTick(view)
+        val strength = UserExperiencePrefs.getHapticStrength(context)
+        if (playConfirmComposition(context, strength)) return
+        if (playPredefined(context, VibrationEffect.EFFECT_DOUBLE_CLICK)) return
+        if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)) return
+        }
+        performViewFallback(view, strength, isBack = false)
     }
 
-    /** Calm, restrained warning tap for deletes or validation feedback (never harsh buzz). */
+    /** Firm warning pulse for deletes or validation feedback. */
     fun reject(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
-        if (playRejectComposition(context)) return
-        performGentleViewTick(view)
+        val strength = UserExperiencePrefs.getHapticStrength(context)
+        if (playRejectComposition(context, strength)) return
+        if (playPredefined(context, VibrationEffect.EFFECT_HEAVY_CLICK)) return
+        if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (view.performHapticFeedback(HapticFeedbackConstants.REJECT)) return
+        }
+        performViewFallback(view, strength, isBack = false)
     }
 
-    /** Ultra-soft toggle detent for switches and subtle state changes. */
+    /** Soft toggle detent for switches and subtle state flips. */
     fun soft(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
-        if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_TICK, 0.18f)) return
-        performGentleViewTick(view)
+        val strength = UserExperiencePrefs.getHapticStrength(context)
+        if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_TICK, strength.tickScale * 0.85f)) return
+        if (playPredefined(context, VibrationEffect.EFFECT_TICK)) return
+        performViewFallback(view, strength, isBack = false)
     }
 
-    private fun performGentleViewTick(view: View?) {
+    /** Live preview fired from Settings when testing or changing strength. */
+    fun testFeel(context: Context, view: View? = null, strength: HapticStrength = UserExperiencePrefs.getHapticStrength(context)) {
+        if (!shouldFire(context, bypassDebounce = true)) return
+        if (playConfirmComposition(context, strength)) return
+        if (playPredefined(context, if (strength == HapticStrength.LIGHT) VibrationEffect.EFFECT_TICK else VibrationEffect.EFFECT_CLICK)) return
+        performViewFallback(view, strength, isBack = false)
+    }
+
+    private fun performViewFallback(view: View?, strength: HapticStrength, isBack: Boolean) {
         if (view == null) return
         val constant = when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
-                HapticFeedbackConstants.SEGMENT_FREQUENT_TICK
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP ->
-                HapticFeedbackConstants.CLOCK_TICK
-            else ->
-                HapticFeedbackConstants.KEYBOARD_TAP
+            strength == HapticStrength.CRISP -> HapticFeedbackConstants.KEYBOARD_TAP
+            isBack -> HapticFeedbackConstants.CLOCK_TICK
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> HapticFeedbackConstants.CONTEXT_CLICK
+            else -> HapticFeedbackConstants.KEYBOARD_TAP
         }
-        view.performHapticFeedback(constant)
+        if (!view.performHapticFeedback(constant)) {
+            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        }
     }
 
     private fun getVibrator(context: Context): Vibrator? = runCatching {
@@ -108,6 +132,16 @@ object AppHaptics {
         }
     }.getOrNull()
 
+    private fun playPredefined(context: Context, effectId: Int): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        return runCatching {
+            val vibrator = getVibrator(context) ?: return false
+            if (!vibrator.hasVibrator()) return false
+            vibrator.vibrate(VibrationEffect.createPredefined(effectId))
+            true
+        }.getOrDefault(false)
+    }
+
     private fun playCompositionPrimitive(context: Context, primitiveId: Int, scale: Float): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         return runCatching {
@@ -115,14 +149,14 @@ object AppHaptics {
             if (!vibrator.hasVibrator()) return false
             if (!vibrator.areAllPrimitivesSupported(primitiveId)) return false
             val effect = VibrationEffect.startComposition()
-                .addPrimitive(primitiveId, scale.coerceIn(0.1f, 0.45f))
+                .addPrimitive(primitiveId, scale.coerceIn(0.30f, 1.0f))
                 .compose()
             vibrator.vibrate(effect)
             true
         }.getOrDefault(false)
     }
 
-    private fun playConfirmComposition(context: Context): Boolean {
+    private fun playConfirmComposition(context: Context, strength: HapticStrength): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         return runCatching {
             val vibrator = getVibrator(context) ?: return false
@@ -130,15 +164,15 @@ object AppHaptics {
             val tick = VibrationEffect.Composition.PRIMITIVE_TICK
             if (!vibrator.areAllPrimitivesSupported(tick)) return false
             val effect = VibrationEffect.startComposition()
-                .addPrimitive(tick, 0.20f)
-                .addPrimitive(tick, 0.34f, 55)
+                .addPrimitive(tick, strength.confirmPrimaryScale.coerceIn(0.30f, 1.0f))
+                .addPrimitive(tick, strength.confirmSecondaryScale.coerceIn(0.35f, 1.0f), 60)
                 .compose()
             vibrator.vibrate(effect)
             true
         }.getOrDefault(false)
     }
 
-    private fun playRejectComposition(context: Context): Boolean {
+    private fun playRejectComposition(context: Context, strength: HapticStrength): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         return runCatching {
             val vibrator = getVibrator(context) ?: return false
@@ -146,8 +180,8 @@ object AppHaptics {
             val tick = VibrationEffect.Composition.PRIMITIVE_TICK
             if (!vibrator.areAllPrimitivesSupported(tick)) return false
             val effect = VibrationEffect.startComposition()
-                .addPrimitive(tick, 0.36f)
-                .addPrimitive(tick, 0.26f, 65)
+                .addPrimitive(tick, strength.clickScale.coerceIn(0.45f, 1.0f))
+                .addPrimitive(tick, (strength.clickScale * 0.78f).coerceIn(0.32f, 0.9f), 68)
                 .compose()
             vibrator.vibrate(effect)
             true

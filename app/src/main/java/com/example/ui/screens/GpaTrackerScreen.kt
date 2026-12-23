@@ -42,6 +42,8 @@ import com.example.ui.theme.AppStatusColors
 import com.example.ui.theme.LocalTimeThemePalette
 import java.util.UUID
 
+private enum class GpaTrackerTab { CALCULATOR, ESTIMATOR }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GpaTrackerScreen(
@@ -56,16 +58,23 @@ fun GpaTrackerScreen(
     val isSw = profile.language.equals("sw", ignoreCase = true)
 
     val gpaHaptics = com.example.ui.theme.rememberAppHaptics()
+    var activeTab by remember { mutableStateOf(GpaTrackerTab.CALCULATOR) }
     var semesters by remember { mutableStateOf(GpaTrackerPrefs.loadSemesters(context)) }
     var defaultCwWeight by remember { mutableStateOf(GpaTrackerPrefs.loadDefaultCwWeight(context)) }
     var selectedSemesterId by remember { mutableStateOf<String?>(null) }
 
+    // Smart GPA Estimator persisted state
+    var estimatorCourses by remember { mutableStateOf(GpaTrackerPrefs.loadEstimatorCourses(context)) }
+    var estimatorTargetGpa by remember { mutableStateOf(GpaTrackerPrefs.loadEstimatorTargetGpa(context)) }
+    var estimatorIncludeCgpa by remember { mutableStateOf(GpaTrackerPrefs.loadEstimatorIncludeCurrentCgpa(context)) }
+    var estimatorMinUePass by remember { mutableStateOf(GpaTrackerPrefs.loadEstimatorMinUePass(context)) }
+
     var showAddSemesterDialog by remember { mutableStateOf(false) }
     var showCourseDialog by remember { mutableStateOf(false) }
+    var showAddEstimatorCourseDialog by remember { mutableStateOf(false) }
     var editingCourse by remember { mutableStateOf<GpaCourseEntry?>(null) }
     var coursePendingDelete by remember { mutableStateOf<GpaCourseEntry?>(null) }
     var semesterPendingDelete by remember { mutableStateOf<GpaSemester?>(null) }
-    var showTargetSheet by remember { mutableStateOf(false) }
     var showScaleSheet by remember { mutableStateOf(false) }
 
     fun persist(next: List<GpaSemester>) {
@@ -73,13 +82,19 @@ fun GpaTrackerScreen(
         GpaTrackerPrefs.saveSemesters(context, next)
     }
 
-    val activeSemester = semesters.firstOrNull { it.id == selectedSemesterId }
+    val activeSemester = if (activeTab == GpaTrackerTab.CALCULATOR) {
+        semesters.firstOrNull { it.id == selectedSemesterId }
+    } else null
     val cumulativeSummary = remember(semesters) { TcuGpaCalculator.calculateCumulative(semesters) }
     val cardBorder = if (palette.isDark) BorderStroke(0.5.dp, palette.cardBorder.copy(alpha = 0.55f)) else null
 
-    BackHandler(enabled = activeSemester != null) {
+    BackHandler(enabled = activeSemester != null || activeTab == GpaTrackerTab.ESTIMATOR) {
         gpaHaptics.back()
-        selectedSemesterId = null
+        if (activeSemester != null) {
+            selectedSemesterId = null
+        } else {
+            activeTab = GpaTrackerTab.CALCULATOR
+        }
     }
 
     Scaffold(
@@ -131,19 +146,6 @@ fun GpaTrackerScreen(
                             tint = palette.primary
                         )
                     }
-                    IconButton(
-                        onClick = {
-                            gpaHaptics.tick()
-                            showTargetSheet = true
-                        },
-                        modifier = Modifier.testTag("gpa_target_planner_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.TrackChanges,
-                            contentDescription = if (isSw) "Lengo la GPA" else "Target GPA planner",
-                            tint = palette.primary
-                        )
-                    }
                 }
             )
         },
@@ -151,11 +153,13 @@ fun GpaTrackerScreen(
             ExtendedFloatingActionButton(
                 onClick = {
                     gpaHaptics.tick()
-                    if (activeSemester == null) {
-                        showAddSemesterDialog = true
-                    } else {
-                        editingCourse = null
-                        showCourseDialog = true
+                    when {
+                        activeTab == GpaTrackerTab.ESTIMATOR -> showAddEstimatorCourseDialog = true
+                        activeSemester == null -> showAddSemesterDialog = true
+                        else -> {
+                            editingCourse = null
+                            showCourseDialog = true
+                        }
                     }
                 },
                 containerColor = palette.primary,
@@ -163,10 +167,10 @@ fun GpaTrackerScreen(
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = {
                     Text(
-                        text = if (activeSemester == null) {
-                            if (isSw) "Muhula Mpya" else "New Semester"
-                        } else {
-                            if (isSw) "Ongeza Somo" else "Add Course"
+                        text = when {
+                            activeTab == GpaTrackerTab.ESTIMATOR -> if (isSw) "Ongeza Somo" else "Add Course"
+                            activeSemester == null -> if (isSw) "Muhula Mpya" else "New Semester"
+                            else -> if (isSw) "Ongeza Somo" else "Add Course"
                         }
                     )
                 },
@@ -177,12 +181,121 @@ fun GpaTrackerScreen(
         },
         modifier = modifier
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
-            contentAlignment = Alignment.TopCenter
+                .padding(innerPadding)
         ) {
+            if (activeSemester == null) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                ) {
+                    Surface(
+                        color = palette.surfaceVariant.copy(alpha = 0.65f),
+                        shape = RoundedCornerShape(AppRadii.full),
+                        border = BorderStroke(0.5.dp, palette.cardBorder.copy(alpha = 0.6f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 520.dp)
+                            .testTag("gpa_mode_tabs")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf(
+                                GpaTrackerTab.CALCULATOR to (if (isSw) "Calculator" else "Calculator"),
+                                GpaTrackerTab.ESTIMATOR to (if (isSw) "Estimator" else "Estimator")
+                            ).forEach { (tab, label) ->
+                                val selected = activeTab == tab
+                                Surface(
+                                    color = if (selected) palette.primary else Color.Transparent,
+                                    shape = RoundedCornerShape(AppRadii.full),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(AppRadii.full))
+                                        .clickable {
+                                            if (!selected) {
+                                                gpaHaptics.tick()
+                                                activeTab = tab
+                                            }
+                                        }
+                                        .testTag("gpa_tab_${tab.name.lowercase()}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (tab == GpaTrackerTab.CALCULATOR) Icons.Default.Calculate else Icons.Default.TrackChanges,
+                                                contentDescription = null,
+                                                tint = if (selected) palette.onPrimary else palette.textSecondary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = label,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                color = if (selected) palette.onPrimary else palette.textSecondary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (activeTab == GpaTrackerTab.ESTIMATOR) {
+                GpaEstimatorTab(
+                    courses = estimatorCourses,
+                    targetGpa = estimatorTargetGpa,
+                    includeCurrentCgpa = estimatorIncludeCgpa,
+                    enforceMinUePass = estimatorMinUePass,
+                    defaultCwWeight = defaultCwWeight,
+                    cumulativeSummary = cumulativeSummary,
+                    timetables = timetables,
+                    calculatorSemesters = semesters,
+                    isSw = isSw,
+                    onCoursesChange = { next ->
+                        estimatorCourses = next
+                        GpaTrackerPrefs.saveEstimatorCourses(context, next)
+                    },
+                    onTargetGpaChange = { next ->
+                        estimatorTargetGpa = next
+                        GpaTrackerPrefs.saveEstimatorTargetGpa(context, next)
+                    },
+                    onIncludeCurrentCgpaChange = { next ->
+                        estimatorIncludeCgpa = next
+                        GpaTrackerPrefs.saveEstimatorIncludeCurrentCgpa(context, next)
+                    },
+                    onEnforceMinUePassChange = { next ->
+                        estimatorMinUePass = next
+                        GpaTrackerPrefs.saveEstimatorMinUePass(context, next)
+                    },
+                    onDefaultCwWeightChange = { next ->
+                        defaultCwWeight = next
+                        GpaTrackerPrefs.saveDefaultCwWeight(context, next)
+                    },
+                    onRequestAddCourse = { showAddEstimatorCourseDialog = true },
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -517,6 +630,8 @@ fun GpaTrackerScreen(
                     }
                 }
             }
+            }
+        }
         }
     }
 
@@ -570,6 +685,11 @@ fun GpaTrackerScreen(
                 } ?: "3"
             )
         }
+        var cwMaxText by remember(editingCourse) {
+            mutableStateOf(
+                String.format(java.util.Locale.US, "%.1f", editingCourse?.cwWeight ?: defaultCwWeight).removeSuffix(".0")
+            )
+        }
         var selectedGrade by remember(editingCourse) { mutableStateOf(editingCourse?.grade ?: TcuGrade.A) }
         var courseSourceRows by remember(editingCourse) {
             val starter = if (editingCourse == null) {
@@ -579,6 +699,7 @@ fun GpaTrackerScreen(
             }
             mutableStateOf(starter.map { EditableSourceRow.fromAssessment(it) })
         }
+        val parsedCwMax = cwMaxText.trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: defaultCwWeight
 
         AlertDialog(
             onDismissRequest = { showCourseDialog = false },
@@ -617,19 +738,31 @@ fun GpaTrackerScreen(
                         colors = premiumOutlinedFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = creditsText,
-                        onValueChange = { creditsText = it },
-                        label = { Text(if (isSw) "Credits" else "Credits") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        colors = premiumOutlinedFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = creditsText,
+                            onValueChange = { creditsText = it },
+                            label = { Text(if (isSw) "Credits" else "Credits") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = premiumOutlinedFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = cwMaxText,
+                            onValueChange = { cwMaxText = it },
+                            label = { Text(if (isSw) "CW max" else "CW marks") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = premiumOutlinedFieldColors(),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.14f))
                     CourseworkSourcesEditor(
                         rows = courseSourceRows,
                         isSw = isSw,
+                        expectedCwMax = parsedCwMax,
                         tagPrefix = "course_cw",
                         onRowsChange = { courseSourceRows = it }
                     )
@@ -665,14 +798,9 @@ fun GpaTrackerScreen(
                         val credits = creditsText.toDoubleOrNull()?.coerceIn(0.5, 30.0) ?: 3.0
                         val assessments = courseSourceRows
                             .map { it.toAssessmentItem() }
-                            .filter { it.label.isNotBlank() || it.weightPercent > 0.0 || it.scoreObtained != null }
-                        val autoCwWeight = if (assessments.isNotEmpty()) {
-                            TcuGpaCalculator.totalAllocatedWeight(assessments).coerceIn(0.0, 100.0)
-                        } else {
-                            editingCourse?.cwWeight ?: defaultCwWeight
-                        }
+                            .filter { it.label.isNotBlank() || it.weightPercent > 0.0 || it.hasScore() }
                         val cwScore = if (assessments.isNotEmpty()) {
-                            TcuGpaCalculator.totalScoredFromSources(assessments)?.coerceIn(0.0, autoCwWeight)
+                            TcuGpaCalculator.totalScoredFromSources(assessments)?.coerceIn(0.0, parsedCwMax)
                         } else {
                             editingCourse?.courseworkScore
                         }
@@ -682,7 +810,7 @@ fun GpaTrackerScreen(
                             courseName = name.trim(),
                             credits = credits,
                             grade = selectedGrade,
-                            cwWeight = autoCwWeight,
+                            cwWeight = parsedCwMax,
                             courseworkScore = cwScore,
                             minUePassPercent = editingCourse?.minUePassPercent,
                             assessments = assessments
@@ -753,231 +881,18 @@ fun GpaTrackerScreen(
         )
     }
 
-    if (showTargetSheet) {
-        var targetText by remember { mutableStateOf("4.4") }
-        var remainingText by remember { mutableStateOf("18") }
-        var desiredGrade by remember { mutableStateOf(TcuGrade.A) }
-        var enforceMinUe by remember { mutableStateOf(true) }
-        var estimatorSourceRows by remember {
-            mutableStateOf(GpaTrackerPrefs.loadEstimatorSources(context).map { EditableSourceRow.fromAssessment(it) })
-        }
-
-        val estimatorItems = estimatorSourceRows.map { it.toAssessmentItem() }
-        val estimate = TcuGpaCalculator.requiredGpaForTarget(
-            currentQualityPoints = cumulativeSummary.totalQualityPoints,
-            completedCredits = cumulativeSummary.totalCredits,
-            remainingCredits = remainingText.toDoubleOrNull() ?: 0.0,
-            targetGpa = targetText.toDoubleOrNull() ?: 4.4
-        )
-        val autoEstimate = TcuGpaCalculator.estimateFromSources(
-            sources = estimatorItems,
-            targetGrade = desiredGrade,
-            minUePassPercent = if (enforceMinUe) 40.0 else null
-        )
-        val moduleEstimate = autoEstimate.moduleEstimate
-        val sourceTargetHints = autoEstimate.sourceTargetHints
-
-        ModalBottomSheet(
-            onDismissRequest = {
-                gpaHaptics.back()
-                showTargetSheet = false
+    if (showAddEstimatorCourseDialog) {
+        AddEstimatorCourseDialog(
+            defaultCwWeight = defaultCwWeight,
+            isSw = isSw,
+            onAdd = { newPlan ->
+                val updated = estimatorCourses + newPlan
+                estimatorCourses = updated
+                GpaTrackerPrefs.saveEstimatorCourses(context, updated)
+                showAddEstimatorCourseDialog = false
             },
-            containerColor = palette.surface
-        ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                contentPadding = PaddingValues(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = if (isSw) "Kikadirio cha GPA & Coursework" else "Target GPA & CW Estimator",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = if (isSw) "Weka vyanzo na alama zake — app itakokotoa CW na UE moja kwa moja."
-                            else "Add your sources and points — CW, remaining marks, and UE calculate automatically.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                    }
-                }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
-                            value = targetText,
-                            onValueChange = { targetText = it },
-                            label = { Text(if (isSw) "Lengo (0–5)" else "Target CGPA") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            colors = premiumOutlinedFieldColors(),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        OutlinedTextField(
-                            value = remainingText,
-                            onValueChange = { remainingText = it },
-                            label = { Text(if (isSw) "Credits baki" else "Credits Left") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            colors = premiumOutlinedFieldColors(),
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                item {
-                    Surface(
-                        color = (if (estimate.achievable) AppStatusColors.Success else AppStatusColors.Warning).copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(AppRadii.md),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = estimate.message,
-                            color = palette.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(14.dp)
-                        )
-                    }
-                }
-                item {
-                    HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.14f))
-                    Spacer(modifier = Modifier.height(6.dp))
-                    CourseworkSourcesEditor(
-                        rows = estimatorSourceRows,
-                        isSw = isSw,
-                        tagPrefix = "estimator_cw",
-                        onRowsChange = { next ->
-                            estimatorSourceRows = next
-                            GpaTrackerPrefs.saveEstimatorSources(context, next.map { it.toAssessmentItem() })
-                        }
-                    )
-                }
-                item {
-                    Text(
-                        text = if (isSw) "Daraja unalolenga kwa somo" else "Desired Grade for Module",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.textSecondary
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val gradeTargets = listOf(TcuGrade.A, TcuGrade.B_PLUS, TcuGrade.B, TcuGrade.C)
-                        items(gradeTargets, key = { it.name }) { g ->
-                            FilterChip(
-                                selected = desiredGrade == g,
-                                onClick = {
-                                    gpaHaptics.tick()
-                                    desiredGrade = g
-                                },
-                                label = { Text("${g.label} (${TcuGpaCalculator.minPercentForGrade(g).toInt()}%)", fontWeight = FontWeight.Bold) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = palette.primary,
-                                    selectedLabelColor = palette.onPrimary
-                                )
-                            )
-                        }
-                    }
-                }
-                item {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = if (isSw) "Sheria ya chini ya UE (40%)" else "Enforce min 40% UE pass rule",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                        Switch(
-                            checked = enforceMinUe,
-                            onCheckedChange = {
-                                gpaHaptics.soft()
-                                enforceMinUe = it
-                            }
-                        )
-                    }
-                }
-                item {
-                    val fmt = { v: Double -> String.format(java.util.Locale.US, "%.1f", v).removeSuffix(".0") }
-                    Surface(
-                        color = (if (moduleEstimate.achievable && !autoEstimate.exceedsHundred) palette.primary else AppStatusColors.Warning).copy(alpha = 0.14f),
-                        shape = RoundedCornerShape(AppRadii.md),
-                        modifier = Modifier.fillMaxWidth().testTag("gpa_cw_ue_estimate_card")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    text = if (isSw) "Mpango wa Alama" else "Score Plan",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.primary
-                                )
-                                Text(
-                                    text = "CW ${fmt(moduleEstimate.cwWeight)} / UE ${fmt(moduleEstimate.ueWeight)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.primary
-                                )
-                            }
-                            if (autoEstimate.gradedCwPoints > 0.0) {
-                                Text(
-                                    text = if (isSw) "Umepata: ${fmt(autoEstimate.earnedCwPoints)} / ${fmt(autoEstimate.gradedCwPoints)} pts zilizopimwa"
-                                    else "CW earned so far: ${fmt(autoEstimate.earnedCwPoints)} / ${fmt(autoEstimate.gradedCwPoints)} graded pts",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textSecondary
-                                )
-                            }
-                            Text(
-                                text = moduleEstimate.summary,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.textPrimary
-                            )
-                            if (moduleEstimate.achievable && !autoEstimate.exceedsHundred && sourceTargetHints.isNotEmpty()) {
-                                HorizontalDivider(
-                                    color = palette.primary.copy(alpha = 0.22f),
-                                    modifier = Modifier.padding(vertical = 4.dp)
-                                )
-                                Text(
-                                    text = if (isSw) "Lengo kwa kila chanzo kilichobaki:" else "Target per ungraded source:",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.textSecondary
-                                )
-                                sourceTargetHints.forEach { hint ->
-                                    Row(
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text(
-                                            text = hint.label,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = palette.textPrimary
-                                        )
-                                        Text(
-                                            text = "~${fmt(hint.recommendedScore)} / ${fmt(hint.weightPercent)}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.primary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+            onDismiss = { showAddEstimatorCourseDialog = false }
+        )
     }
 
     if (showScaleSheet) {

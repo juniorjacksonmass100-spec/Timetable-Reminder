@@ -860,11 +860,68 @@ fun SettingsScreen(
                                 hapticsEnabled = enabled
                                 com.example.data.UserExperiencePrefs.setHapticsEnabled(ctxForHaptics, enabled)
                                 if (enabled) {
-                                    com.example.ui.theme.AppHaptics.confirm(ctxForHaptics, viewForHaptics)
+                                    com.example.ui.theme.AppHaptics.testFeel(ctxForHaptics, viewForHaptics)
                                 }
                             },
                             modifier = Modifier.testTag("toggle_haptics_enabled")
                         )
+                    }
+
+                    if (hapticsEnabled) {
+                        var hapticStrength by remember {
+                            mutableStateOf(com.example.data.UserExperiencePrefs.getHapticStrength(ctxForHaptics))
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            com.example.data.UserExperiencePrefs.HapticStrength.entries.forEach { option ->
+                                val selected = hapticStrength == option
+                                Surface(
+                                    color = if (selected) palette.primary else palette.surfaceVariant.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(AppRadii.sm),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .clip(RoundedCornerShape(AppRadii.sm))
+                                        .clickable {
+                                            hapticStrength = option
+                                            com.example.data.UserExperiencePrefs.setHapticStrength(ctxForHaptics, option)
+                                            com.example.ui.theme.AppHaptics.testFeel(ctxForHaptics, viewForHaptics, option)
+                                        }
+                                        .testTag("haptic_strength_${option.name.lowercase()}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = if (isSw) option.labelSw else option.labelEn,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) palette.onPrimary else palette.textPrimary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = {
+                                com.example.ui.theme.AppHaptics.testFeel(ctxForHaptics, viewForHaptics, hapticStrength)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("button_test_haptics")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Vibration,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (isSw) "Jaribu Mtetemo" else "Test Haptic Feel")
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))

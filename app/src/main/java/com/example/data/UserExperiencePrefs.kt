@@ -18,6 +18,25 @@ object UserExperiencePrefs {
     private const val KEY_WEEKLY_NOTIF_SENT_KEY = "weekly_notif_sent_week_key"
     private const val KEY_FOCUS_INTENTION = "onboarding_focus_intention"
     private const val KEY_HAPTICS_ENABLED = "ios_style_haptics_enabled"
+    private const val KEY_HAPTIC_STRENGTH = "ios_style_haptic_strength"
+
+    enum class HapticStrength(
+        val labelEn: String,
+        val labelSw: String,
+        val tickScale: Float,
+        val clickScale: Float,
+        val confirmPrimaryScale: Float,
+        val confirmSecondaryScale: Float
+    ) {
+        LIGHT("Light", "Laini", 0.38f, 0.44f, 0.34f, 0.48f),
+        NORMAL("Normal", "Wastani", 0.62f, 0.70f, 0.52f, 0.74f),
+        CRISP("Crisp", "Thabiti", 0.86f, 0.94f, 0.76f, 0.96f);
+
+        companion object {
+            fun fromStored(raw: String?): HapticStrength =
+                entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: NORMAL
+        }
+    }
 
     const val ENDED_EARLY_SUFFIX = " • Ended early"
 
@@ -43,6 +62,13 @@ object UserExperiencePrefs {
 
     fun setHapticsEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_HAPTICS_ENABLED, enabled).apply()
+    }
+
+    fun getHapticStrength(context: Context): HapticStrength =
+        HapticStrength.fromStored(prefs(context).getString(KEY_HAPTIC_STRENGTH, HapticStrength.NORMAL.name))
+
+    fun setHapticStrength(context: Context, strength: HapticStrength) {
+        prefs(context).edit().putString(KEY_HAPTIC_STRENGTH, strength.name).apply()
     }
 
     /**
