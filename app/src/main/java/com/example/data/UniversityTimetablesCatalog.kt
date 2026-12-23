@@ -165,6 +165,16 @@ object UniversityTimetablesCatalog {
         return getTimetableFor(stream, groupName)
     }
 
+    fun isIfmStream(context: Context, stream: String): Boolean {
+        val normalized = normalizeLegacyStream(stream)
+        if (normalized.isEmpty()) return false
+        ensureLoaded(context)
+        return cachedPrograms.orEmpty().any { prog ->
+            prog.stream.equals(normalized, ignoreCase = true) &&
+                getUniversityAbbreviation(prog.university).equals("IFM", ignoreCase = true)
+        }
+    }
+
     fun normalizeLegacyStream(stream: String): String =
         if (stream.trim().equals("CE 2", ignoreCase = true)) "CE 2B" else stream.trim()
 

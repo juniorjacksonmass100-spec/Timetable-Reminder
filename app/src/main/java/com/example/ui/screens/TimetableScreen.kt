@@ -144,7 +144,7 @@ fun TimetableScreen(
                             Surface(
                                 color = palette.cardBackground,
                                 shape = CircleShape,
-                                border = BorderStroke(1.dp, palette.cardStrokeBrush),
+                                border = if (palette.isGlassMode || !palette.isDark) null else BorderStroke(1.dp, palette.cardStrokeBrush),
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 IconButton(
@@ -257,7 +257,7 @@ fun TimetableScreen(
                         Surface(
                             color = if (isSelected) palette.primary else palette.cardBackground,
                             shape = RoundedCornerShape(AppRadii.md),
-                            border = if (isSelected) null else BorderStroke(1.dp, palette.cardStrokeBrush),
+                            border = if (isSelected || palette.isGlassMode || !palette.isDark) null else BorderStroke(1.dp, palette.cardStrokeBrush),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 68.dp, minHeight = 52.dp)
                                 .clip(RoundedCornerShape(AppRadii.md))

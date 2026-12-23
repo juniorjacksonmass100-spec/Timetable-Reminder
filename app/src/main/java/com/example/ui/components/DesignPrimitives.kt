@@ -88,17 +88,16 @@ fun PremiumSurfaceCard(
     val palette = LocalTimeThemePalette.current
     val perf = LocalDevicePerformance.current
     val resolvedContainer = containerColor ?: palette.cardBackground
-    val resolvedBorder = border ?: if (palette.isDark) {
-        if (palette.isGlassMode) {
-            BorderStroke(1.dp, palette.cardStrokeBrush)
-        } else {
-            BorderStroke(1.dp, palette.cardBorder)
-        }
-    } else {
+    val hasTranslucentFill = resolvedContainer.alpha < 0.99f
+    val resolvedBorder = border ?: if (palette.isGlassMode || !palette.isDark) {
         null
+    } else {
+        BorderStroke(1.dp, palette.cardBorder)
     }
     val elevation = elevationOverride ?: when {
         palette.isDark -> 0.dp
+        palette.isGlassMode -> 0.dp
+        hasTranslucentFill -> 0.dp
         perf.isLowEndDevice -> 0.dp
         else -> 2.dp
     }

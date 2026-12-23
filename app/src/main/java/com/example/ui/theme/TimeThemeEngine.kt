@@ -73,7 +73,8 @@ data class TimeThemePalette(
     val isGlassMode: Boolean = true,
     val progressBrush: Brush = Brush.horizontalGradient(listOf(primary, accentGlow)),
     val dockSurfaceColor: Color = if (isDark) editorialSurfaceDeep.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.82f),
-    val activeThemeId: String = "CLASSIC"
+    val activeThemeId: String = "CLASSIC",
+    val secondaryAuroraGlow: Color? = null
 )
 
 val LocalTimeThemePalette = staticCompositionLocalOf {
@@ -385,7 +386,7 @@ private fun buildPalette(
     editorialAccent: Color,
     onEditorialAccent: Color
 ): TimeThemePalette {
-    val borderBase = if (isDark) Color.White.copy(alpha = 0.09f) else Color(0xFF0F172A).copy(alpha = 0.08f)
+    val borderBase = if (isDark) Color.White.copy(alpha = 0.08f) else Color.Transparent
     return TimeThemePalette(
         category = category,
         style = style,

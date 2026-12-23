@@ -116,7 +116,7 @@ fun PersonalisationScreen(
                 Surface(
                     color = palette.cardBackground,
                     shape = RoundedCornerShape(AppRadii.md),
-                    border = BorderStroke(1.dp, palette.cardStrokeBrush),
+                    border = if (palette.isGlassMode || !palette.isDark) null else BorderStroke(1.dp, palette.cardStrokeBrush),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -560,7 +560,7 @@ private fun WallpaperPickerCard(
         ) {
             Card(
                 shape = RoundedCornerShape(AppRadii.md),
-                border = BorderStroke(1.dp, palette.cardStrokeBrush),
+                border = if (palette.isGlassMode || !palette.isDark) null else BorderStroke(1.dp, palette.cardStrokeBrush),
                 modifier = Modifier
                     .weight(1f)
                     .height(94.dp)
@@ -577,7 +577,7 @@ private fun WallpaperPickerCard(
 
             Card(
                 shape = RoundedCornerShape(AppRadii.md),
-                border = BorderStroke(1.dp, palette.cardStrokeBrush),
+                border = if (palette.isGlassMode || !palette.isDark) null else BorderStroke(1.dp, palette.cardStrokeBrush),
                 modifier = Modifier
                     .weight(1f)
                     .height(94.dp)

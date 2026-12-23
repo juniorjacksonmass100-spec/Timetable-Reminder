@@ -310,7 +310,8 @@ private fun ReminderCard(
     }
 
     PremiumSurfaceCard(
-        containerColor = if (item.isCompleted) palette.cardBackground.copy(alpha = 0.62f) else palette.cardBackground,
+        containerColor = if (item.isCompleted) palette.cardBackground.copy(alpha = if (palette.isDark) 0.50f else 0.62f) else palette.cardBackground,
+        elevationOverride = 0.dp,
         contentPadding = 16.dp,
         onClick = onToggle
     ) {
@@ -320,7 +321,7 @@ private fun ReminderCard(
                 onCheckedChange = { onToggle() },
                 colors = CheckboxDefaults.colors(
                     checkedColor = palette.primary,
-                    uncheckedColor = palette.cardBorder
+                    uncheckedColor = palette.textSecondary.copy(alpha = 0.55f)
                 )
             )
 

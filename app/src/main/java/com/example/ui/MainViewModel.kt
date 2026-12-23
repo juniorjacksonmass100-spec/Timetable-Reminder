@@ -1053,6 +1053,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val clean = themeId.trim().uppercase()
         com.example.data.ThemeExperiencePrefs.setSelectedThemeId(getApplication(), clean)
         _selectedThemeId.value = clean
+        if (com.example.ui.theme.AppThemeCatalog.requiresAutoGlass(clean)) {
+            setGlassMode(true)
+        }
         val preset = com.example.ui.theme.AppThemeCatalog.findPreset(clean)
         if (preset != null) {
             viewModelScope.launch {

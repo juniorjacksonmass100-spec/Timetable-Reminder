@@ -173,10 +173,7 @@ private fun FinishTogglePill(
         onClick = onClick,
         shape = RoundedCornerShape(AppRadii.md),
         color = if (selected) palette.primary else palette.surfaceVariant,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) palette.glassHighlight.copy(alpha = 0.50f) else palette.cardBorder
-        ),
+        border = if (selected || palette.isGlassMode || !palette.isDark) null else BorderStroke(1.dp, palette.cardBorder),
         modifier = modifier.heightIn(min = 48.dp)
     ) {
         Row(
@@ -218,18 +215,17 @@ private fun ThemePreviewCard(
     } else {
         preset.previewCard
     }
-    val borderBrush = if (isSelected) {
-        Brush.linearGradient(listOf(preset.previewGlow, preset.previewAccent))
-    } else if (isGlassMode) {
-        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.28f), preset.previewAccent.copy(alpha = 0.14f)))
-    } else {
-        Brush.linearGradient(listOf(palette.cardBorder, palette.cardBorder))
+    val borderStroke = when {
+        isSelected -> BorderStroke(2.dp, Brush.linearGradient(listOf(preset.previewGlow, preset.previewAccent)))
+        isGlassMode || !palette.isDark -> null
+        else -> BorderStroke(1.dp, palette.cardBorder)
     }
+    val previewStops = rememberPreviewColors(preset)
 
     Surface(
         shape = RoundedCornerShape(AppRadii.lg),
         color = palette.cardBackground,
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderBrush),
+        border = borderStroke,
         modifier = modifier
             .clip(RoundedCornerShape(AppRadii.lg))
             .clickable(onClick = onClick)
@@ -240,11 +236,7 @@ private fun ThemePreviewCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(86.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(preset.previewBgTop, preset.previewBgBottom)
-                        )
-                    )
+                    .background(Brush.verticalGradient(previewStops))
                     .padding(10.dp)
             ) {
                 // Soft spotlight glow dot in top-center
@@ -363,3 +355,10 @@ private fun ThemePreviewCard(
         }
     }
 }
+
+private fun rememberPreviewColors(preset: AppThemePreset): List<Color> =
+    if (preset.previewMidColor != null) {
+        listOf(preset.previewBgTop, preset.previewMidColor, preset.previewBgBottom)
+    } else {
+        listOf(preset.previewBgTop, preset.previewBgBottom)
+    }

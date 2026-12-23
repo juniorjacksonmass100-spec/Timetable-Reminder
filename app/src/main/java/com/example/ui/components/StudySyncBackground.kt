@@ -156,7 +156,7 @@ fun StudySyncBackground(
                     drawCircle(
                         brush = Brush.radialGradient(
                             colorStops = arrayOf(
-                                0f to palette.accentGlow.copy(alpha = if (palette.isDark) 0.12f else 0.10f),
+                                0f to palette.accentGlow.copy(alpha = if (palette.isDark) 0.14f else 0.12f),
                                 1f to Color.Transparent
                             ),
                             center = accentCenter,
@@ -164,6 +164,24 @@ fun StudySyncBackground(
                         ),
                         radius = accentRadius,
                         center = accentCenter
+                    )
+                }
+                val secondaryGlow = palette.secondaryAuroraGlow
+                if (secondaryGlow != null) {
+                    val auroraCenter = Offset(size.width * 0.16f, size.height * 0.78f)
+                    val auroraRadius = size.maxDimension * 0.56f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colorStops = arrayOf(
+                                0f to secondaryGlow,
+                                0.6f to secondaryGlow.copy(alpha = secondaryGlow.alpha * 0.32f),
+                                1f to Color.Transparent
+                            ),
+                            center = auroraCenter,
+                            radius = auroraRadius
+                        ),
+                        radius = auroraRadius,
+                        center = auroraCenter
                     )
                 }
             }

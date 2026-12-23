@@ -192,8 +192,8 @@ fun RoutineScreen(
                     if (todayRoutines.isNotEmpty()) {
                         val progress = todayCompletedCount.toFloat() / todayRoutines.size.toFloat()
                         PremiumSurfaceCard(
-                            containerColor = palette.primaryContainer.copy(alpha = 0.45f),
-                            border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.25f)),
+                            containerColor = palette.primary.copy(alpha = if (palette.isDark) 0.16f else 0.10f),
+                            elevationOverride = 0.dp,
                             contentPadding = 14.dp,
                             modifier = Modifier.padding(bottom = 8.dp)
                         ) {
@@ -363,7 +363,8 @@ private fun RoutineCard(
     }
 
     PremiumSurfaceCard(
-        containerColor = if (item.isCompleted) palette.cardBackground.copy(alpha = 0.62f) else palette.cardBackground,
+        containerColor = if (item.isCompleted) palette.cardBackground.copy(alpha = if (palette.isDark) 0.50f else 0.62f) else palette.cardBackground,
+        elevationOverride = 0.dp,
         contentPadding = 16.dp,
         onClick = onToggle
     ) {
@@ -373,7 +374,7 @@ private fun RoutineCard(
                 onCheckedChange = { onToggle() },
                 colors = CheckboxDefaults.colors(
                     checkedColor = palette.primary,
-                    uncheckedColor = palette.cardBorder
+                    uncheckedColor = palette.textSecondary.copy(alpha = 0.55f)
                 )
             )
 
@@ -422,13 +423,13 @@ private fun RoutineCard(
                 StatusPill(text = daysSummary, accentColor = palette.primary)
             }
 
-            IconButton(onClick = onPlaySound, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onPlaySound) {
                 Icon(Icons.Rounded.VolumeUp, contentDescription = strings.routineSoundLabel, tint = palette.primary, modifier = Modifier.size(18.dp))
             }
-            IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onEdit) {
                 Icon(Icons.Rounded.Edit, contentDescription = strings.edit, tint = palette.textSecondary, modifier = Modifier.size(17.dp))
             }
-            IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = onDelete) {
                 Icon(Icons.Rounded.Delete, contentDescription = strings.delete, tint = palette.textSecondary.copy(alpha = 0.7f), modifier = Modifier.size(17.dp))
             }
         }
@@ -722,7 +723,7 @@ private fun AddEditRoutineDialog(
                                 }
                             )
                         }
-                        HorizontalDivider(color = palette.cardBorder.copy(alpha = 0.5f))
+                        HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.16f))
                         DropdownMenuItem(
                             leadingIcon = {
                                 Icon(Icons.Rounded.AudioFile, contentDescription = null, tint = palette.primary)

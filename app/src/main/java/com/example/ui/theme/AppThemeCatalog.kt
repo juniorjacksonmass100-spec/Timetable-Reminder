@@ -25,7 +25,8 @@ data class AppThemePreset(
     val previewCard: Color,
     val previewAccent: Color,
     val previewGlow: Color,
-    val baseStyle: ThemeStyle
+    val baseStyle: ThemeStyle,
+    val previewMidColor: Color? = null
 )
 
 /**
@@ -44,6 +45,18 @@ object AppThemeCatalog {
     const val KEY_OBSIDIAN_PURPLE = "OBSIDIAN_PURPLE"
     const val KEY_MIDNIGHT_CYAN = "MIDNIGHT_CYAN"
     const val KEY_ROSE_VELVET = "ROSE_VELVET"
+    const val KEY_LIQUID_GLASS = "LIQUID_GLASS"
+    const val KEY_TRANSLUCENT_AURORA = "TRANSLUCENT_AURORA"
+    const val KEY_IPHONE_OBSIDIAN = "IPHONE_OBSIDIAN"
+
+    val AUTO_GLASS_THEME_IDS: Set<String> = setOf(
+        KEY_LIQUID_GLASS,
+        KEY_TRANSLUCENT_AURORA,
+        KEY_IPHONE_OBSIDIAN
+    )
+
+    fun requiresAutoGlass(themeId: String?): Boolean =
+        themeId?.trim()?.uppercase() in AUTO_GLASS_THEME_IDS
 
     val allPresets: List<AppThemePreset> = listOf(
         // SUBTLE
@@ -89,6 +102,21 @@ object AppThemeCatalog {
             previewGlow = Color(0xFFD99A5B),
             baseStyle = ThemeStyle.CLASSIC
         ),
+        AppThemePreset(
+            id = KEY_LIQUID_GLASS,
+            nameEn = "Liquid Glass",
+            nameSw = "Kioo Laini",
+            taglineEn = "Borderless iOS frost & sky",
+            taglineSw = "Kioo safi bila mipaka",
+            group = ThemeGroup.SUBTLE,
+            previewBgTop = Color(0xFF192B42),
+            previewBgBottom = Color(0xFF0A111A),
+            previewCard = Color(0xFF162436),
+            previewAccent = Color(0xFF60A5FA),
+            previewGlow = Color(0xFFBAE6FD),
+            baseStyle = ThemeStyle.CLASSIC,
+            previewMidColor = Color(0xFF111D2D)
+        ),
 
         // GRADIENT
         AppThemePreset(
@@ -132,6 +160,21 @@ object AppThemeCatalog {
             previewAccent = Color(0xFF34D399),
             previewGlow = Color(0xFF6EE7B7),
             baseStyle = ThemeStyle.GENTS
+        ),
+        AppThemePreset(
+            id = KEY_TRANSLUCENT_AURORA,
+            nameEn = "Translucent Aurora",
+            nameSw = "Aurora Angavu",
+            taglineEn = "Cyan, emerald & violet glow",
+            taglineSw = "Mwanga wa bluu, kijani & zambarau",
+            group = ThemeGroup.GRADIENT,
+            previewBgTop = Color(0xFF0A4D4A),
+            previewBgBottom = Color(0xFF281547),
+            previewCard = Color(0xFF122638),
+            previewAccent = Color(0xFF22D3EE),
+            previewGlow = Color(0xFF34D399),
+            baseStyle = ThemeStyle.CLASSIC,
+            previewMidColor = Color(0xFF0B3252)
         ),
 
         // PREMIUM
@@ -190,6 +233,21 @@ object AppThemeCatalog {
             previewAccent = Color(0xFFF472B6),
             previewGlow = Color(0xFFF0C29F),
             baseStyle = ThemeStyle.LADIES
+        ),
+        AppThemePreset(
+            id = KEY_IPHONE_OBSIDIAN,
+            nameEn = "iPhone Obsidian",
+            nameSw = "Obsidian ya Titanium",
+            taglineEn = "Space black titanium & frost",
+            taglineSw = "Nyeusi ya titanium & kioo",
+            group = ThemeGroup.PREMIUM,
+            previewBgTop = Color(0xFF1F232C),
+            previewBgBottom = Color(0xFF050507),
+            previewCard = Color(0xFF12141A),
+            previewAccent = Color(0xFFCBD5E1),
+            previewGlow = Color(0xFF94A3B8),
+            baseStyle = ThemeStyle.GENTS,
+            previewMidColor = Color(0xFF0D0F14)
         )
     )
 
@@ -407,6 +465,91 @@ object AppThemeCatalog {
                 editorialDeep = if (isDark) Color(0xFF210918) else Color(0xFF290B1C),
                 editorialAccent = Color(0xFFF0C29F)
             )
+            KEY_LIQUID_GLASS -> buildPresetPalette(
+                id = KEY_LIQUID_GLASS,
+                category = category,
+                isDark = isDark,
+                isGlassMode = isGlassMode,
+                style = ThemeStyle.CLASSIC,
+                primary = if (isDark) Color(0xFF60A5FA) else Color(0xFF0A66C2),
+                secondary = if (isDark) Color(0xFF93C5FD) else Color(0xFF3B82F6),
+                bgTop = if (isDark) Color(0xFF121D2B) else Color(0xFFDCE9F7),
+                bgBottom = if (isDark) Color(0xFF070B11) else Color(0xFFF6FAFD),
+                surface = if (isDark) Color(0xFF0E1622) else Color(0xFFFFFFFF),
+                variant = if (isDark) Color(0xFF182436) else Color(0xFFE9F1F9),
+                cardBase = if (isDark) Color(0xFF131D2B) else Color(0xFFFFFFFF),
+                textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F172A),
+                textSecondary = if (isDark) Color(0xFF9DB2C9) else Color(0xFF475569),
+                spotlight = if (isDark) Color(0xFF60A5FA) else Color(0xFFBAE6FD),
+                glow = Color(0xFFBAE6FD),
+                editorial = if (isDark) Color(0xFF152940) else Color(0xFF123458),
+                editorialDeep = if (isDark) Color(0xFF0A1421) else Color(0xFF091B2E),
+                editorialAccent = Color(0xFF93C5FD),
+                glassAlphaLight = 0.78f,
+                glassAlphaDark = 0.68f,
+                bgGradientStops = if (isDark) {
+                    listOf(Color(0xFF121D2B), Color(0xFF0B121C), Color(0xFF070B11))
+                } else {
+                    listOf(Color(0xFFDCE9F7), Color(0xFFEEF5FC), Color(0xFFF7FAFD))
+                }
+            )
+            KEY_TRANSLUCENT_AURORA -> buildPresetPalette(
+                id = KEY_TRANSLUCENT_AURORA,
+                category = category,
+                isDark = isDark,
+                isGlassMode = isGlassMode,
+                style = ThemeStyle.CLASSIC,
+                primary = if (isDark) Color(0xFF22D3EE) else Color(0xFF0E7490),
+                secondary = if (isDark) Color(0xFF34D399) else Color(0xFF7C3AED),
+                bgTop = if (isDark) Color(0xFF0A3D3B) else Color(0xFFC7F2FA),
+                bgBottom = if (isDark) Color(0xFF070B14) else Color(0xFFE9E0FF),
+                surface = if (isDark) Color(0xFF0C1724) else Color(0xFFFFFFFF),
+                variant = if (isDark) Color(0xFF132638) else Color(0xFFE7F5F4),
+                cardBase = if (isDark) Color(0xFF102030) else Color(0xFFFFFFFF),
+                textPrimary = if (isDark) Color(0xFFF1FAFC) else Color(0xFF0D2230),
+                textSecondary = if (isDark) Color(0xFFA0C3D1) else Color(0xFF3A5C6E),
+                spotlight = if (isDark) Color(0xFF22D3EE) else Color(0xFF34D399),
+                glow = Color(0xFF34D399),
+                editorial = if (isDark) Color(0xFF0E3A47) else Color(0xFF0E3A47),
+                editorialDeep = if (isDark) Color(0xFF1B1238) else Color(0xFF1E1342),
+                editorialAccent = Color(0xFF67E8F9),
+                glassAlphaLight = 0.76f,
+                glassAlphaDark = 0.62f,
+                bgGradientStops = if (isDark) {
+                    listOf(Color(0xFF0A3D3B), Color(0xFF0B2945), Color(0xFF29164A), Color(0xFF070B14))
+                } else {
+                    listOf(Color(0xFFC7F2FA), Color(0xFFD6F8EC), Color(0xFFE9E0FF))
+                },
+                secondaryAuroraGlow = if (isDark) Color(0xFFA78BFA).copy(alpha = 0.24f) else Color(0xFF8B5CF6).copy(alpha = 0.22f)
+            )
+            KEY_IPHONE_OBSIDIAN -> buildPresetPalette(
+                id = KEY_IPHONE_OBSIDIAN,
+                category = category,
+                isDark = isDark,
+                isGlassMode = isGlassMode,
+                style = ThemeStyle.GENTS,
+                primary = if (isDark) Color(0xFFCBD5E1) else Color(0xFF1F2937),
+                secondary = if (isDark) Color(0xFF94A3B8) else Color(0xFF475569),
+                bgTop = if (isDark) Color(0xFF1B1E26) else Color(0xFFDDE1E7),
+                bgBottom = if (isDark) Color(0xFF050507) else Color(0xFFF5F6F8),
+                surface = if (isDark) Color(0xFF0C0E13) else Color(0xFFFFFFFF),
+                variant = if (isDark) Color(0xFF171A21) else Color(0xFFE9ECF0),
+                cardBase = if (isDark) Color(0xFF12141A) else Color(0xFFFFFFFF),
+                textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F1115),
+                textSecondary = if (isDark) Color(0xFF98A2B3) else Color(0xFF4B5563),
+                spotlight = if (isDark) Color(0xFF94A3B8) else Color(0xFFCBD5E1),
+                glow = Color(0xFFCBD5E1),
+                editorial = if (isDark) Color(0xFF1D2028) else Color(0xFF1F242D),
+                editorialDeep = if (isDark) Color(0xFF090A0D) else Color(0xFF0F1116),
+                editorialAccent = Color(0xFFE2E8F0),
+                glassAlphaLight = 0.80f,
+                glassAlphaDark = 0.68f,
+                bgGradientStops = if (isDark) {
+                    listOf(Color(0xFF1B1E26), Color(0xFF0B0D12), Color(0xFF050507))
+                } else {
+                    listOf(Color(0xFFDDE1E7), Color(0xFFECEFF3), Color(0xFFF5F6F8))
+                }
+            )
             else -> null
         }
 
@@ -415,32 +558,28 @@ object AppThemeCatalog {
         // Fallback seamlessly to existing Classic / Gents / Ladies time-of-day palettes
         val base = getThemePaletteForTime(category = category, isDark = isDark, themeStyle = legacyStyle)
         val glassCard = if (isGlassMode) {
-            base.cardBackground.copy(alpha = if (base.isDark) 0.78f else 0.94f)
+            base.cardBackground.copy(alpha = if (base.isDark) 0.72f else 0.86f)
         } else {
             base.cardBackground
         }
-        val specularTop = if (base.isDark) {
-            if (isGlassMode) Color.White.copy(alpha = 0.22f) else base.cardBorder
-        } else {
+        val specularTop = if (isGlassMode || !base.isDark) {
             Color.Transparent
+        } else {
+            base.cardBorder
         }
-        val specularBottom = if (base.isDark) {
-            if (isGlassMode) base.primary.copy(alpha = 0.14f) else base.cardBorder
-        } else {
+        val specularBottom = if (isGlassMode || !base.isDark) {
             Color.Transparent
+        } else {
+            base.cardBorder
         }
         return base.copy(
             activeThemeId = KEY_CLASSIC,
             isGlassMode = isGlassMode,
             cardBackground = glassCard,
-            cardBorder = if (base.isDark) {
-                if (isGlassMode) specularTop.copy(alpha = 0.16f) else base.cardBorder
-            } else {
-                Color.Transparent
-            },
+            cardBorder = if (isGlassMode || !base.isDark) Color.Transparent else base.cardBorder,
             cardStrokeBrush = Brush.linearGradient(listOf(specularTop, specularBottom)),
             spotlightColor = if (base.isDark) base.primary.copy(alpha = 0.26f) else base.primary.copy(alpha = 0.14f),
-            glassHighlight = if (base.isDark) specularTop else Color.White.copy(alpha = 0.85f),
+            glassHighlight = if (base.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.70f),
             progressBrush = Brush.horizontalGradient(listOf(base.primary, base.accentGlow)),
             dockSurfaceColor = if (isGlassMode) {
                 if (base.isDark) base.editorialSurfaceDeep.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.94f)
@@ -470,7 +609,11 @@ object AppThemeCatalog {
         glow: Color,
         editorial: Color,
         editorialDeep: Color,
-        editorialAccent: Color
+        editorialAccent: Color,
+        glassAlphaLight: Float = 0.86f,
+        glassAlphaDark: Float = 0.72f,
+        bgGradientStops: List<Color>? = null,
+        secondaryAuroraGlow: Color? = null
     ): TimeThemePalette {
         val onPrimary = pickOnColor(primary)
         val onEditorialAccent = pickOnColor(editorialAccent)
@@ -479,30 +622,31 @@ object AppThemeCatalog {
         val accentText = if (isDark) glow else primary
 
         val cardBackground = if (isGlassMode) {
-            cardBase.copy(alpha = if (isDark) 0.78f else 0.94f)
+            cardBase.copy(alpha = if (isDark) glassAlphaDark else glassAlphaLight)
         } else {
             cardBase
         }
-        val specularTop = if (isDark) {
-            if (isGlassMode) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.09f)
-        } else {
+        val specularTop = if (isGlassMode || !isDark) {
             Color.Transparent
+        } else {
+            Color.White.copy(alpha = 0.08f)
         }
-        val specularBottom = if (isDark) {
-            if (isGlassMode) glow.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.09f)
-        } else {
+        val specularBottom = if (isGlassMode || !isDark) {
             Color.Transparent
+        } else {
+            Color.White.copy(alpha = 0.08f)
         }
-        val flatBorder = if (isDark) {
-            if (isGlassMode) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.09f)
-        } else {
+        val flatBorder = if (isGlassMode || !isDark) {
             Color.Transparent
+        } else {
+            Color.White.copy(alpha = 0.08f)
         }
         val dockBg = if (isGlassMode) {
-            if (isDark) surface.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.94f)
+            if (isDark) surface.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
         } else {
             if (isDark) editorialDeep else Color.White
         }
+        val gradientColors = bgGradientStops ?: listOf(bgTop, bgBottom)
 
         return TimeThemePalette(
             category = category,
@@ -520,7 +664,7 @@ object AppThemeCatalog {
             textPrimary = textPrimary,
             textSecondary = textSecondary,
             accentGlow = glow,
-            gradientBrush = Brush.verticalGradient(listOf(bgTop, bgBottom)),
+            gradientBrush = Brush.verticalGradient(gradientColors),
             heroBrush = Brush.linearGradient(listOf(editorial, editorialDeep)),
             ctaBrush = Brush.horizontalGradient(listOf(primary, if (isDark) glow else secondary)),
             cardStrokeBrush = Brush.linearGradient(listOf(specularTop, specularBottom)),
@@ -537,7 +681,8 @@ object AppThemeCatalog {
             isGlassMode = isGlassMode,
             progressBrush = Brush.horizontalGradient(listOf(primary, glow)),
             dockSurfaceColor = dockBg,
-            activeThemeId = id
+            activeThemeId = id,
+            secondaryAuroraGlow = secondaryAuroraGlow
         )
     }
 }

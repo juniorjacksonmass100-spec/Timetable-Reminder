@@ -510,8 +510,8 @@ fun NotesScreen(
                 Surface(
                     color = palette.cardBackground,
                     shape = CircleShape,
-                    shadowElevation = if (palette.isDark) 0.dp else 4.dp,
-                    border = if (palette.isDark) BorderStroke(1.dp, palette.cardStrokeBrush) else null,
+                    shadowElevation = if (palette.isDark || palette.isGlassMode || palette.cardBackground.alpha < 0.99f) 0.dp else 4.dp,
+                    border = if (palette.isDark && !palette.isGlassMode) BorderStroke(1.dp, palette.cardStrokeBrush) else null,
                     modifier = Modifier.size(50.dp)
                 ) {
                     IconButton(
@@ -702,8 +702,8 @@ private fun FolderGroupCard(
         Surface(
             color = palette.cardBackground,
             shape = RoundedCornerShape(18.dp),
-            shadowElevation = if (palette.isDark) 0.dp else 2.dp,
-            border = if (palette.isDark) BorderStroke(1.dp, palette.cardStrokeBrush) else null,
+            shadowElevation = if (palette.isDark || palette.isGlassMode || palette.cardBackground.alpha < 0.99f) 0.dp else 2.dp,
+            border = if (palette.isDark && !palette.isGlassMode) BorderStroke(1.dp, palette.cardStrokeBrush) else null,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -780,8 +780,8 @@ private fun NotesGroupedCardSection(
         Surface(
             color = palette.cardBackground,
             shape = RoundedCornerShape(18.dp),
-            shadowElevation = if (palette.isDark) 0.dp else 2.dp,
-            border = if (palette.isDark) BorderStroke(1.dp, palette.cardStrokeBrush) else null,
+            shadowElevation = if (palette.isDark || palette.isGlassMode || palette.cardBackground.alpha < 0.99f) 0.dp else 2.dp,
+            border = if (palette.isDark && !palette.isGlassMode) BorderStroke(1.dp, palette.cardStrokeBrush) else null,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {

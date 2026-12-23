@@ -57,6 +57,28 @@ class Repository(private val dao: AppDao, private val context: Context) {
         private const val KEY_LAST_NOTIFIED_APP_VERSION = "last_notified_app_version"
         private const val NOTIFICATION_ID_LEGACY_TIMETABLE_UPDATE = 8801
         private const val NOTIFICATION_ID_APP_UPDATE = 8802
+
+        /**
+         * Pure helper deciding whether a stream must re-sync from cloud, including forcing a purge
+         * whenever remote says suspended while stale official rows are still cached locally.
+         */
+        fun shouldForceResyncForVersion(
+            lastSyncedVersion: Int,
+            localSuspended: Boolean,
+            localOfficialTestsEnabled: Boolean,
+            localSuspensionMessage: String,
+            remoteVersion: Int,
+            remoteSuspended: Boolean,
+            remoteOfficialTestsEnabled: Boolean,
+            remoteSuspensionMessage: String,
+            hasCachedOfficialRows: Boolean
+        ): Boolean {
+            return remoteVersion > lastSyncedVersion ||
+                remoteSuspended != localSuspended ||
+                remoteOfficialTestsEnabled != localOfficialTestsEnabled ||
+                (remoteSuspended && hasCachedOfficialRows) ||
+                (remoteSuspended && remoteSuspensionMessage.isNotBlank() && remoteSuspensionMessage != localSuspensionMessage)
+        }
     }
 
     private suspend fun hydrateAndMigrateProfile(raw: UserProfile?): UserProfile? {
@@ -525,12 +547,16 @@ class Repository(private val dao: AppDao, private val context: Context) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
         notificationManager?.cancel(NOTIFICATION_ID_LEGACY_TIMETABLE_UPDATE)
 
+        val isIfmTarget = FreeVenuesFinder.isSupportedForUniversity(currentProfile?.university) ||
+            UniversityTimetablesCatalog.isIfmStream(context, resolvedStream)
+        val cachedVersionForStream = CloudSyncClient.loadCachedVersionInfo(context)
+            ?.takeIf { it.stream.equals(resolvedStream, ignoreCase = true) }
+
         if (remoteRequestsSuspension) {
             applyOfficialTimetableSync(emptyList())
             dao.clearOfficialSyncedAssignments()
             AlarmScheduler.rescheduleAll(context)
-            val university = currentProfile?.university.orEmpty()
-            if (FreeVenuesFinder.isSupportedForUniversity(university)) {
+            if (isIfmTarget) {
                 FreeVenuesFinder.clearCachedIfmTimetables(context)
             }
             val placeholderMsg = cloudRows?.firstOrNull { !it.isUsableClassRow() }?.courseName?.trim().orEmpty()
@@ -570,16 +596,33 @@ class Repository(private val dao: AppDao, private val context: Context) {
         }
 
         // Offline / unreachable cloud path
-        if (currentProfile?.isTimetableSuspended == true) {
+        val offlineSuspended = currentProfile?.isTimetableSuspended == true ||
+            (isIfmTarget && cachedVersionForStream?.isSuspended == true)
+        if (offlineSuspended) {
             // Stay locked & wiped offline until remote cloud explicitly restores an active timetable
             applyOfficialTimetableSync(emptyList())
             dao.clearOfficialSyncedAssignments()
             AlarmScheduler.rescheduleAll(context)
-            if (FreeVenuesFinder.isSupportedForUniversity(currentProfile.university)) {
+            if (isIfmTarget) {
                 FreeVenuesFinder.clearCachedIfmTimetables(context)
             }
-            if (currentProfile.stream != resolvedStream || currentProfile.groupName != resolvedGroup) {
-                saveUserProfile(currentProfile.copy(stream = resolvedStream, groupName = resolvedGroup))
+            val baseProfile = currentProfile ?: UserProfile()
+            val cachedMsg = cachedVersionForStream?.suspensionMessage?.trim().orEmpty()
+            if (baseProfile.stream != resolvedStream ||
+                baseProfile.groupName != resolvedGroup ||
+                !baseProfile.isTimetableSuspended
+            ) {
+                saveUserProfile(
+                    baseProfile.copy(
+                        stream = resolvedStream,
+                        groupName = resolvedGroup,
+                        isTimetableSuspended = true,
+                        timetableSuspensionMessage = baseProfile.timetableSuspensionMessage
+                            .ifBlank { cachedMsg }
+                            .ifBlank { stringsFor(lang).timetableSuspendedDefaultBody },
+                        officialTestsEnabled = false
+                    )
+                )
             }
             return@withContext false
         }
@@ -791,11 +834,22 @@ class Repository(private val dao: AppDao, private val context: Context) {
         provisioned
     }
 
-    private fun shouldResyncVersion(profile: UserProfile, info: CloudVersionInfo): Boolean {
-        return info.version > profile.lastSyncedVersion ||
-            info.isSuspended != profile.isTimetableSuspended ||
-            info.officialTestsEnabled != profile.officialTestsEnabled ||
-            (info.isSuspended && info.suspensionMessage.isNotBlank() && info.suspensionMessage != profile.timetableSuspensionMessage)
+    private fun shouldResyncVersion(
+        profile: UserProfile,
+        info: CloudVersionInfo,
+        hasCachedOfficialRows: Boolean = false
+    ): Boolean {
+        return shouldForceResyncForVersion(
+            lastSyncedVersion = profile.lastSyncedVersion,
+            localSuspended = profile.isTimetableSuspended,
+            localOfficialTestsEnabled = profile.officialTestsEnabled,
+            localSuspensionMessage = profile.timetableSuspensionMessage,
+            remoteVersion = info.version,
+            remoteSuspended = info.isSuspended,
+            remoteOfficialTestsEnabled = info.officialTestsEnabled,
+            remoteSuspensionMessage = info.suspensionMessage,
+            hasCachedOfficialRows = hasCachedOfficialRows
+        )
     }
 
     /**
@@ -833,7 +887,8 @@ class Repository(private val dao: AppDao, private val context: Context) {
                         )
                     )
                 }
-                if (streamMigrated || shouldResyncVersion(profile, publicVersion)) {
+                val hasCachedOfficialRows = dao.getAllTimetableItemsSync().any { it.isOfficialSynced }
+                if (streamMigrated || shouldResyncVersion(profile, publicVersion, hasCachedOfficialRows)) {
                     provisionTimetableForUser(
                         stream = effectiveStream,
                         groupName = effectiveGroup,
@@ -906,7 +961,8 @@ class Repository(private val dao: AppDao, private val context: Context) {
             )
         }
 
-        if (streamMigrated || shouldResyncVersion(profile, versionInfo)) {
+        val hasCachedOfficialRowsSignedIn = dao.getAllTimetableItemsSync().any { it.isOfficialSynced }
+        if (streamMigrated || shouldResyncVersion(profile, versionInfo, hasCachedOfficialRowsSignedIn)) {
             provisionTimetableForUser(
                 stream = effectiveStream,
                 groupName = effectiveGroup,

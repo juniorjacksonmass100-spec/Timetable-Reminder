@@ -134,7 +134,7 @@ fun AuthScreen(
                 Surface(
                     color = palette.cardBackground,
                     shape = RoundedCornerShape(AppRadii.lg),
-                    border = BorderStroke(1.dp, palette.cardStrokeBrush)
+                    border = if (palette.isGlassMode || !palette.isDark) null else BorderStroke(1.dp, palette.cardStrokeBrush)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

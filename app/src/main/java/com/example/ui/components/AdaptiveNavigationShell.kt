@@ -248,8 +248,8 @@ private fun FloatingBottomNavBar(
     val palette = LocalTimeThemePalette.current
     val perf = LocalDevicePerformance.current
     val surfaceColor = palette.dockSurfaceColor
-    val dockBorder = if (palette.isGlassMode) {
-        BorderStroke(1.2.dp, palette.cardStrokeBrush)
+    val dockBorder = if (palette.isGlassMode || !palette.isDark) {
+        null
     } else {
         BorderStroke(1.dp, palette.cardBorder)
     }
@@ -273,7 +273,7 @@ private fun FloatingBottomNavBar(
             color = surfaceColor,
             shape = RoundedCornerShape(AppRadii.full),
             border = dockBorder,
-            shadowElevation = if (perf.isLowEndDevice) 2.dp else if (palette.isGlassMode) 12.dp else 6.dp,
+            shadowElevation = if (palette.isDark || palette.isGlassMode || surfaceColor.alpha < 0.99f || perf.isLowEndDevice) 0.dp else 6.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(

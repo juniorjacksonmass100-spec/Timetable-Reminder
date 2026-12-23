@@ -29,8 +29,8 @@ fun StudySyncTheme(
             onSurface = palette.textPrimary,
             surfaceVariant = palette.surfaceVariant,
             onSurfaceVariant = palette.textSecondary,
-            outline = palette.cardBorder,
-            outlineVariant = palette.cardBorder.copy(alpha = 0.55f),
+            outline = palette.textSecondary.copy(alpha = 0.30f),
+            outlineVariant = palette.textSecondary.copy(alpha = 0.18f),
             error = AppStatusColors.Danger,
             onError = Color.White
         )
@@ -48,8 +48,8 @@ fun StudySyncTheme(
             onSurface = palette.textPrimary,
             surfaceVariant = palette.surfaceVariant,
             onSurfaceVariant = palette.textSecondary,
-            outline = palette.cardBorder,
-            outlineVariant = palette.cardBorder.copy(alpha = 0.55f),
+            outline = palette.textSecondary.copy(alpha = 0.26f),
+            outlineVariant = palette.textSecondary.copy(alpha = 0.14f),
             error = AppStatusColors.Danger,
             onError = Color.White
         )

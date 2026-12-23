@@ -481,7 +481,7 @@ fun DashboardScreen(
                         Surface(
                             color = palette.cardBackground,
                             shape = CircleShape,
-                            border = BorderStroke(1.dp, palette.cardStrokeBrush),
+                            border = if (palette.isGlassMode || !palette.isDark) null else BorderStroke(1.dp, palette.cardStrokeBrush),
                             modifier = Modifier.size(48.dp)
                         ) {
                             IconButton(
@@ -517,7 +517,7 @@ fun DashboardScreen(
                     Surface(
                         color = palette.cardBackground,
                         shape = CircleShape,
-                        border = BorderStroke(1.dp, palette.cardStrokeBrush),
+                        border = if (palette.isGlassMode || !palette.isDark) null else BorderStroke(1.dp, palette.cardStrokeBrush),
                         modifier = Modifier.size(48.dp)
                     ) {
                         IconButton(
@@ -1706,8 +1706,8 @@ private fun UrgentDeadlineBanner(
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
         shape = RoundedCornerShape(AppRadii.lg),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (!palette.isDark && !perf.isLowEndDevice) 1.5.dp else 0.dp),
+        border = if (palette.isGlassMode) null else BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (!palette.isDark && !palette.isGlassMode && palette.cardBackground.alpha >= 0.99f && !perf.isLowEndDevice) 1.5.dp else 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
@@ -1796,12 +1796,13 @@ private fun OverviewStatCard(
             containerColor = if (isSelected) palette.primaryContainer else palette.cardBackground
         ),
         shape = RoundedCornerShape(AppRadii.lg),
-        border = BorderStroke(
-            width = if (isSelected) 1.5.dp else 1.dp,
-            color = if (isSelected) palette.accentText else palette.cardBorder
-        ),
+        border = when {
+            isSelected -> BorderStroke(1.5.dp, palette.accentText)
+            palette.isGlassMode || !palette.isDark -> null
+            else -> BorderStroke(1.dp, palette.cardBorder)
+        },
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (!palette.isDark && !perf.isLowEndDevice && !isSelected) 1.5.dp else 0.dp
+            defaultElevation = if (!palette.isDark && !palette.isGlassMode && palette.cardBackground.alpha >= 0.99f && !perf.isLowEndDevice && !isSelected) 1.5.dp else 0.dp
         ),
         modifier = modifier
             .heightIn(min = 98.dp)
@@ -1865,13 +1866,13 @@ private fun ClassTimelineCard(
                 palette.cardBackground
             }
         ),
-        border = if (isSessionCompleted) {
-            BorderStroke(1.dp, doneGreen.copy(alpha = 0.45f))
-        } else {
-            BorderStroke(1.dp, palette.cardBorder)
+        border = when {
+            isSessionCompleted && !palette.isGlassMode -> BorderStroke(1.dp, doneGreen.copy(alpha = 0.45f))
+            palette.isGlassMode || !palette.isDark -> null
+            else -> BorderStroke(1.dp, palette.cardBorder)
         },
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (!palette.isDark && !perf.isLowEndDevice) 1.5.dp else 0.dp
+            defaultElevation = if (!palette.isDark && !palette.isGlassMode && palette.cardBackground.alpha >= 0.99f && !perf.isLowEndDevice) 1.5.dp else 0.dp
         ),
         shape = RoundedCornerShape(AppRadii.lg),
         modifier = modifier
@@ -1964,7 +1965,7 @@ private fun ClassTimelineCard(
             }
 
             if (isEnded) {
-                HorizontalDivider(color = palette.cardBorder)
+                HorizontalDivider(color = palette.textSecondary.copy(alpha = 0.16f))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,

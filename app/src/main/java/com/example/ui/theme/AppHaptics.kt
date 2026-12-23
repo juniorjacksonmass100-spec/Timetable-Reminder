@@ -66,6 +66,46 @@ object AppHaptics {
         return true
     }
 
+    internal enum class HapticRole {
+        LIGHT, CONFIRM, MEDIUM_SAVE, SUCCESS, WARNING, BACK, SOFT, TEST_FEEL
+    }
+
+    internal fun resolvePrimitiveForRole(strength: HapticStrength, role: HapticRole): Int =
+        if (strength == HapticStrength.CRISP) {
+            VibrationEffect.Composition.PRIMITIVE_TICK
+        } else {
+            when (role) {
+                HapticRole.MEDIUM_SAVE -> VibrationEffect.Composition.PRIMITIVE_CLICK
+                else -> VibrationEffect.Composition.PRIMITIVE_TICK
+            }
+        }
+
+    internal fun resolvePredefinedFallbackForRole(strength: HapticStrength, role: HapticRole): Int =
+        if (strength == HapticStrength.CRISP) {
+            VibrationEffect.EFFECT_TICK
+        } else {
+            when (role) {
+                HapticRole.CONFIRM, HapticRole.MEDIUM_SAVE -> VibrationEffect.EFFECT_CLICK
+                HapticRole.SUCCESS -> VibrationEffect.EFFECT_DOUBLE_CLICK
+                HapticRole.WARNING -> VibrationEffect.EFFECT_HEAVY_CLICK
+                HapticRole.TEST_FEEL -> if (strength == HapticStrength.LIGHT) VibrationEffect.EFFECT_TICK else VibrationEffect.EFFECT_CLICK
+                HapticRole.LIGHT, HapticRole.BACK, HapticRole.SOFT -> VibrationEffect.EFFECT_TICK
+            }
+        }
+
+    internal fun resolveCrispScale(strength: HapticStrength, role: HapticRole): Float =
+        when (role) {
+            HapticRole.BACK, HapticRole.SOFT -> (strength.tickScale * 0.90f).coerceIn(0.30f, 1.0f)
+            else -> strength.tickScale.coerceIn(0.30f, 1.0f)
+        }
+
+    private fun playUniformCrispTick(context: Context, view: View?, strength: HapticStrength, role: HapticRole) {
+        val scale = resolveCrispScale(strength, role)
+        if (playCompositionPrimitive(context, resolvePrimitiveForRole(strength, role), scale)) return
+        if (playPredefined(context, resolvePredefinedFallbackForRole(strength, role))) return
+        performViewFallback(view, strength, isBack = (role == HapticRole.BACK))
+    }
+
     /** Exposed for JVM unit tests verifying debounce, typing suppression & toggle guard. */
     internal fun canTriggerForTest(
         enabled: Boolean,
@@ -82,8 +122,12 @@ object AppHaptics {
     fun light(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
         val strength = UserExperiencePrefs.getHapticStrength(context)
-        if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_TICK, strength.tickScale)) return
-        if (playPredefined(context, if (strength == HapticStrength.CRISP) VibrationEffect.EFFECT_CLICK else VibrationEffect.EFFECT_TICK)) return
+        if (strength == HapticStrength.CRISP) {
+            playUniformCrispTick(context, view, strength, HapticRole.LIGHT)
+            return
+        }
+        if (playCompositionPrimitive(context, resolvePrimitiveForRole(strength, HapticRole.LIGHT), strength.tickScale)) return
+        if (playPredefined(context, resolvePredefinedFallbackForRole(strength, HapticRole.LIGHT))) return
         performViewFallback(view, strength, isBack = false)
     }
 
@@ -91,8 +135,12 @@ object AppHaptics {
     fun confirm(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
         val strength = UserExperiencePrefs.getHapticStrength(context)
+        if (strength == HapticStrength.CRISP) {
+            playUniformCrispTick(context, view, strength, HapticRole.CONFIRM)
+            return
+        }
         if (playTwoStepComposition(context, strength.confirmPrimaryScale, strength.confirmSecondaryScale, 55)) return
-        if (playPredefined(context, VibrationEffect.EFFECT_CLICK)) return
+        if (playPredefined(context, resolvePredefinedFallbackForRole(strength, HapticRole.CONFIRM))) return
         if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)) return
         }
@@ -103,8 +151,12 @@ object AppHaptics {
     fun mediumSave(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
         val strength = UserExperiencePrefs.getHapticStrength(context)
-        if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_CLICK, strength.clickScale)) return
-        if (playPredefined(context, VibrationEffect.EFFECT_CLICK)) return
+        if (strength == HapticStrength.CRISP) {
+            playUniformCrispTick(context, view, strength, HapticRole.MEDIUM_SAVE)
+            return
+        }
+        if (playCompositionPrimitive(context, resolvePrimitiveForRole(strength, HapticRole.MEDIUM_SAVE), strength.clickScale)) return
+        if (playPredefined(context, resolvePredefinedFallbackForRole(strength, HapticRole.MEDIUM_SAVE))) return
         performViewFallback(view, strength, isBack = false)
     }
 
@@ -112,8 +164,12 @@ object AppHaptics {
     fun success(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
         val strength = UserExperiencePrefs.getHapticStrength(context)
+        if (strength == HapticStrength.CRISP) {
+            playUniformCrispTick(context, view, strength, HapticRole.SUCCESS)
+            return
+        }
         if (playTwoStepComposition(context, strength.tickScale, strength.confirmSecondaryScale, 75)) return
-        if (playPredefined(context, VibrationEffect.EFFECT_DOUBLE_CLICK)) return
+        if (playPredefined(context, resolvePredefinedFallbackForRole(strength, HapticRole.SUCCESS))) return
         if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)) return
         }
@@ -124,8 +180,12 @@ object AppHaptics {
     fun warning(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
         val strength = UserExperiencePrefs.getHapticStrength(context)
+        if (strength == HapticStrength.CRISP) {
+            playUniformCrispTick(context, view, strength, HapticRole.WARNING)
+            return
+        }
         if (playTwoStepComposition(context, strength.clickScale.coerceIn(0.45f, 1.0f), (strength.clickScale * 0.78f).coerceIn(0.32f, 0.9f), 68)) return
-        if (playPredefined(context, VibrationEffect.EFFECT_HEAVY_CLICK)) return
+        if (playPredefined(context, resolvePredefinedFallbackForRole(strength, HapticRole.WARNING))) return
         if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (view.performHapticFeedback(HapticFeedbackConstants.REJECT)) return
         }
@@ -141,8 +201,12 @@ object AppHaptics {
     fun back(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
         val strength = UserExperiencePrefs.getHapticStrength(context)
-        if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_TICK, strength.tickScale * 0.9f)) return
-        if (playPredefined(context, VibrationEffect.EFFECT_TICK)) return
+        if (strength == HapticStrength.CRISP) {
+            playUniformCrispTick(context, view, strength, HapticRole.BACK)
+            return
+        }
+        if (playCompositionPrimitive(context, resolvePrimitiveForRole(strength, HapticRole.BACK), strength.tickScale * 0.9f)) return
+        if (playPredefined(context, resolvePredefinedFallbackForRole(strength, HapticRole.BACK))) return
         performViewFallback(view, strength, isBack = true)
     }
 
@@ -150,8 +214,12 @@ object AppHaptics {
     fun soft(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
         val strength = UserExperiencePrefs.getHapticStrength(context)
-        if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_TICK, strength.tickScale * 0.85f)) return
-        if (playPredefined(context, VibrationEffect.EFFECT_TICK)) return
+        if (strength == HapticStrength.CRISP) {
+            playUniformCrispTick(context, view, strength, HapticRole.SOFT)
+            return
+        }
+        if (playCompositionPrimitive(context, resolvePrimitiveForRole(strength, HapticRole.SOFT), strength.tickScale * 0.85f)) return
+        if (playPredefined(context, resolvePredefinedFallbackForRole(strength, HapticRole.SOFT))) return
         performViewFallback(view, strength, isBack = false)
     }
 
@@ -162,21 +230,25 @@ object AppHaptics {
         strength: HapticStrength = UserExperiencePrefs.getHapticStrength(context)
     ) {
         if (!shouldFire(context, bypassDebounce = true)) return
+        if (strength == HapticStrength.CRISP) {
+            playUniformCrispTick(context, view, strength, HapticRole.TEST_FEEL)
+            return
+        }
         if (playTwoStepComposition(context, strength.confirmPrimaryScale, strength.confirmSecondaryScale, 60)) return
-        if (playPredefined(context, if (strength == HapticStrength.LIGHT) VibrationEffect.EFFECT_TICK else VibrationEffect.EFFECT_CLICK)) return
+        if (playPredefined(context, resolvePredefinedFallbackForRole(strength, HapticRole.TEST_FEEL))) return
         performViewFallback(view, strength, isBack = false)
     }
 
     private fun performViewFallback(view: View?, strength: HapticStrength, isBack: Boolean) {
         if (view == null) return
         val constant = when {
-            strength == HapticStrength.CRISP -> HapticFeedbackConstants.KEYBOARD_TAP
+            strength == HapticStrength.CRISP -> HapticFeedbackConstants.CLOCK_TICK
             isBack -> HapticFeedbackConstants.CLOCK_TICK
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> HapticFeedbackConstants.CONTEXT_CLICK
             else -> HapticFeedbackConstants.KEYBOARD_TAP
         }
         if (!view.performHapticFeedback(constant)) {
-            view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
     }
 
