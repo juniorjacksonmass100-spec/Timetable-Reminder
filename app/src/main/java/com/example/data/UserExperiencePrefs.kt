@@ -58,7 +58,7 @@ object UserExperiencePrefs {
     }
 
     fun isHapticsEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_HAPTICS_ENABLED, true)
+        prefs(context).getBoolean(KEY_HAPTICS_ENABLED, false)
 
     fun setHapticsEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_HAPTICS_ENABLED, enabled).apply()

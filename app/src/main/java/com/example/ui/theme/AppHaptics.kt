@@ -6,6 +6,7 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.runtime.Composable
@@ -16,21 +17,48 @@ import com.example.data.UserExperiencePrefs
 import com.example.data.UserExperiencePrefs.HapticStrength
 
 /**
- * Calibrated, crisp iOS Taptic Engine-inspired haptics built on native Android
- * primitives (zero extra permissions beyond normal VIBRATE).
+ * Standardized haptic feedback engine respecting:
+ * - Global app toggle (OFF by default on fresh installs)
+ * - Android OS haptic feedback setting & hardware capabilities
+ * - Anti-spam debounce (and suppressed during continuous typing)
  *
- * Uses user-configurable Light / Normal / Crisp strength (default NORMAL: 0.62–0.70)
- * so feedback is clearly felt across Samsung, Tecno, Infinix, Xiaomi, and Pixel motors,
- * with reliable fallback to standard predefined effects & view haptic constants.
+ * Semantic roles:
+ * - light()       : ordinary taps, tabs, cards, chips, list reordering
+ * - confirm()     : completed calculations or strategy switches
+ * - mediumSave()  : successful saves (courses, semesters, grading scales)
+ * - success()     : target GPA achieved
+ * - warning()     : invalid entries / validation alerts / deletes
  */
 object AppHaptics {
-    private const val DEBOUNCE_MS = 28L
+    private const val DEBOUNCE_MS = 40L
+    private const val TYPING_SUPPRESS_MS = 180L
     @Volatile
     private var lastTriggerAtMs: Long = 0L
+    @Volatile
+    private var lastTypingAtMs: Long = 0L
 
-    private fun shouldFire(context: Context, nowMs: Long = SystemClock.elapsedRealtime(), bypassDebounce: Boolean = false): Boolean {
+    /** Call from text-field onValueChange when desired so continuous typing never buzzes. */
+    fun noteTyping(nowMs: Long = SystemClock.elapsedRealtime()) {
+        lastTypingAtMs = nowMs
+    }
+
+    private fun isSystemHapticsEnabled(context: Context): Boolean = runCatching {
+        Settings.System.getInt(
+            context.contentResolver,
+            Settings.System.HAPTIC_FEEDBACK_ENABLED,
+            1
+        ) != 0
+    }.getOrDefault(true)
+
+    private fun shouldFire(
+        context: Context,
+        nowMs: Long = SystemClock.elapsedRealtime(),
+        bypassDebounce: Boolean = false
+    ): Boolean {
         if (!UserExperiencePrefs.isHapticsEnabled(context)) return false
+        if (!bypassDebounce && !isSystemHapticsEnabled(context)) return false
         if (!bypassDebounce) {
+            if (lastTypingAtMs > 0L && nowMs - lastTypingAtMs < TYPING_SUPPRESS_MS) return false
             val previous = lastTriggerAtMs
             if (previous > 0L && nowMs - previous < DEBOUNCE_MS) return false
         }
@@ -38,12 +66,20 @@ object AppHaptics {
         return true
     }
 
-    /** Exposed for JVM unit tests verifying debounce & toggle guard. */
-    internal fun canTriggerForTest(enabled: Boolean, lastMs: Long, nowMs: Long): Boolean =
-        enabled && (lastMs <= 0L || nowMs - lastMs >= DEBOUNCE_MS)
+    /** Exposed for JVM unit tests verifying debounce, typing suppression & toggle guard. */
+    internal fun canTriggerForTest(
+        enabled: Boolean,
+        lastMs: Long,
+        nowMs: Long,
+        lastTypingMs: Long = 0L
+    ): Boolean {
+        if (!enabled) return false
+        if (lastTypingMs > 0L && nowMs - lastTypingMs < TYPING_SUPPRESS_MS) return false
+        return lastMs <= 0L || nowMs - lastMs >= DEBOUNCE_MS
+    }
 
-    /** Crisp detent for tabs, cards, list rows, chips, and switches. */
-    fun tick(context: Context, view: View? = null) {
+    /** Light detent for ordinary interactions (tabs, cards, chips, list rows). */
+    fun light(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
         val strength = UserExperiencePrefs.getHapticStrength(context)
         if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_TICK, strength.tickScale)) return
@@ -51,14 +87,55 @@ object AppHaptics {
         performViewFallback(view, strength, isBack = false)
     }
 
-    /** Clear tap for buttons, selectors, and featured cards. */
-    fun click(context: Context, view: View? = null) {
+    /** Confirmation pulse after calculations complete or strategy switches. */
+    fun confirm(context: Context, view: View? = null) {
+        if (!shouldFire(context)) return
+        val strength = UserExperiencePrefs.getHapticStrength(context)
+        if (playTwoStepComposition(context, strength.confirmPrimaryScale, strength.confirmSecondaryScale, 55)) return
+        if (playPredefined(context, VibrationEffect.EFFECT_CLICK)) return
+        if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)) return
+        }
+        performViewFallback(view, strength, isBack = false)
+    }
+
+    /** Medium crisp click for successful saves. */
+    fun mediumSave(context: Context, view: View? = null) {
         if (!shouldFire(context)) return
         val strength = UserExperiencePrefs.getHapticStrength(context)
         if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_CLICK, strength.clickScale)) return
         if (playPredefined(context, VibrationEffect.EFFECT_CLICK)) return
         performViewFallback(view, strength, isBack = false)
     }
+
+    /** Celebratory double-tick when target GPA or milestone is achieved. */
+    fun success(context: Context, view: View? = null) {
+        if (!shouldFire(context)) return
+        val strength = UserExperiencePrefs.getHapticStrength(context)
+        if (playTwoStepComposition(context, strength.tickScale, strength.confirmSecondaryScale, 75)) return
+        if (playPredefined(context, VibrationEffect.EFFECT_DOUBLE_CLICK)) return
+        if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)) return
+        }
+        performViewFallback(view, strength, isBack = false)
+    }
+
+    /** Warning pulse for invalid entries (overflow, negative, weight mismatch) or deletes. */
+    fun warning(context: Context, view: View? = null) {
+        if (!shouldFire(context)) return
+        val strength = UserExperiencePrefs.getHapticStrength(context)
+        if (playTwoStepComposition(context, strength.clickScale.coerceIn(0.45f, 1.0f), (strength.clickScale * 0.78f).coerceIn(0.32f, 0.9f), 68)) return
+        if (playPredefined(context, VibrationEffect.EFFECT_HEAVY_CLICK)) return
+        if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (view.performHapticFeedback(HapticFeedbackConstants.REJECT)) return
+        }
+        performViewFallback(view, strength, isBack = false)
+    }
+
+    // Legacy aliases preserved so all existing screens compile & share the standardized engine
+    fun tick(context: Context, view: View? = null) = light(context, view)
+    fun click(context: Context, view: View? = null) = mediumSave(context, view)
+    fun reject(context: Context, view: View? = null) = warning(context, view)
 
     /** Clean rewind detent for back buttons and sheet/dialog dismissal. */
     fun back(context: Context, view: View? = null) {
@@ -67,30 +144,6 @@ object AppHaptics {
         if (playCompositionPrimitive(context, VibrationEffect.Composition.PRIMITIVE_TICK, strength.tickScale * 0.9f)) return
         if (playPredefined(context, VibrationEffect.EFFECT_TICK)) return
         performViewFallback(view, strength, isBack = true)
-    }
-
-    /** Distinct two-step crisp tap for saves, completions, and confirmations. */
-    fun confirm(context: Context, view: View? = null) {
-        if (!shouldFire(context)) return
-        val strength = UserExperiencePrefs.getHapticStrength(context)
-        if (playConfirmComposition(context, strength)) return
-        if (playPredefined(context, VibrationEffect.EFFECT_DOUBLE_CLICK)) return
-        if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)) return
-        }
-        performViewFallback(view, strength, isBack = false)
-    }
-
-    /** Firm warning pulse for deletes or validation feedback. */
-    fun reject(context: Context, view: View? = null) {
-        if (!shouldFire(context)) return
-        val strength = UserExperiencePrefs.getHapticStrength(context)
-        if (playRejectComposition(context, strength)) return
-        if (playPredefined(context, VibrationEffect.EFFECT_HEAVY_CLICK)) return
-        if (view != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (view.performHapticFeedback(HapticFeedbackConstants.REJECT)) return
-        }
-        performViewFallback(view, strength, isBack = false)
     }
 
     /** Soft toggle detent for switches and subtle state flips. */
@@ -103,9 +156,13 @@ object AppHaptics {
     }
 
     /** Live preview fired from Settings when testing or changing strength. */
-    fun testFeel(context: Context, view: View? = null, strength: HapticStrength = UserExperiencePrefs.getHapticStrength(context)) {
+    fun testFeel(
+        context: Context,
+        view: View? = null,
+        strength: HapticStrength = UserExperiencePrefs.getHapticStrength(context)
+    ) {
         if (!shouldFire(context, bypassDebounce = true)) return
-        if (playConfirmComposition(context, strength)) return
+        if (playTwoStepComposition(context, strength.confirmPrimaryScale, strength.confirmSecondaryScale, 60)) return
         if (playPredefined(context, if (strength == HapticStrength.LIGHT) VibrationEffect.EFFECT_TICK else VibrationEffect.EFFECT_CLICK)) return
         performViewFallback(view, strength, isBack = false)
     }
@@ -156,7 +213,12 @@ object AppHaptics {
         }.getOrDefault(false)
     }
 
-    private fun playConfirmComposition(context: Context, strength: HapticStrength): Boolean {
+    private fun playTwoStepComposition(
+        context: Context,
+        firstScale: Float,
+        secondScale: Float,
+        delayMs: Int
+    ): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         return runCatching {
             val vibrator = getVibrator(context) ?: return false
@@ -164,24 +226,8 @@ object AppHaptics {
             val tick = VibrationEffect.Composition.PRIMITIVE_TICK
             if (!vibrator.areAllPrimitivesSupported(tick)) return false
             val effect = VibrationEffect.startComposition()
-                .addPrimitive(tick, strength.confirmPrimaryScale.coerceIn(0.30f, 1.0f))
-                .addPrimitive(tick, strength.confirmSecondaryScale.coerceIn(0.35f, 1.0f), 60)
-                .compose()
-            vibrator.vibrate(effect)
-            true
-        }.getOrDefault(false)
-    }
-
-    private fun playRejectComposition(context: Context, strength: HapticStrength): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-        return runCatching {
-            val vibrator = getVibrator(context) ?: return false
-            if (!vibrator.hasVibrator()) return false
-            val tick = VibrationEffect.Composition.PRIMITIVE_TICK
-            if (!vibrator.areAllPrimitivesSupported(tick)) return false
-            val effect = VibrationEffect.startComposition()
-                .addPrimitive(tick, strength.clickScale.coerceIn(0.45f, 1.0f))
-                .addPrimitive(tick, (strength.clickScale * 0.78f).coerceIn(0.32f, 0.9f), 68)
+                .addPrimitive(tick, firstScale.coerceIn(0.30f, 1.0f))
+                .addPrimitive(tick, secondScale.coerceIn(0.35f, 1.0f), delayMs)
                 .compose()
             vibrator.vibrate(effect)
             true
@@ -193,12 +239,17 @@ class HapticController(
     private val context: Context,
     private val view: View
 ) {
-    fun tick() = AppHaptics.tick(context, view)
-    fun click() = AppHaptics.click(context, view)
+    fun light() = AppHaptics.light(context, view)
+    fun tick() = AppHaptics.light(context, view)
+    fun click() = AppHaptics.mediumSave(context, view)
+    fun mediumSave() = AppHaptics.mediumSave(context, view)
     fun back() = AppHaptics.back(context, view)
     fun confirm() = AppHaptics.confirm(context, view)
-    fun reject() = AppHaptics.reject(context, view)
+    fun success() = AppHaptics.success(context, view)
+    fun warning() = AppHaptics.warning(context, view)
+    fun reject() = AppHaptics.warning(context, view)
     fun soft() = AppHaptics.soft(context, view)
+    fun noteTyping() = AppHaptics.noteTyping()
 }
 
 @Composable
