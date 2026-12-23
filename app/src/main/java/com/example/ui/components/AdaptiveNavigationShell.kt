@@ -272,8 +272,8 @@ private fun FloatingBottomNavBar(
         Surface(
             color = surfaceColor,
             shape = RoundedCornerShape(AppRadii.full),
-            border = dockBorder,
-            shadowElevation = if (palette.isDark || palette.isGlassMode || surfaceColor.alpha < 0.99f || perf.isLowEndDevice) 0.dp else 6.dp,
+            border = null,
+            shadowElevation = if (perf.isLowEndDevice) 2.dp else if (palette.isGlassMode) 12.dp else 6.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(

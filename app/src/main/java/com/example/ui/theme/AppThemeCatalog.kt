@@ -49,15 +49,6 @@ object AppThemeCatalog {
     const val KEY_TRANSLUCENT_AURORA = "TRANSLUCENT_AURORA"
     const val KEY_IPHONE_OBSIDIAN = "IPHONE_OBSIDIAN"
 
-    val AUTO_GLASS_THEME_IDS: Set<String> = setOf(
-        KEY_LIQUID_GLASS,
-        KEY_TRANSLUCENT_AURORA,
-        KEY_IPHONE_OBSIDIAN
-    )
-
-    fun requiresAutoGlass(themeId: String?): Boolean =
-        themeId?.trim()?.uppercase() in AUTO_GLASS_THEME_IDS
-
     val allPresets: List<AppThemePreset> = listOf(
         // SUBTLE
         AppThemePreset(
@@ -558,28 +549,20 @@ object AppThemeCatalog {
         // Fallback seamlessly to existing Classic / Gents / Ladies time-of-day palettes
         val base = getThemePaletteForTime(category = category, isDark = isDark, themeStyle = legacyStyle)
         val glassCard = if (isGlassMode) {
-            base.cardBackground.copy(alpha = if (base.isDark) 0.72f else 0.86f)
+            base.cardBackground.copy(alpha = if (base.isDark) 0.78f else 0.94f)
         } else {
             base.cardBackground
         }
-        val specularTop = if (isGlassMode || !base.isDark) {
-            Color.Transparent
-        } else {
-            base.cardBorder
-        }
-        val specularBottom = if (isGlassMode || !base.isDark) {
-            Color.Transparent
-        } else {
-            base.cardBorder
-        }
+        val specularTop = Color.Transparent
+        val specularBottom = Color.Transparent
         return base.copy(
             activeThemeId = KEY_CLASSIC,
             isGlassMode = isGlassMode,
             cardBackground = glassCard,
-            cardBorder = if (isGlassMode || !base.isDark) Color.Transparent else base.cardBorder,
+            cardBorder = Color.Transparent,
             cardStrokeBrush = Brush.linearGradient(listOf(specularTop, specularBottom)),
             spotlightColor = if (base.isDark) base.primary.copy(alpha = 0.26f) else base.primary.copy(alpha = 0.14f),
-            glassHighlight = if (base.isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.70f),
+            glassHighlight = if (base.isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.85f),
             progressBrush = Brush.horizontalGradient(listOf(base.primary, base.accentGlow)),
             dockSurfaceColor = if (isGlassMode) {
                 if (base.isDark) base.editorialSurfaceDeep.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.94f)
@@ -610,8 +593,8 @@ object AppThemeCatalog {
         editorial: Color,
         editorialDeep: Color,
         editorialAccent: Color,
-        glassAlphaLight: Float = 0.86f,
-        glassAlphaDark: Float = 0.72f,
+        glassAlphaLight: Float = 0.94f,
+        glassAlphaDark: Float = 0.78f,
         bgGradientStops: List<Color>? = null,
         secondaryAuroraGlow: Color? = null
     ): TimeThemePalette {
@@ -626,23 +609,11 @@ object AppThemeCatalog {
         } else {
             cardBase
         }
-        val specularTop = if (isGlassMode || !isDark) {
-            Color.Transparent
-        } else {
-            Color.White.copy(alpha = 0.08f)
-        }
-        val specularBottom = if (isGlassMode || !isDark) {
-            Color.Transparent
-        } else {
-            Color.White.copy(alpha = 0.08f)
-        }
-        val flatBorder = if (isGlassMode || !isDark) {
-            Color.Transparent
-        } else {
-            Color.White.copy(alpha = 0.08f)
-        }
+        val specularTop = Color.Transparent
+        val specularBottom = Color.Transparent
+        val flatBorder = Color.Transparent
         val dockBg = if (isGlassMode) {
-            if (isDark) surface.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.90f)
+            if (isDark) surface.copy(alpha = 0.90f) else Color.White.copy(alpha = 0.94f)
         } else {
             if (isDark) editorialDeep else Color.White
         }

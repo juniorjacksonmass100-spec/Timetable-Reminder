@@ -156,7 +156,7 @@ fun StudySyncBackground(
                     drawCircle(
                         brush = Brush.radialGradient(
                             colorStops = arrayOf(
-                                0f to palette.accentGlow.copy(alpha = if (palette.isDark) 0.14f else 0.12f),
+                                0f to palette.accentGlow.copy(alpha = if (palette.isDark) 0.12f else 0.10f),
                                 1f to Color.Transparent
                             ),
                             center = accentCenter,

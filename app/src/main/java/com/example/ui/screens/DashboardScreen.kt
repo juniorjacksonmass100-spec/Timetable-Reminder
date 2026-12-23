@@ -1706,8 +1706,8 @@ private fun UrgentDeadlineBanner(
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
         shape = RoundedCornerShape(AppRadii.lg),
-        border = if (palette.isGlassMode) null else BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (!palette.isDark && !palette.isGlassMode && palette.cardBackground.alpha >= 0.99f && !perf.isLowEndDevice) 1.5.dp else 0.dp),
+        border = null,
+        elevation = CardDefaults.cardElevation(defaultElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.90f && !perf.isLowEndDevice) 1.5.dp else 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
@@ -1796,13 +1796,9 @@ private fun OverviewStatCard(
             containerColor = if (isSelected) palette.primaryContainer else palette.cardBackground
         ),
         shape = RoundedCornerShape(AppRadii.lg),
-        border = when {
-            isSelected -> BorderStroke(1.5.dp, palette.accentText)
-            palette.isGlassMode || !palette.isDark -> null
-            else -> BorderStroke(1.dp, palette.cardBorder)
-        },
+        border = if (isSelected) BorderStroke(1.5.dp, palette.accentText) else null,
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (!palette.isDark && !palette.isGlassMode && palette.cardBackground.alpha >= 0.99f && !perf.isLowEndDevice && !isSelected) 1.5.dp else 0.dp
+            defaultElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.90f && !perf.isLowEndDevice && !isSelected) 1.5.dp else 0.dp
         ),
         modifier = modifier
             .heightIn(min = 98.dp)
@@ -1866,13 +1862,9 @@ private fun ClassTimelineCard(
                 palette.cardBackground
             }
         ),
-        border = when {
-            isSessionCompleted && !palette.isGlassMode -> BorderStroke(1.dp, doneGreen.copy(alpha = 0.45f))
-            palette.isGlassMode || !palette.isDark -> null
-            else -> BorderStroke(1.dp, palette.cardBorder)
-        },
+        border = null,
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (!palette.isDark && !palette.isGlassMode && palette.cardBackground.alpha >= 0.99f && !perf.isLowEndDevice) 1.5.dp else 0.dp
+            defaultElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.90f && !perf.isLowEndDevice) 1.5.dp else 0.dp
         ),
         shape = RoundedCornerShape(AppRadii.lg),
         modifier = modifier

@@ -43,8 +43,8 @@ fun ScreenBackHeader(
         Surface(
             color = if (palette.isGlassMode) palette.cardBackground else palette.surface,
             shape = CircleShape,
-            border = if (palette.isGlassMode || !palette.isDark) null else BorderStroke(1.dp, palette.cardBorder),
-            shadowElevation = if (palette.isDark || palette.isGlassMode) 0.dp else 1.dp,
+            border = null,
+            shadowElevation = if (palette.isDark) 0.dp else 1.dp,
             modifier = Modifier.size(48.dp)
         ) {
             IconButton(

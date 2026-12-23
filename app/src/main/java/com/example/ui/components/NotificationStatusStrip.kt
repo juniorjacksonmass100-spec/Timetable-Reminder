@@ -216,12 +216,8 @@ fun StatusUpdatesQuickActionCard(
     Surface(
         color = palette.cardBackground,
         shape = RoundedCornerShape(AppRadii.md),
-        shadowElevation = if (palette.isDark || palette.isGlassMode || palette.cardBackground.alpha < 0.99f) 0.dp else 2.dp,
-        border = when {
-            hasUnread && !palette.isGlassMode -> BorderStroke(1.dp, accentColor.copy(alpha = 0.55f))
-            palette.isGlassMode || !palette.isDark -> null
-            else -> BorderStroke(1.dp, palette.cardBorder.copy(alpha = 0.45f))
-        },
+        shadowElevation = if (palette.isDark) 0.dp else 2.dp,
+        border = if (hasUnread) BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)) else null,
         modifier = modifier
             .height(84.dp)
             .clip(RoundedCornerShape(AppRadii.md))
@@ -297,8 +293,8 @@ fun StatusUpdatesCategoryDialog(
         Surface(
             color = palette.surface,
             shape = RoundedCornerShape(AppRadii.xl),
-            shadowElevation = if (palette.isDark || palette.isGlassMode) 0.dp else 6.dp,
-            border = if (palette.isDark && !palette.isGlassMode) BorderStroke(1.dp, palette.cardStrokeBrush) else null,
+            shadowElevation = if (palette.isDark) 0.dp else 6.dp,
+            border = null,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 520.dp)
