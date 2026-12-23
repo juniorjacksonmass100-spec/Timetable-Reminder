@@ -375,7 +375,9 @@ class MainActivity : FragmentActivity() {
                                 onRequestAdminPortal = { viewModel.openAdminPortal() }
                             )
                         } else {
+                            val rootHaptics = com.example.ui.theme.rememberAppHaptics()
                             BackHandler(enabled = currentScreen != AppScreen.DASHBOARD) {
+                                rootHaptics.back()
                                 viewModel.navigateTo(AppScreen.DASHBOARD)
                             }
 

@@ -209,6 +209,7 @@ fun SettingsScreen(
                             "sw" to strings.languageSwahiliName
                         ).forEach { (code, label) ->
                             val selected = profile.language.equals(code, ignoreCase = true)
+                            val langHaptics = com.example.ui.theme.rememberAppHaptics()
                             Surface(
                                 color = if (selected) palette.primary else palette.surfaceVariant.copy(alpha = 0.65f),
                                 shape = RoundedCornerShape(AppRadii.md),
@@ -217,7 +218,10 @@ fun SettingsScreen(
                                     .weight(1f)
                                     .heightIn(min = 50.dp)
                                     .clip(RoundedCornerShape(AppRadii.md))
-                                    .clickable { viewModel.setLanguage(code) }
+                                    .clickable {
+                                        langHaptics.tick()
+                                        viewModel.setLanguage(code)
+                                    }
                                     .testTag("lang_option_$code")
                             ) {
                                 Row(
@@ -758,6 +762,7 @@ fun SettingsScreen(
                             Triple("PERMANENT_DARK", strings.themeDark, Icons.Rounded.DarkMode)
                         ).forEach { (mode, label, modeIcon) ->
                             val isSelected = profile.themeMode == mode
+                            val modeHaptics = com.example.ui.theme.rememberAppHaptics()
                             Surface(
                                 color = if (isSelected) palette.primary else palette.surfaceVariant.copy(alpha = 0.65f),
                                 shape = RoundedCornerShape(AppRadii.sm),
@@ -766,7 +771,10 @@ fun SettingsScreen(
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .clip(RoundedCornerShape(AppRadii.sm))
-                                    .clickable { viewModel.setThemeMode(mode) }
+                                    .clickable {
+                                        modeHaptics.tick()
+                                        viewModel.setThemeMode(mode)
+                                    }
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,

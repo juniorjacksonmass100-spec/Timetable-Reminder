@@ -103,11 +103,15 @@ fun PremiumSurfaceCard(
         else -> 2.dp
     }
 
+    val haptics = com.example.ui.theme.rememberAppHaptics()
     val cardModifier = if (onClick != null) {
         modifier
             .fillMaxWidth()
             .clip(shape)
-            .clickable(onClick = onClick)
+            .clickable {
+                haptics.tick()
+                onClick()
+            }
     } else {
         modifier.fillMaxWidth()
     }
@@ -212,10 +216,14 @@ fun EditorialPhotoCard(
         }
     }
 
+    val haptics = com.example.ui.theme.rememberAppHaptics()
     val interactiveModifier = if (onClick != null) {
         modifier
             .clip(shape)
-            .clickable(onClick = onClick)
+            .clickable {
+                haptics.tick()
+                onClick()
+            }
     } else {
         modifier.clip(shape)
     }

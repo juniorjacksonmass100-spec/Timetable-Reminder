@@ -153,7 +153,9 @@ fun NotesScreen(
         viewModel.syncStudyNotes()
     }
 
+    val notesBackHaptics = com.example.ui.theme.rememberAppHaptics()
     BackHandler(enabled = stage == NotesStage.LIST && !showEditor) {
+        notesBackHaptics.back()
         searchQuery = ""
         stage = NotesStage.FOLDERS
     }

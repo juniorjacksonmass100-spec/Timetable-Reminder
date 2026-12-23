@@ -11,7 +11,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -29,7 +30,6 @@ import com.example.ui.theme.LocalTimeThemePalette
 import com.example.ui.theme.rememberAppHaptics
 import java.util.Locale
 import java.util.UUID
-import kotlin.math.abs
 
 /**
  * Editable UI row wrapper with a stable UUID so deleting/reordering rows
@@ -42,11 +42,11 @@ class EditableSourceRow(
     val scoreText: String
 ) {
     fun toAssessmentItem(): GpaAssessmentItem {
-        val weight = weightText.trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
+        val points = weightText.trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0
         val score = scoreText.trim().toDoubleOrNull()?.coerceIn(0.0, 100.0)
         return GpaAssessmentItem(
             label = label.trim(),
-            weightPercent = weight,
+            weightPercent = points,
             scoreObtained = score
         )
     }
@@ -64,7 +64,9 @@ class EditableSourceRow(
 }
 
 private val QuickAddSourcePresetsEn = listOf(
-    "Test 1" to "10",
+    "Assignment" to "10",
+    "Tutorial" to "10",
+    "Test" to "10",
     "Midterm" to "20",
     "Group Work" to "10",
     "Lab" to "10",
@@ -73,26 +75,26 @@ private val QuickAddSourcePresetsEn = listOf(
 )
 
 private val QuickAddSourcePresetsSw = listOf(
-    "Testi 1" to "10",
+    "Kazi" to "10",
+    "Tutorial" to "10",
+    "Testi" to "10",
     "Jaribio Kuu" to "20",
-    "Kazi ya Kikundi" to "10",
+    "Kikundi" to "10",
     "Maabara" to "10",
     "Quiz" to "5",
     "Uwasilishaji" to "5"
 )
 
-private fun fmtNum(v: Double): String =
+private fun fmtPts(v: Double): String =
     String.format(Locale.US, "%.1f", v).removeSuffix(".0")
 
 /**
- * Reusable editor for coursework mark sources (in percentage).
- * Starter items (Individual Assignments & Tutorials at 10% each) are never locked:
- * students can edit names/weights/scores, delete any source, and add custom sources.
+ * Simplified coursework sources editor: students only enter Source name, Points carried,
+ * and Score obtained (optional). Total CW points and remaining UE points calculate automatically.
  */
 @Composable
 fun CourseworkSourcesEditor(
     rows: List<EditableSourceRow>,
-    cwWeightTarget: Double,
     isSw: Boolean,
     tagPrefix: String,
     onRowsChange: (List<EditableSourceRow>) -> Unit,
@@ -101,17 +103,15 @@ fun CourseworkSourcesEditor(
     val palette = LocalTimeThemePalette.current
     val haptics = rememberAppHaptics()
 
-    val allocated = rows.sumOf { it.weightText.trim().toDoubleOrNull()?.coerceIn(0.0, 100.0) ?: 0.0 }
-    val diff = cwWeightTarget - allocated
-    val isBalanced = rows.isNotEmpty() && abs(diff) < 0.05
-    val isOver = allocated > cwWeightTarget + 0.05
-    val showWarning = rows.isNotEmpty() && abs(diff) >= 0.05
+    val itemsList = rows.map { it.toAssessmentItem() }
+    val totalCwPoints = TcuGpaCalculator.totalAllocatedWeight(itemsList)
+    val uePoints = (100.0 - totalCwPoints).coerceAtLeast(0.0)
+    val exceedsHundred = totalCwPoints > 100.0 + 1e-6
 
     val badgeColor = when {
-        isBalanced -> AppStatusColors.Success
-        isOver -> AppStatusColors.Danger
+        exceedsHundred -> AppStatusColors.Danger
         rows.isEmpty() -> palette.textSecondary
-        else -> AppStatusColors.Warning
+        else -> palette.primary
     }
 
     val quickPresets = if (isSw) QuickAddSourcePresetsSw else QuickAddSourcePresetsEn
@@ -126,7 +126,7 @@ fun CourseworkSourcesEditor(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = if (isSw) "Vyanzo vya Alama za CW (%)" else "Coursework Mark Sources (%)",
+                text = if (isSw) "Vyanzo vya Coursework" else "Coursework Sources",
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = palette.textPrimary,
@@ -137,10 +137,11 @@ fun CourseworkSourcesEditor(
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
                 color = badgeColor.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(AppRadii.full)
+                shape = RoundedCornerShape(AppRadii.full),
+                modifier = Modifier.testTag("${tagPrefix}_auto_split_badge")
             ) {
                 Text(
-                    text = "${fmtNum(allocated)} / ${fmtNum(cwWeightTarget)}%",
+                    text = "CW ${fmtPts(totalCwPoints)} • UE ${fmtPts(uePoints)}",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = badgeColor,
@@ -149,9 +150,9 @@ fun CourseworkSourcesEditor(
             }
         }
 
-        if (showWarning) {
+        if (exceedsHundred) {
             Surface(
-                color = (if (isOver) AppStatusColors.Danger else AppStatusColors.Warning).copy(alpha = 0.12f),
+                color = AppStatusColors.Danger.copy(alpha = 0.12f),
                 shape = RoundedCornerShape(AppRadii.sm),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -165,17 +166,12 @@ fun CourseworkSourcesEditor(
                     Icon(
                         imageVector = Icons.Default.WarningAmber,
                         contentDescription = null,
-                        tint = if (isOver) AppStatusColors.Danger else AppStatusColors.Warning,
+                        tint = AppStatusColors.Danger,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = if (isOver) {
-                            if (isSw) "Jumla imezidi CW kwa ${fmtNum(allocated - cwWeightTarget)}% (${fmtNum(allocated)}% > ${fmtNum(cwWeightTarget)}%)."
-                            else "Total exceeds CW% by ${fmtNum(allocated - cwWeightTarget)}% (${fmtNum(allocated)}% > ${fmtNum(cwWeightTarget)}%)."
-                        } else {
-                            if (isSw) "Umegawa ${fmtNum(allocated)}% ya ${fmtNum(cwWeightTarget)}% CW (${fmtNum(diff)}% imebaki)."
-                            else "Allocated ${fmtNum(allocated)}% of ${fmtNum(cwWeightTarget)}% CW (${fmtNum(diff)}% left)."
-                        },
+                        text = if (isSw) "Jumla ya alama imezidi 100 (${fmtPts(totalCwPoints)} pts). Punguza ili UE iwe sahihi."
+                        else "Total source points exceed 100 (${fmtPts(totalCwPoints)} pts). Reduce points to leave room for UE.",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textPrimary
                     )
@@ -191,8 +187,8 @@ fun CourseworkSourcesEditor(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = if (isSw) "Hakuna vyanzo. Bonyeza + kuongeza chanzo chochote cha alama."
-                    else "No coursework sources yet. Tap a chip or + Add Source below.",
+                    text = if (isSw) "Ongeza chanzo hapa chini ili app ikokotoe coursework moja kwa moja."
+                    else "Add a source below to calculate your coursework automatically.",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.textSecondary,
                     modifier = Modifier.padding(12.dp)
@@ -230,7 +226,7 @@ fun CourseworkSourcesEditor(
                                                 }
                                             )
                                         },
-                                        label = { Text(if (isSw) "Jina" else "Source") },
+                                        label = { Text(if (isSw) "Chanzo" else "Source") },
                                         singleLine = true,
                                         textStyle = MaterialTheme.typography.bodyMedium,
                                         colors = premiumOutlinedFieldColors(),
@@ -240,7 +236,7 @@ fun CourseworkSourcesEditor(
                                     )
                                     IconButton(
                                         onClick = {
-                                            haptics.tick()
+                                            haptics.reject()
                                             onRowsChange(rows.filterNot { it.key == row.key })
                                         },
                                         modifier = Modifier.testTag("${tagPrefix}_delete_source_$idx")
@@ -268,7 +264,7 @@ fun CourseworkSourcesEditor(
                                                 }
                                             )
                                         },
-                                        label = { Text(if (isSw) "Uzito %" else "Weight %") },
+                                        label = { Text(if (isSw) "Alama (pts)" else "Points") },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         colors = premiumOutlinedFieldColors(),
@@ -287,7 +283,7 @@ fun CourseworkSourcesEditor(
                                                 }
                                             )
                                         },
-                                        label = { Text(if (isSw) "Alama (hiari)" else "Score (opt)") },
+                                        label = { Text(if (isSw) "Ulipata (hiari)" else "Score (opt)") },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         colors = premiumOutlinedFieldColors(),
@@ -303,20 +299,19 @@ fun CourseworkSourcesEditor(
             }
         }
 
-        // Quick-add preset chips + custom add button
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            items(quickPresets, key = { it.first }) { (presetName, presetWeight) ->
+            items(quickPresets, key = { it.first }) { (presetName, presetPoints) ->
                 AssistChip(
                     onClick = {
                         haptics.tick()
                         onRowsChange(
                             rows + EditableSourceRow(
                                 label = presetName,
-                                weightText = presetWeight,
+                                weightText = presetPoints,
                                 scoreText = ""
                             )
                         )
@@ -344,16 +339,15 @@ fun CourseworkSourcesEditor(
         ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
-            Text(if (isSw) "Ongeza Chanzo Kingine" else "Add Custom Source")
+            Text(if (isSw) "Ongeza Chanzo" else "Add Source")
         }
 
-        val itemsList = rows.map { it.toAssessmentItem() }
         val scoredTotal = TcuGpaCalculator.totalScoredFromSources(itemsList)
-        val gradedWeight = TcuGpaCalculator.totalGradedWeightFromSources(itemsList)
+        val gradedPoints = TcuGpaCalculator.totalGradedWeightFromSources(itemsList)
         if (scoredTotal != null) {
             Text(
-                text = if (isSw) "Alama zilizokokotolewa: ${fmtNum(scoredTotal)} / ${fmtNum(gradedWeight)}% zilizopimwa"
-                else "Auto-calculated CW: ${fmtNum(scoredTotal)} earned across ${fmtNum(gradedWeight)}% graded",
+                text = if (isSw) "Umepata: ${fmtPts(scoredTotal)} / ${fmtPts(gradedPoints)} pts zilizopimwa"
+                else "Earned so far: ${fmtPts(scoredTotal)} / ${fmtPts(gradedPoints)} graded pts",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = palette.primary

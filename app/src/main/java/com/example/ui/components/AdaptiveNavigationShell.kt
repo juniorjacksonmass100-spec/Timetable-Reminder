@@ -457,6 +457,7 @@ private fun TabletNavigationRail(
             ) {
                 items.forEach { item ->
                     val isSelected = if (item.screen != null) currentScreen == item.screen else isMoreActive
+                    val railHaptics = rememberAppHaptics()
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
@@ -469,6 +470,7 @@ private fun TabletNavigationRail(
                                 else Color.Transparent
                             )
                             .clickable {
+                                railHaptics.tick()
                                 if (item.screen != null) onSelectScreen(item.screen) else onOpenMore()
                             }
                             .padding(vertical = 8.dp, horizontal = 4.dp)
@@ -514,8 +516,12 @@ private fun TabletNavigationRail(
                 }
             }
 
+            val settingsHaptics = rememberAppHaptics()
             IconButton(
-                onClick = onOpenSettings,
+                onClick = {
+                    settingsHaptics.tick()
+                    onOpenSettings()
+                },
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
@@ -997,6 +1003,7 @@ private fun MoreHubTile(
     badge: String? = null
 ) {
     val palette = LocalTimeThemePalette.current
+    val tileHaptics = rememberAppHaptics()
     Surface(
         color = if (isSelected) accent.copy(alpha = 0.14f) else palette.surfaceVariant.copy(alpha = 0.65f),
         shape = RoundedCornerShape(AppRadii.md),
@@ -1007,7 +1014,10 @@ private fun MoreHubTile(
         modifier = modifier
             .heightIn(min = 68.dp)
             .clip(RoundedCornerShape(AppRadii.md))
-            .clickable(onClick = onClick)
+            .clickable {
+                tileHaptics.tick()
+                onClick()
+            }
             .testTag(testTag)
     ) {
         Row(

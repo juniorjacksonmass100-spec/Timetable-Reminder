@@ -439,7 +439,10 @@ fun DashboardScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Surface(
-                            onClick = { showSwitchGroupDialog = true },
+                            onClick = {
+                                dashHaptics.tick()
+                                showSwitchGroupDialog = true
+                            },
                             enabled = !isSyncing,
                             color = palette.cardBackground,
                             shape = RoundedCornerShape(AppRadii.full),
@@ -483,7 +486,7 @@ fun DashboardScreen(
                         ) {
                             IconButton(
                                 onClick = {
-                                    dashHaptics.click()
+                                    dashHaptics.tick()
                                     viewModel.navigateTo(AppScreen.SETTINGS)
                                 },
                                 modifier = Modifier

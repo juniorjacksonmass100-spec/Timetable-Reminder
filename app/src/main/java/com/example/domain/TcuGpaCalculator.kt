@@ -345,4 +345,58 @@ object TcuGpaCalculator {
             )
         }
     }
+
+    /**
+     * Single-source-of-truth coursework estimator: derives total CW points, UE points (100 - CW),
+     * earned marks, remaining marks, and per-source target hints directly from the student's
+     * coursework sources without requiring any manual CW% input.
+     */
+    fun estimateFromSources(
+        sources: List<GpaAssessmentItem>,
+        targetGrade: TcuGrade,
+        minUePassPercent: Double? = null
+    ): AutoCourseworkEstimate {
+        val rawTotalCw = totalAllocatedWeight(sources)
+        val exceedsHundred = rawTotalCw > 100.0 + 1e-6
+        val cwPoints = rawTotalCw.coerceIn(0.0, 100.0)
+        val uePoints = (100.0 - cwPoints).coerceAtLeast(0.0)
+        val hasAnyScore = sources.any { it.scoreObtained != null }
+        val earned = totalScoredFromSources(sources) ?: 0.0
+        val graded = totalGradedWeightFromSources(sources).coerceIn(0.0, cwPoints)
+        val remaining = (cwPoints - graded).coerceAtLeast(0.0)
+
+        val moduleEstimate = estimateModuleTarget(
+            cwWeight = cwPoints,
+            currentCwScore = if (hasAnyScore) earned else null,
+            gradedCwWeight = graded,
+            targetGrade = targetGrade,
+            minUePassPercent = minUePassPercent
+        )
+        val sourceHints = estimateSourceTargets(
+            sources = sources,
+            recommendedRemainingCwMarks = moduleEstimate.recommendedRemainingCwMarks
+        )
+
+        return AutoCourseworkEstimate(
+            totalCwPoints = rawTotalCw,
+            uePoints = uePoints,
+            earnedCwPoints = earned,
+            gradedCwPoints = graded,
+            remainingCwPoints = remaining,
+            exceedsHundred = exceedsHundred,
+            moduleEstimate = moduleEstimate,
+            sourceTargetHints = sourceHints
+        )
+    }
 }
+
+data class AutoCourseworkEstimate(
+    val totalCwPoints: Double,
+    val uePoints: Double,
+    val earnedCwPoints: Double,
+    val gradedCwPoints: Double,
+    val remainingCwPoints: Double,
+    val exceedsHundred: Boolean,
+    val moduleEstimate: CourseTargetEstimate,
+    val sourceTargetHints: List<SourceTargetHint>
+)

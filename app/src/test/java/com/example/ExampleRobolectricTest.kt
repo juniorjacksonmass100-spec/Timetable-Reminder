@@ -3528,4 +3528,53 @@ class ExampleRobolectricTest {
         assertEquals("Group Work", hints[1].label)
         assertEquals(8.0, hints[1].recommendedScore, 0.001)
     }
+
+    @Test
+    fun `auto coursework estimator sums source points cleanly and flags totals over 100`() {
+        val sources = listOf(
+            com.example.domain.GpaAssessmentItem("Assignment 1", 10.0, 8.0),
+            com.example.domain.GpaAssessmentItem("Tutorial", 10.0, null),
+            com.example.domain.GpaAssessmentItem("Midterm", 20.0, null)
+        )
+        val est = com.example.domain.TcuGpaCalculator.estimateFromSources(
+            sources = sources,
+            targetGrade = com.example.domain.TcuGrade.A,
+            minUePassPercent = 40.0
+        )
+        assertEquals(40.0, est.totalCwPoints, 0.001)
+        assertEquals(60.0, est.uePoints, 0.001)
+        assertEquals(8.0, est.earnedCwPoints, 0.001)
+        assertEquals(10.0, est.gradedCwPoints, 0.001)
+        assertEquals(30.0, est.remainingCwPoints, 0.001)
+        org.junit.Assert.assertFalse(est.exceedsHundred)
+        assertTrue(est.moduleEstimate.achievable)
+        assertEquals(2, est.sourceTargetHints.size)
+        // Midterm (20, index 1) should receive twice the recommended share of Tutorial (10, index 0)
+        assertEquals(
+            est.sourceTargetHints[0].recommendedScore * 2.0,
+            est.sourceTargetHints[1].recommendedScore,
+            0.001
+        )
+
+        val overHundred = listOf(
+            com.example.domain.GpaAssessmentItem("Exam 1", 60.0, null),
+            com.example.domain.GpaAssessmentItem("Exam 2", 50.0, null)
+        )
+        val overEst = com.example.domain.TcuGpaCalculator.estimateFromSources(overHundred, com.example.domain.TcuGrade.A)
+        assertTrue(overEst.exceedsHundred)
+        assertEquals(0.0, overEst.uePoints, 0.001)
+
+        // Empty list stays safe (0 CW / 100 UE)
+        val emptyEst = com.example.domain.TcuGpaCalculator.estimateFromSources(emptyList(), com.example.domain.TcuGrade.B)
+        assertEquals(0.0, emptyEst.totalCwPoints, 0.001)
+        assertEquals(100.0, emptyEst.uePoints, 0.001)
+    }
+
+    @Test
+    fun `gentle haptics guard suppresses disabled state and rapid double fires`() {
+        org.junit.Assert.assertFalse(com.example.ui.theme.AppHaptics.canTriggerForTest(enabled = false, lastMs = 0L, nowMs = 100L))
+        assertTrue(com.example.ui.theme.AppHaptics.canTriggerForTest(enabled = true, lastMs = 0L, nowMs = 100L))
+        org.junit.Assert.assertFalse(com.example.ui.theme.AppHaptics.canTriggerForTest(enabled = true, lastMs = 100L, nowMs = 115L))
+        assertTrue(com.example.ui.theme.AppHaptics.canTriggerForTest(enabled = true, lastMs = 100L, nowMs = 140L))
+    }
 }

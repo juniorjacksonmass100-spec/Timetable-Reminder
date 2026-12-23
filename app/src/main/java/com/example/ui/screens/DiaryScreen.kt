@@ -370,7 +370,9 @@ fun DiaryScreen(
     val revealedPrivateIds = remember { mutableStateListOf<String>() }
     val todayKey = remember { HabitStatsHelper.todayDateKey() }
 
+    val diaryBackHaptics = com.example.ui.theme.rememberAppHaptics()
     BackHandler(enabled = isUnlocked && isViewingFolderContent) {
+        diaryBackHaptics.back()
         isViewingFolderContent = false
         showCalendarView = false
         selectedDateFilter = null

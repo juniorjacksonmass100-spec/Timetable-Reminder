@@ -225,6 +225,7 @@ fun LibraryScreen(
     val libHaptics = com.example.ui.theme.rememberAppHaptics()
 
     BackHandler(enabled = activeFolderKey != null) {
+        libHaptics.back()
         activeFolderKey = null
         searchQuery = ""
         selectedCategory = "ALL"

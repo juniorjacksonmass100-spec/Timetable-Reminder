@@ -253,6 +253,7 @@ fun TimetableScreen(
                     items(days, key = { it.first }) { (dayNum, dayName) ->
                         val isSelected = selectedDay == dayNum
                         val classesCount = remember(timetables, dayNum) { timetables.count { it.dayOfWeek == dayNum } }
+                        val dayHaptics = com.example.ui.theme.rememberAppHaptics()
                         Surface(
                             color = if (isSelected) palette.primary else palette.cardBackground,
                             shape = RoundedCornerShape(AppRadii.md),
@@ -260,7 +261,10 @@ fun TimetableScreen(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 68.dp, minHeight = 52.dp)
                                 .clip(RoundedCornerShape(AppRadii.md))
-                                .clickable { selectedDay = dayNum }
+                                .clickable {
+                                    dayHaptics.tick()
+                                    selectedDay = dayNum
+                                }
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,

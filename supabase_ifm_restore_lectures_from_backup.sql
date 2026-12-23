@@ -1,7 +1,9 @@
 -- ============================================================================
--- Timetable Reminder — Restore Regular IFM Lectures After Dec 21 Tests
--- Run this once after tests finish to restore backed-up IFM lectures
--- from public.timetables_ifm_lecture_backup and auto-sync IFM students.
+-- Timetable Reminder — Restore Regular IFM Lectures After Holidays
+-- Run this once after holidays finish to remove SUSPENDED placeholders,
+-- restore backed-up IFM lectures from public.timetables_ifm_lecture_backup,
+-- reset is_suspended = FALSE / official_tests_enabled = TRUE, and auto-sync
+-- both older and newer IFM app versions.
 -- Safe: aborts if backup table is missing or empty.
 -- ============================================================================
 
@@ -17,7 +19,7 @@ BEGIN
     END IF;
 END $$;
 
--- 1. Remove temporary IFM test entries
+-- 1. Remove temporary IFM test/SUSPENDED placeholder rows
 DELETE FROM public.timetables
 WHERE stream IN (SELECT stream FROM public.programs WHERE university = 'IFM');
 
@@ -38,28 +40,40 @@ ON CONFLICT (stream, group_name, day_of_week, start_time, end_time, course_code)
     color_hex = EXCLUDED.color_hex,
     updated_at = NOW();
 
--- 3. Deactivate the temporary IFM test timetable announcement
+-- 3. Deactivate temporary IFM holiday/test announcements
 UPDATE public.announcements
 SET is_active = FALSE
-WHERE id = 'ifm_sem1_test_timetable_dec_2026';
+WHERE id IN (
+    'ifm_sem1_test_timetable_dec_2026',
+    'ifm_holiday_break_dec_2026'
+);
 
 -- 4. Clear backup snapshot so next backup cycle starts fresh
 DELETE FROM public.timetables_ifm_lecture_backup;
 
--- 5. Bump timetable_versions for IFM streams so users sync regular lectures automatically
-INSERT INTO public.timetable_versions (stream, version, change_summary, min_app_version, latest_app_version, update_url)
+-- 5. Unsuspend IFM streams and bump timetable_versions so all versions restore automatically
+INSERT INTO public.timetable_versions (
+    stream, version, change_summary, min_app_version, latest_app_version, update_url,
+    is_suspended, suspension_message, official_tests_enabled
+)
 SELECT
     p.stream,
     2,
     'IFM Regular Lecture Timetable Restored',
     COALESCE((SELECT MAX(min_app_version) FROM public.timetable_versions), 20),
     COALESCE((SELECT MAX(latest_app_version) FROM public.timetable_versions), 23),
-    COALESCE((SELECT NULLIF(MAX(update_url), '') FROM public.timetable_versions), '')
+    COALESCE((SELECT NULLIF(MAX(update_url), '') FROM public.timetable_versions), ''),
+    FALSE,
+    '',
+    TRUE
 FROM public.programs p
 WHERE p.university = 'IFM'
 ON CONFLICT (stream) DO UPDATE SET
     version = public.timetable_versions.version + 1,
     change_summary = 'IFM Regular Lecture Timetable Restored',
+    is_suspended = FALSE,
+    suspension_message = '',
+    official_tests_enabled = TRUE,
     updated_at = NOW();
 
 COMMIT;

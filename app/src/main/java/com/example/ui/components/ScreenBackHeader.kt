@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.i18n.LocalAppStrings
 import com.example.ui.theme.LocalTimeThemePalette
+import com.example.ui.theme.rememberAppHaptics
 
 /**
  * Shared top navigation header for secondary screens with a 48dp Back-to-Home action,
@@ -30,6 +31,7 @@ fun ScreenBackHeader(
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
+    val haptics = rememberAppHaptics()
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -46,7 +48,10 @@ fun ScreenBackHeader(
             modifier = Modifier.size(48.dp)
         ) {
             IconButton(
-                onClick = onBack,
+                onClick = {
+                    haptics.back()
+                    onBack()
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("button_back_home")
