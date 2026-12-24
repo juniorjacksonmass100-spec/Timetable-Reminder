@@ -1707,7 +1707,7 @@ private fun UrgentDeadlineBanner(
         colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
         shape = RoundedCornerShape(AppRadii.lg),
         border = null,
-        elevation = CardDefaults.cardElevation(defaultElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.90f && !perf.isLowEndDevice) 1.5.dp else 0.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.99f && !perf.isLowEndDevice) 1.5.dp else 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
@@ -1798,7 +1798,7 @@ private fun OverviewStatCard(
         shape = RoundedCornerShape(AppRadii.lg),
         border = if (isSelected) BorderStroke(1.5.dp, palette.accentText) else null,
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.90f && !perf.isLowEndDevice && !isSelected) 1.5.dp else 0.dp
+            defaultElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.99f && !perf.isLowEndDevice && !isSelected) 1.5.dp else 0.dp
         ),
         modifier = modifier
             .heightIn(min = 98.dp)
@@ -1864,7 +1864,7 @@ private fun ClassTimelineCard(
         ),
         border = null,
         elevation = CardDefaults.cardElevation(
-            defaultElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.90f && !perf.isLowEndDevice) 1.5.dp else 0.dp
+            defaultElevation = if (!palette.isDark && !isSessionCompleted && palette.cardBackground.alpha >= 0.99f && !perf.isLowEndDevice) 1.5.dp else 0.dp
         ),
         shape = RoundedCornerShape(AppRadii.lg),
         modifier = modifier

@@ -259,6 +259,7 @@ data class CloudFeedbackMessageRow(
 data class CloudPasswordResetRequestRow(
     val id: String,
     val phoneNumber: String,
+    val whatsappNumber: String = "",
     val fullNameHint: String,
     val universityHint: String,
     val note: String,
@@ -266,7 +267,12 @@ data class CloudPasswordResetRequestRow(
     val adminNote: String,
     val createdAtMillis: Long,
     val resolvedAtMillis: Long?
-)
+) {
+    val effectiveWhatsAppPhone: String
+        get() = whatsappNumber.trim().ifBlank { phoneNumber.trim() }
+}
+
+class PhoneNotRegisteredException(message: String) : Exception(message)
 
 object CloudSyncClient {
 
@@ -2709,10 +2715,13 @@ object CloudSyncClient {
 
     /**
      * Submits a phone-number password reset request to `public.password_reset_requests`
-     * via the rate-limited SECURITY DEFINER RPC `submit_password_reset_request`.
+     * via the SECURITY DEFINER RPC `submit_password_reset_request`.
+     * Verifies server-side that the phone number is registered and stores the student's
+     * active WhatsApp delivery number.
      */
     suspend fun submitPhonePasswordResetRequest(
         phoneNumber: String,
+        whatsappNumber: String = "",
         fullNameHint: String,
         universityHint: String,
         note: String
@@ -2724,9 +2733,18 @@ object CloudSyncClient {
             ?: return@withContext Result.failure(
                 Exception("Please enter a valid phone number (e.g. 0712 345 678 or +255712345678).")
             )
+        val normalizedWa = if (whatsappNumber.isBlank()) {
+            normalized
+        } else {
+            PhoneAuthHelper.normalizePhoneNumber(whatsappNumber)
+                ?: return@withContext Result.failure(
+                    Exception("Please enter a valid active WhatsApp number (e.g. 0712 345 678 or +255712345678).")
+                )
+        }
         try {
             val payload = JSONObject().apply {
                 put("p_phone_number", normalized)
+                put("p_whatsapp_number", normalizedWa)
                 put("p_full_name_hint", fullNameHint.trim().take(120))
                 put("p_university_hint", universityHint.trim().take(60))
                 put("p_note", note.trim().take(500))
@@ -2738,14 +2756,29 @@ object CloudSyncClient {
                 .post(payload.toString().toRequestBody(jsonMediaType))
                 .build()
             client.newCall(req).execute().use { resp ->
+                val bodyStr = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
-                    val bodyStr = resp.body?.string().orEmpty()
                     val friendly = if (bodyStr.contains("submit_password_reset_request", ignoreCase = true) || resp.code == 404) {
-                        "Reset request table is not set up yet. Please run supabase_v1_38_password_reset_requests.sql or contact admin on WhatsApp."
+                        "Reset request table is not updated yet. Please run supabase_v1_44_verified_reset_whatsapp.sql in Supabase SQL Editor."
                     } else {
                         parseFriendlyError(bodyStr, "Could not submit reset request (${resp.code}).")
                     }
                     return@withContext Result.failure(Exception(friendly))
+                }
+                val parsed = runCatching { JSONObject(bodyStr) }.getOrNull()
+                if (parsed != null && parsed.has("ok") && !parsed.optBoolean("ok", true)) {
+                    return@withContext when (parsed.optString("error", "").uppercase()) {
+                        "NOT_REGISTERED" -> Result.failure(
+                            PhoneNotRegisteredException("This phone number is not registered. Check the digits or create a new account.")
+                        )
+                        "INVALID_WHATSAPP" -> Result.failure(
+                            Exception("Please enter a valid active WhatsApp number.")
+                        )
+                        "INVALID_PHONE" -> Result.failure(
+                            Exception("Please enter a valid phone number.")
+                        )
+                        else -> Result.failure(Exception("Could not verify this phone number right now."))
+                    }
                 }
                 Result.success(Unit)
             }
@@ -2771,7 +2804,7 @@ object CloudSyncClient {
                 val bodyStr = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
                     val friendly = if (bodyStr.contains("password_reset_requests", ignoreCase = true) || resp.code == 404) {
-                        "Run supabase_v1_38_password_reset_requests.sql in Supabase SQL Editor first."
+                        "Run supabase_v1_44_verified_reset_whatsapp.sql in Supabase SQL Editor first."
                     } else {
                         parseFriendlyError(bodyStr, "Could not load reset requests (${resp.code}).")
                     }
@@ -2786,6 +2819,7 @@ object CloudSyncClient {
                         CloudPasswordResetRequestRow(
                             id = obj.optString("id"),
                             phoneNumber = obj.optString("phone_number"),
+                            whatsappNumber = obj.optString("whatsapp_number", ""),
                             fullNameHint = obj.optString("full_name_hint", ""),
                             universityHint = obj.optString("university_hint", ""),
                             note = obj.optString("note", ""),

@@ -742,7 +742,7 @@ internal fun IphoneNoteEditorScreen(
             ) {
                 Surface(
                     color = palette.surface,
-                    shadowElevation = if (palette.isDark) 0.dp else 4.dp,
+                    shadowElevation = if (!palette.isDark && palette.surface.alpha >= 0.99f) 4.dp else 0.dp,
                     border = if (palette.isDark) BorderStroke(1.dp, palette.cardBorder) else null,
                     shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -779,7 +779,7 @@ internal fun IphoneNoteEditorScreen(
             // Minimal bottom toolbar inspired by iPhone Notes
             Surface(
                 color = palette.dockSurfaceColor,
-                shadowElevation = if (palette.isDark) 0.dp else 4.dp,
+                shadowElevation = if (!palette.isDark && palette.dockSurfaceColor.alpha >= 0.99f) 4.dp else 0.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(

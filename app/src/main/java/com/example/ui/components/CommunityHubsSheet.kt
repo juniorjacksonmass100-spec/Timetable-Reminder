@@ -158,7 +158,7 @@ fun CommunityHubsSheet(
                 color = palette.cardBackground,
                 shape = RoundedCornerShape(AppRadii.lg),
                 tonalElevation = 0.dp,
-                shadowElevation = if (palette.isDark) 0.dp else 1.5.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -258,7 +258,7 @@ fun CommunityHubsSheet(
                     Surface(
                         color = palette.cardBackground,
                         shape = RoundedCornerShape(AppRadii.md),
-                        shadowElevation = if (palette.isDark) 0.dp else 1.dp,
+                        shadowElevation = 0.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(

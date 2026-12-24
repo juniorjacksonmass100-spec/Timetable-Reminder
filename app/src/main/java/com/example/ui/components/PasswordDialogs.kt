@@ -51,12 +51,14 @@ fun ForgotPasswordDialog(
     var isPhoneTab by remember { mutableStateOf(!startsAsEmail) }
     var emailInput by remember { mutableStateOf(if (startsAsEmail) initialIdentifier.trim() else "") }
     var phoneInput by remember { mutableStateOf(if (!startsAsEmail) initialIdentifier.trim() else "") }
+    var whatsappInput by remember { mutableStateOf("") }
     var nameHint by remember { mutableStateOf("") }
     var universityHint by remember { mutableStateOf("") }
     var noteInput by remember { mutableStateOf("") }
 
     var isBusy by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var isNotRegisteredError by remember { mutableStateOf(false) }
     var successMsg by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
@@ -104,6 +106,7 @@ fun ForgotPasswordDialog(
                                 .clickable(enabled = !isBusy) {
                                     isPhoneTab = phoneMode
                                     errorMsg = null
+                                    isNotRegisteredError = false
                                     successMsg = null
                                 }
                                 .testTag(if (phoneMode) "forgot_tab_phone" else "forgot_tab_email")
@@ -131,8 +134,11 @@ fun ForgotPasswordDialog(
                     )
                     OutlinedTextField(
                         value = phoneInput,
-                        onValueChange = { phoneInput = it },
-                        label = { Text(if (isSw) "Namba ya Simu" else "Phone Number") },
+                        onValueChange = {
+                            phoneInput = it
+                            isNotRegisteredError = false
+                        },
+                        label = { Text(if (isSw) "Namba Iliyosajiliwa" else "Registered Phone Number") },
                         placeholder = { Text("0712 345 678") },
                         leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
@@ -142,6 +148,34 @@ fun ForgotPasswordDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("forgot_phone_input")
+                    )
+                    OutlinedTextField(
+                        value = whatsappInput,
+                        onValueChange = { whatsappInput = it },
+                        label = {
+                            Text(if (isSw) "Namba ya WhatsApp Hai (hiari)" else "Active WhatsApp Number (optional)")
+                        },
+                        placeholder = {
+                            Text(if (isSw) "Acha wazi kama ni namba ileile" else "Leave blank if same number")
+                        },
+                        supportingText = {
+                            Text(
+                                text = if (isSw) {
+                                    "Neno la siri la muda litatumwa kwenye namba hii ya WhatsApp."
+                                } else {
+                                    "Your new temporary password will be sent to this active WhatsApp number."
+                                },
+                                fontSize = 11.sp
+                            )
+                        },
+                        leadingIcon = { Icon(Icons.Default.ChatBubble, contentDescription = null, tint = Color(0xFF25D366)) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        singleLine = true,
+                        enabled = !isBusy,
+                        colors = premiumOutlinedFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("forgot_whatsapp_input")
                     )
                     OutlinedTextField(
                         value = nameHint,
@@ -214,13 +248,15 @@ fun ForgotPasswordDialog(
                                 fontSize = 12.sp,
                                 color = AppStatusColors.Danger
                             )
-                            if (isPhoneTab) {
+                            if (isPhoneTab && !isNotRegisteredError) {
                                 OutlinedButton(
                                     onClick = {
                                         val cleanPhone = PhoneAuthHelper.normalizePhoneNumber(phoneInput) ?: phoneInput.trim()
+                                        val cleanWa = if (whatsappInput.isBlank()) cleanPhone else (PhoneAuthHelper.normalizePhoneNumber(whatsappInput) ?: whatsappInput.trim())
                                         val waText = buildString {
                                             append("Hello Admin, I need help resetting my Timetable Reminder password.")
-                                            if (cleanPhone.isNotBlank()) append("\nPhone: $cleanPhone")
+                                            if (cleanPhone.isNotBlank()) append("\nRegistered phone: $cleanPhone")
+                                            if (cleanWa.isNotBlank() && cleanWa != cleanPhone) append("\nActive WhatsApp: $cleanWa")
                                             if (nameHint.isNotBlank()) append("\nName: ${nameHint.trim()}")
                                             if (universityHint.isNotBlank()) append("\nUniversity: ${universityHint.trim()}")
                                             if (noteInput.isNotBlank()) append("\nNote: ${noteInput.trim()}")
@@ -270,9 +306,11 @@ fun ForgotPasswordDialog(
                                 OutlinedButton(
                                     onClick = {
                                         val cleanPhone = PhoneAuthHelper.normalizePhoneNumber(phoneInput) ?: phoneInput.trim()
+                                        val cleanWa = if (whatsappInput.isBlank()) cleanPhone else (PhoneAuthHelper.normalizePhoneNumber(whatsappInput) ?: whatsappInput.trim())
                                         val waText = buildString {
                                             append("Hello Admin, I submitted a password reset request in Timetable Reminder.")
-                                            append("\nPhone: $cleanPhone")
+                                            append("\nRegistered phone: $cleanPhone")
+                                            if (cleanWa != cleanPhone) append("\nActive WhatsApp: $cleanWa")
                                             if (nameHint.isNotBlank()) append("\nName: ${nameHint.trim()}")
                                             if (universityHint.isNotBlank()) append("\nUniversity: ${universityHint.trim()}")
                                         }
@@ -306,23 +344,34 @@ fun ForgotPasswordDialog(
             Button(
                 onClick = {
                     errorMsg = null
+                    isNotRegisteredError = false
                     successMsg = null
                     scope.launch {
                         isBusy = true
                         if (isPhoneTab) {
                             CloudSyncClient.submitPhonePasswordResetRequest(
                                 phoneNumber = phoneInput,
+                                whatsappNumber = whatsappInput,
                                 fullNameHint = nameHint,
                                 universityHint = universityHint,
                                 note = noteInput
                             ).onSuccess {
                                 successMsg = if (isSw) {
-                                    "Ombi limetumwa! Admin atathibitisha akaunti yako. Unaweza pia kumjulisha kupitia WhatsApp ili kuharakisha."
+                                    "Akaunti imethibitishwa na ombi limetumwa! Admin atakutumia neno la siri la muda kwenye WhatsApp yako hai. Unaweza pia kumjulisha sasa ili kuharakisha."
                                 } else {
-                                    "Request sent! The Admin has been queued to verify your account and set a temporary password. You can also message Admin on WhatsApp for faster help."
+                                    "Account verified and request sent! The Admin will send your temporary password to your active WhatsApp number. You can also notify Admin now for faster help."
                                 }
                             }.onFailure { err ->
-                                errorMsg = err.message ?: "Could not submit reset request."
+                                if (err is com.example.cloud.PhoneNotRegisteredException) {
+                                    isNotRegisteredError = true
+                                    errorMsg = if (isSw) {
+                                        "Namba hii haijasajiliwa. Hakiki tarakimu au fungua akaunti mpya."
+                                    } else {
+                                        "This phone number is not registered. Check the digits or create a new account."
+                                    }
+                                } else {
+                                    errorMsg = err.message ?: "Could not submit reset request."
+                                }
                             }
                         } else {
                             CloudSyncClient.requestEmailPasswordReset(emailInput)

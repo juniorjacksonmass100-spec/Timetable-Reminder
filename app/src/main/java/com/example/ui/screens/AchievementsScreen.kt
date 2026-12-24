@@ -143,8 +143,8 @@ fun AchievementsScreen(
                 Surface(
                     color = palette.surface,
                     shape = RoundedCornerShape(AppRadii.lg),
-                    border = BorderStroke(1.dp, palette.cardBorder),
-                    shadowElevation = if (palette.isDark) 0.dp else 1.dp,
+                    border = null,
+                    shadowElevation = if (!palette.isDark && palette.surface.alpha >= 0.99f) 1.dp else 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(

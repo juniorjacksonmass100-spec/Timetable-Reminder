@@ -40,11 +40,12 @@ fun ScreenBackHeader(
             .fillMaxWidth()
             .padding(top = 12.dp, bottom = 12.dp)
     ) {
+        val backBgColor = if (palette.isGlassMode) palette.cardBackground else palette.surface
         Surface(
-            color = if (palette.isGlassMode) palette.cardBackground else palette.surface,
+            color = backBgColor,
             shape = CircleShape,
             border = null,
-            shadowElevation = if (palette.isDark) 0.dp else 1.dp,
+            shadowElevation = if (!palette.isDark && backBgColor.alpha >= 0.99f) 1.dp else 0.dp,
             modifier = Modifier.size(48.dp)
         ) {
             IconButton(

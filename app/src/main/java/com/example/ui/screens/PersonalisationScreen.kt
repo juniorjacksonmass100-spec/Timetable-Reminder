@@ -34,6 +34,7 @@ import com.example.R
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
+import com.example.ui.components.CommunityHubsSheet
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.PremiumSurfaceCard
@@ -68,6 +69,7 @@ fun PersonalisationScreen(
     var editableNickname by remember(savedNickname) { mutableStateOf(savedNickname) }
     var blurValue by remember(profile.backgroundBlur) { mutableFloatStateOf(profile.backgroundBlur) }
     var brightnessValue by remember(profile.backgroundBrightness) { mutableFloatStateOf(profile.backgroundBrightness) }
+    var showCommunityHubsSheet by remember { mutableStateOf(false) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -236,6 +238,60 @@ fun PersonalisationScreen(
                         )
                     }
                 }
+                item(key = "profile_campus_community_hubs") {
+                    PremiumSurfaceCard(contentPadding = 18.dp) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Groups,
+                                contentDescription = null,
+                                tint = palette.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (isSw) "Jumuiya za Vyuo (WhatsApp & Telegram)" else "Campus Community Hubs",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = if (isSw) {
+                                        "Jiunge na kituo cha matangazo WhatsApp, kikundi cha kusoma Telegram, au kuwa balozi wa chuo."
+                                    } else {
+                                        "Join your campus WhatsApp channel, Telegram study group, or volunteer as a CR ambassador."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = { showCommunityHubsSheet = true },
+                            shape = RoundedCornerShape(AppRadii.md),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .testTag("profile_open_community_hubs_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Forum,
+                                contentDescription = null,
+                                tint = palette.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isSw) "Fungua Jumuiya za Vyuo" else "Open Campus Hubs",
+                                color = palette.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             } else {
                 if (isWide) {
                     item {
@@ -312,6 +368,13 @@ fun PersonalisationScreen(
                 }
             }
         }
+    }
+
+    if (showCommunityHubsSheet) {
+        CommunityHubsSheet(
+            currentUniversity = profile.university,
+            onDismiss = { showCommunityHubsSheet = false }
+        )
     }
 }
 

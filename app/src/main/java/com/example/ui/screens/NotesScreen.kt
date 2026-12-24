@@ -510,7 +510,7 @@ fun NotesScreen(
                 Surface(
                     color = palette.cardBackground,
                     shape = CircleShape,
-                    shadowElevation = if (palette.isDark) 0.dp else 4.dp,
+                    shadowElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.99f) 4.dp else 0.dp,
                     border = null,
                     modifier = Modifier.size(50.dp)
                 ) {
@@ -702,7 +702,7 @@ private fun FolderGroupCard(
         Surface(
             color = palette.cardBackground,
             shape = RoundedCornerShape(18.dp),
-            shadowElevation = if (palette.isDark) 0.dp else 2.dp,
+            shadowElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.99f) 2.dp else 0.dp,
             border = null,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -780,7 +780,7 @@ private fun NotesGroupedCardSection(
         Surface(
             color = palette.cardBackground,
             shape = RoundedCornerShape(18.dp),
-            shadowElevation = if (palette.isDark) 0.dp else 2.dp,
+            shadowElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.99f) 2.dp else 0.dp,
             border = null,
             modifier = Modifier.fillMaxWidth()
         ) {

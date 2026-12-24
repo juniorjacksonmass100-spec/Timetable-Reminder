@@ -223,7 +223,7 @@ fun AdminResetsTab(
                         colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
                         border = null,
                         elevation = CardDefaults.cardElevation(
-                            defaultElevation = if (palette.isDark) 0.dp else 1.5.dp
+                            defaultElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.99f) 1.5.dp else 0.dp
                         ),
                         shape = RoundedCornerShape(AppRadii.md),
                         modifier = Modifier.fillMaxWidth()
@@ -265,6 +265,14 @@ fun AdminResetsTab(
                                 fontSize = 11.sp,
                                 color = palette.textSecondary
                             )
+                            if (row.whatsappNumber.isNotBlank() && row.whatsappNumber != row.phoneNumber) {
+                                Text(
+                                    text = "Active WhatsApp: ${row.whatsappNumber}",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color(0xFF1F9D55)
+                                )
+                            }
                             if (row.note.isNotBlank()) {
                                 Text(
                                     text = "\"${row.note}\"",
@@ -308,7 +316,7 @@ fun AdminResetsTab(
                                     onClick = {
                                         openStudentWhatsApp(
                                             context,
-                                            row.phoneNumber,
+                                            row.effectiveWhatsAppPhone,
                                             "Hello${if (row.fullNameHint.isNotBlank()) " ${row.fullNameHint}" else ""}, regarding your Timetable Reminder password reset request:"
                                         )
                                     },
@@ -450,7 +458,12 @@ fun AdminResetsTab(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Send this temporary password privately to ${reqRow.phoneNumber}:",
+                        text = buildString {
+                            append("Send this temporary password privately to WhatsApp: ${reqRow.effectiveWhatsAppPhone}")
+                            if (reqRow.effectiveWhatsAppPhone != reqRow.phoneNumber) {
+                                append("\n(Account phone: ${reqRow.phoneNumber})")
+                            }
+                        },
                         fontSize = 12.sp,
                         color = palette.textSecondary
                     )
@@ -495,7 +508,7 @@ fun AdminResetsTab(
                             Text("Copy", fontSize = 12.sp)
                         }
                         OutlinedButton(
-                            onClick = { openStudentSms(context, reqRow.phoneNumber, shareMsg) },
+                            onClick = { openStudentSms(context, reqRow.effectiveWhatsAppPhone, shareMsg) },
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
@@ -513,7 +526,7 @@ fun AdminResetsTab(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
                     modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
-                        openStudentWhatsApp(context, reqRow.phoneNumber, shareMsg)
+                        openStudentWhatsApp(context, reqRow.effectiveWhatsAppPhone, shareMsg)
                         resolvedHandover = null
                     }
                 ) {

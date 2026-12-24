@@ -216,7 +216,7 @@ fun StatusUpdatesQuickActionCard(
     Surface(
         color = palette.cardBackground,
         shape = RoundedCornerShape(AppRadii.md),
-        shadowElevation = if (palette.isDark) 0.dp else 2.dp,
+        shadowElevation = if (!palette.isDark && palette.cardBackground.alpha >= 0.99f) 2.dp else 0.dp,
         border = if (hasUnread) BorderStroke(1.dp, accentColor.copy(alpha = 0.55f)) else null,
         modifier = modifier
             .height(84.dp)
@@ -293,7 +293,7 @@ fun StatusUpdatesCategoryDialog(
         Surface(
             color = palette.surface,
             shape = RoundedCornerShape(AppRadii.xl),
-            shadowElevation = if (palette.isDark) 0.dp else 6.dp,
+            shadowElevation = if (!palette.isDark && palette.surface.alpha >= 0.99f) 6.dp else 0.dp,
             border = null,
             modifier = Modifier
                 .fillMaxWidth(0.92f)

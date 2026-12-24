@@ -146,4 +146,43 @@ class PhoneBackupCommunityTest {
         assertFalse(CommunityHubsRepository.isSafeCommunityUrl(""))
         assertFalse(CommunityHubsRepository.isSafeCommunityUrl(null))
     }
+
+    @Test
+    fun resetRequestUsesActiveWhatsAppNumberOrFallsBackToRegisteredPhone() {
+        val sameNumber = com.example.cloud.CloudPasswordResetRequestRow(
+            id = "1",
+            phoneNumber = "+255712345678",
+            whatsappNumber = "",
+            fullNameHint = "Asha",
+            universityHint = "IFM",
+            note = "",
+            status = "PENDING",
+            adminNote = "",
+            createdAtMillis = 0L,
+            resolvedAtMillis = null
+        )
+        assertEquals("+255712345678", sameNumber.effectiveWhatsAppPhone)
+
+        val separateWhatsApp = sameNumber.copy(whatsappNumber = "+255688111222")
+        assertEquals("+255688111222", separateWhatsApp.effectiveWhatsAppPhone)
+    }
+
+    @Test
+    fun allThirteenLightGlassCardsStayTranslucentSoShadowBleedGuardTriggers() {
+        com.example.ui.theme.AppThemeCatalog.allPresets.forEach { preset ->
+            val palette = com.example.ui.theme.AppThemeCatalog.resolvePalette(
+                selectedThemeId = preset.id,
+                category = com.example.ui.theme.TimeCategory.MORNING,
+                isDark = false,
+                isGlassMode = true,
+                legacyStyle = com.example.ui.theme.ThemeStyle.CLASSIC
+            )
+            // Any alpha < 0.99f triggers 0.dp shadow elevation across our cards (zero shadow bleed)
+            assertTrue(
+                "Expected ${preset.id} light glass cardBackground alpha < 0.99f, was ${palette.cardBackground.alpha}",
+                palette.cardBackground.alpha < 0.99f
+            )
+            assertEquals(androidx.compose.ui.graphics.Color.Transparent, palette.cardBorder)
+        }
+    }
 }

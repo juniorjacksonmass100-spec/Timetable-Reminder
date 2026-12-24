@@ -48,7 +48,6 @@ import com.example.ui.MainViewModel
 import com.example.ui.components.AnonymousFeedbackDialog
 import com.example.ui.components.CascadingProgramSelector
 import com.example.ui.components.ChangePasswordDialog
-import com.example.ui.components.CommunityHubsSheet
 import com.example.ui.components.DeveloperContactCard
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.LocalBottomNavPadding
@@ -93,7 +92,6 @@ fun SettingsScreen(
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
-    var showCommunityHubsSheet by remember { mutableStateOf(false) }
     var pendingRestoreBackup by remember { mutableStateOf<BackupJsonCodec.ParsedBackup?>(null) }
     var isBackupBusy by remember { mutableStateOf(false) }
     var reliability by remember { mutableStateOf(AlarmScheduler.getReliabilityStatus(context)) }
@@ -1033,62 +1031,6 @@ fun SettingsScreen(
                 }
             }
 
-            // 6a. Campus Community Hubs (WhatsApp & Telegram)
-            item(key = "campus_community_hubs_card") {
-                PremiumSurfaceCard(contentPadding = 18.dp) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Groups,
-                            contentDescription = null,
-                            tint = palette.primary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isSw) "Jumuiya za Vyuo (WhatsApp & Telegram)" else "Campus Community Hubs",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                text = if (isSw) {
-                                    "Jiunge na kituo cha matangazo WhatsApp, kikundi cha kusoma Telegram, au kuwa balozi wa chuo."
-                                } else {
-                                    "Join your campus WhatsApp channel, Telegram study group, or volunteer as a CR ambassador."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textSecondary
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = { showCommunityHubsSheet = true },
-                        shape = RoundedCornerShape(AppRadii.md),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("settings_open_community_hubs_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Forum,
-                            contentDescription = null,
-                            tint = palette.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isSw) "Fungua Jumuiya za Vyuo" else "Open Campus Hubs",
-                            color = palette.primary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-
             // 6b. Plan & Access (60-day grace period tracker, billing disabled until later)
             item(key = "plan_access_card") {
                 val planStatus = PlanEntitlementHelper.evaluate(profile)
@@ -1695,13 +1637,6 @@ fun SettingsScreen(
                     Text(strings.cancel, color = palette.textSecondary)
                 }
             }
-        )
-    }
-
-    if (showCommunityHubsSheet) {
-        CommunityHubsSheet(
-            currentUniversity = profile.university,
-            onDismiss = { showCommunityHubsSheet = false }
         )
     }
 }

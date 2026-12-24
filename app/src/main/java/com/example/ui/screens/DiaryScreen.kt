@@ -566,7 +566,7 @@ fun DiaryScreen(
                     color = journal.sheetBg,
                     border = BorderStroke(1.dp, journal.sheetBorder),
                     shape = RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp, topEnd = 22.dp, bottomEnd = 22.dp),
-                    shadowElevation = if (journal.isDark) 0.dp else 2.dp,
+                    shadowElevation = if (!journal.isDark && journal.sheetBg.alpha >= 0.99f) 2.dp else 0.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 24.dp)
@@ -1259,7 +1259,7 @@ private fun DiaryEntryCard(
         color = journal.sheetBg,
         border = BorderStroke(1.dp, journal.sheetBorder),
         shape = sheetShape,
-        shadowElevation = if (journal.isDark) 0.dp else 1.5.dp,
+        shadowElevation = if (!journal.isDark && journal.sheetBg.alpha >= 0.99f) 1.5.dp else 0.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("diary_entry_${entry.id}")
