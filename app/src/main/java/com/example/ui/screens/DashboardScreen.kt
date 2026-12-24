@@ -126,6 +126,7 @@ fun DashboardScreen(
     var showAppUpdatesDialog by remember { mutableStateOf(false) }
     var showStatusUpdatesDialog by remember { mutableStateOf(false) }
     var showAvatarChooserDialog by remember { mutableStateOf(false) }
+    var showCommunityHubsSheet by remember { mutableStateOf(false) }
     var showMessageAdminSheet by remember { mutableStateOf(false) }
     var showReportErrorDialog by remember { mutableStateOf(false) }
     var showFreeVenuesDialog by remember { mutableStateOf(false) }
@@ -1205,7 +1206,8 @@ fun DashboardScreen(
                         },
                         shape = RoundedCornerShape(AppRadii.md),
                         color = palette.cardBackground,
-                        border = BorderStroke(1.dp, palette.cardBorder),
+                        border = null,
+                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
@@ -1238,11 +1240,54 @@ fun DashboardScreen(
                     Surface(
                         onClick = {
                             showAvatarChooserDialog = false
+                            showCommunityHubsSheet = true
+                        },
+                        shape = RoundedCornerShape(AppRadii.md),
+                        color = palette.cardBackground,
+                        border = null,
+                        shadowElevation = 0.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .testTag("avatar_chooser_community_hubs_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Groups,
+                                contentDescription = null,
+                                tint = palette.primary
+                            )
+                            Column {
+                                Text(
+                                    text = if (isSw) "Jumuiya za Vyuo" else "Campus Community Hubs",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = if (isSw) {
+                                        "WhatsApp, kikundi cha Telegram na mabalozi"
+                                    } else {
+                                        "WhatsApp channel, Telegram group & ambassadors"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = {
+                            showAvatarChooserDialog = false
                             viewModel.navigateTo(AppScreen.PERSONALISATION)
                         },
                         shape = RoundedCornerShape(AppRadii.md),
                         color = palette.cardBackground,
-                        border = BorderStroke(1.dp, palette.cardBorder),
+                        border = null,
+                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
@@ -1279,7 +1324,8 @@ fun DashboardScreen(
                         },
                         shape = RoundedCornerShape(AppRadii.md),
                         color = palette.cardBackground,
-                        border = if (palette.isDark) BorderStroke(0.5.dp, palette.cardBorder.copy(alpha = 0.6f)) else null,
+                        border = null,
+                        shadowElevation = 0.dp,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 52.dp)
@@ -1324,6 +1370,13 @@ fun DashboardScreen(
         com.example.ui.components.MessageAdminBottomSheet(
             isSw = isSw,
             onDismiss = { showMessageAdminSheet = false }
+        )
+    }
+
+    if (showCommunityHubsSheet) {
+        com.example.ui.components.CommunityHubsSheet(
+            currentUniversity = profile.university,
+            onDismiss = { showCommunityHubsSheet = false }
         )
     }
 
