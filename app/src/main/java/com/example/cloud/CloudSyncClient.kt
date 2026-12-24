@@ -482,9 +482,10 @@ object CloudSyncClient {
                 "Cloud sync service is not configured yet. Please try again later."
             )
         }
-        val normalizedPhone = PhoneAuthHelper.normalizePhoneNumber(phoneNumber)
+        val normalizedPhone = PhoneAuthHelper.normalizeTanzanianMobile(phoneNumber)
             ?: return@withContext CloudAuthResult.Error(
-                "Please enter a valid phone number (e.g. 0712 345 678 or +255712345678)."
+                PhoneAuthHelper.tanzanianMobileValidationError(phoneNumber, isSw = false)
+                    ?: "Only Tanzanian mobile numbers (+255 6/7) are allowed for registration."
             )
         val authEmail = PhoneAuthHelper.toAuthEmail(normalizedPhone)
         try {

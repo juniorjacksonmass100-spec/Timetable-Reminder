@@ -54,6 +54,18 @@ private fun openStudentWhatsApp(context: Context, phoneE164: String, message: St
     }
 }
 
+private fun openStudentSms(context: Context, phoneE164: String, message: String) {
+    val uri = Uri.parse("smsto:${phoneE164.trim()}")
+    try {
+        context.startActivity(Intent(Intent.ACTION_SENDTO, uri).apply {
+            putExtra("sms_body", message)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
+    } catch (_: Exception) {
+        Toast.makeText(context, "Could not open SMS app.", Toast.LENGTH_SHORT).show()
+    }
+}
+
 private fun copyToClipboard(context: Context, label: String, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     cm?.setPrimaryClip(ClipData.newPlainText(label, text))
@@ -78,6 +90,7 @@ fun AdminResetsTab(
     var isLoading by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var statusFilter by remember { mutableStateOf("PENDING") }
+    var searchQuery by remember { mutableStateOf("") }
 
     var activeTarget by remember { mutableStateOf<CloudPasswordResetRequestRow?>(null) }
     var rejectTarget by remember { mutableStateOf<CloudPasswordResetRequestRow?>(null) }
@@ -106,11 +119,18 @@ fun AdminResetsTab(
         loadRequests()
     }
 
-    val filtered = remember(requests, statusFilter) {
-        when (statusFilter) {
+    val filtered = remember(requests, statusFilter, searchQuery) {
+        val byStatus = when (statusFilter) {
             "PENDING" -> requests.filter { it.status == "PENDING" }
             "RESOLVED" -> requests.filter { it.status != "PENDING" }
             else -> requests
+        }
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) byStatus else byStatus.filter { row ->
+            row.phoneNumber.lowercase().contains(q) ||
+                row.fullNameHint.lowercase().contains(q) ||
+                row.universityHint.lowercase().contains(q) ||
+                row.note.lowercase().contains(q)
         }
     }
 
@@ -141,6 +161,25 @@ fun AdminResetsTab(
                 Icon(Icons.Default.Refresh, contentDescription = "Refresh reset requests", tint = palette.primary)
             }
         }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search phone, name, or campus", fontSize = 12.sp) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Clear, contentDescription = "Clear search", modifier = Modifier.size(18.dp))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(AppRadii.md),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("admin_reset_search_input")
+        )
 
         if (isLoading && requests.isEmpty()) {
             Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
@@ -182,7 +221,10 @@ fun AdminResetsTab(
                     }
                     Card(
                         colors = CardDefaults.cardColors(containerColor = palette.cardBackground),
-                        border = BorderStroke(1.dp, if (isPending) AppStatusColors.Warning.copy(alpha = 0.45f) else palette.cardBorder),
+                        border = null,
+                        elevation = CardDefaults.cardElevation(
+                            defaultElevation = if (palette.isDark) 0.dp else 1.5.dp
+                        ),
                         shape = RoundedCornerShape(AppRadii.md),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -394,7 +436,12 @@ fun AdminResetsTab(
     val handover = resolvedHandover
     if (handover != null) {
         val (reqRow, tempPwd) = handover
-        val shareMsg = "Hello${if (reqRow.fullNameHint.isNotBlank()) " ${reqRow.fullNameHint}" else ""}, your Timetable Reminder password has been reset.\n\nTemporary password: $tempPwd\n\nPlease sign in and go to Settings → Change Password right away to set your own private password."
+        var useSwahiliMsg by remember(reqRow.id) { mutableStateOf(false) }
+        val shareMsg = if (useSwahiliMsg) {
+            "Habari${if (reqRow.fullNameHint.isNotBlank()) " ${reqRow.fullNameHint}" else ""}, neno lako la siri la Timetable Reminder limewekwa upya.\n\nNeno la siri la muda: $tempPwd\n\nTafadhali ingia kisha nenda Settings → Change Password mara moja uweke neno lako binafsi."
+        } else {
+            "Hello${if (reqRow.fullNameHint.isNotBlank()) " ${reqRow.fullNameHint}" else ""}, your Timetable Reminder password has been reset.\n\nTemporary password: $tempPwd\n\nPlease sign in and go to Settings → Change Password right away to set your own private password."
+        }
         AlertDialog(
             onDismissRequest = { resolvedHandover = null },
             containerColor = palette.surface,
@@ -407,6 +454,18 @@ fun AdminResetsTab(
                         fontSize = 12.sp,
                         color = palette.textSecondary
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !useSwahiliMsg,
+                            onClick = { useSwahiliMsg = false },
+                            label = { Text("English", fontSize = 11.sp) }
+                        )
+                        FilterChip(
+                            selected = useSwahiliMsg,
+                            onClick = { useSwahiliMsg = true },
+                            label = { Text("Kiswahili", fontSize = 11.sp) }
+                        )
+                    }
                     Surface(
                         color = palette.primaryContainer,
                         shape = RoundedCornerShape(AppRadii.sm),
@@ -420,19 +479,39 @@ fun AdminResetsTab(
                             modifier = Modifier.padding(14.dp)
                         )
                     }
-                    OutlinedButton(
-                        onClick = { copyToClipboard(context, "Temporary password", tempPwd) },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Copy Password")
+                        OutlinedButton(
+                            onClick = { copyToClipboard(context, "Temporary password", tempPwd) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("admin_reset_copy_pwd_btn")
+                        ) {
+                            Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Copy", fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { openStudentSms(context, reqRow.phoneNumber, shareMsg) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("admin_reset_send_sms_btn")
+                        ) {
+                            Icon(Icons.Default.Sms, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("SMS", fontSize = 12.sp)
+                        }
                     }
                 }
             },
             confirmButton = {
                 Button(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366)),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
                         openStudentWhatsApp(context, reqRow.phoneNumber, shareMsg)
                         resolvedHandover = null
@@ -442,7 +521,10 @@ fun AdminResetsTab(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { resolvedHandover = null }) {
+                TextButton(
+                    onClick = { resolvedHandover = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
                     Text("Close", color = palette.textSecondary)
                 }
             }

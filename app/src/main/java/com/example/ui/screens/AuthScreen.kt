@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PrivacyTip
@@ -297,15 +298,21 @@ fun AuthScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
 
+                    val tzPhoneError = if (phoneNumber.isNotBlank()) {
+                        com.example.cloud.PhoneAuthHelper.tanzanianMobileValidationError(phoneNumber, isSw)
+                    } else null
                     OutlinedTextField(
                         value = phoneNumber,
                         onValueChange = { phoneNumber = it },
                         label = { Text(strings.authPhoneLabel) },
-                        placeholder = { Text(if (isSw) "0712 345 678 au +255712345678" else "0712 345 678 or +255712345678") },
+                        placeholder = { Text(if (isSw) "0712 345 678 au +255 712 345 678" else "0712 345 678 or +255 712 345 678") },
+                        isError = tzPhoneError != null,
                         supportingText = {
                             Text(
-                                text = strings.authPhoneSupport,
-                                fontSize = 11.sp
+                                text = tzPhoneError ?: strings.authPhoneSupport,
+                                fontSize = 11.sp,
+                                color = if (tzPhoneError != null) AppStatusColors.Danger else palette.textSecondary,
+                                modifier = if (tzPhoneError != null) Modifier.testTag("auth_phone_error_text") else Modifier
                             )
                         },
                         leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
@@ -547,13 +554,42 @@ fun AuthScreen(
                             border = BorderStroke(1.dp, AppStatusColors.Danger.copy(alpha = 0.35f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = state.message,
-                                fontSize = 12.sp,
-                                color = AppStatusColors.Danger,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier.padding(12.dp)
-                            )
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = state.message,
+                                    fontSize = 12.sp,
+                                    color = AppStatusColors.Danger,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                if (!isCreateAccountMode) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    TextButton(
+                                        onClick = { showForgotPasswordDialog = true },
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("auth_error_forgot_password_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.LockReset,
+                                            contentDescription = null,
+                                            tint = palette.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isSw) {
+                                                "Umesahau neno la siri la zamani? Omba msaada bure"
+                                            } else {
+                                                "Forgot your old password? Request a free reset"
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.primary
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     is AuthUiState.Info -> {

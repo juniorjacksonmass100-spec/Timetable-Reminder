@@ -641,11 +641,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _authUiState.value = AuthUiState.Error("Please enter your full name.")
             return
         }
-        val normalizedPhone = com.example.cloud.PhoneAuthHelper.normalizePhoneNumber(phoneNumber)
+        val normalizedPhone = com.example.cloud.PhoneAuthHelper.normalizeTanzanianMobile(phoneNumber)
         if (normalizedPhone == null) {
-            _authUiState.value = AuthUiState.Error(
-                "Please enter a valid phone number (e.g. 0712 345 678 or +255712345678)."
-            )
+            val isSw = userProfile.value.language == "sw"
+            val msg = com.example.cloud.PhoneAuthHelper.tanzanianMobileValidationError(phoneNumber, isSw)
+                ?: "Please enter a valid Tanzanian mobile number (e.g. 0712 345 678 or +255 712 345 678)."
+            _authUiState.value = AuthUiState.Error(msg)
             return
         }
         if (password.length < 6) {
@@ -1838,6 +1839,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun exportJsonBackup(): String {
         return repository.exportDataToJson()
+    }
+
+    suspend fun restoreBackup(parsed: com.example.data.BackupJsonCodec.ParsedBackup): com.example.data.BackupJsonCodec.BackupPreview {
+        return repository.importDataFromJson(parsed)
     }
 
     fun refreshIfmCampusVenues(force: Boolean = false) {

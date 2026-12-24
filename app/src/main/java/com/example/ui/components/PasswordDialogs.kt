@@ -205,12 +205,48 @@ fun ForgotPasswordDialog(
                         border = BorderStroke(1.dp, AppStatusColors.Danger.copy(alpha = 0.35f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = errorMsg.orEmpty(),
-                            fontSize = 12.sp,
-                            color = AppStatusColors.Danger,
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.padding(10.dp)
-                        )
+                        ) {
+                            Text(
+                                text = errorMsg.orEmpty(),
+                                fontSize = 12.sp,
+                                color = AppStatusColors.Danger
+                            )
+                            if (isPhoneTab) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val cleanPhone = PhoneAuthHelper.normalizePhoneNumber(phoneInput) ?: phoneInput.trim()
+                                        val waText = buildString {
+                                            append("Hello Admin, I need help resetting my Timetable Reminder password.")
+                                            if (cleanPhone.isNotBlank()) append("\nPhone: $cleanPhone")
+                                            if (nameHint.isNotBlank()) append("\nName: ${nameHint.trim()}")
+                                            if (universityHint.isNotBlank()) append("\nUniversity: ${universityHint.trim()}")
+                                            if (noteInput.isNotBlank()) append("\nNote: ${noteInput.trim()}")
+                                        }
+                                        openDeveloperWhatsApp(context, waText)
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("forgot_error_whatsapp_admin_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ChatBubble,
+                                        contentDescription = null,
+                                        tint = Color(0xFF25D366),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isSw) "Tuma Ombi WhatsApp (Bure)" else "Send via WhatsApp (Free)",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

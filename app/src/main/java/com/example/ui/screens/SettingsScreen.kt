@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.BuildConfig
 import com.example.audio.SoundInfo
 import com.example.data.AppReleaseCatalog
+import com.example.data.BackupJsonCodec
 import com.example.data.PlanEntitlementHelper
 import com.example.data.PlanTier
 import com.example.i18n.LocalAppStrings
@@ -47,6 +48,7 @@ import com.example.ui.MainViewModel
 import com.example.ui.components.AnonymousFeedbackDialog
 import com.example.ui.components.CascadingProgramSelector
 import com.example.ui.components.ChangePasswordDialog
+import com.example.ui.components.CommunityHubsSheet
 import com.example.ui.components.DeveloperContactCard
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.LocalBottomNavPadding
@@ -91,6 +93,9 @@ fun SettingsScreen(
     var showFeedbackDialog by remember { mutableStateOf(false) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
+    var showCommunityHubsSheet by remember { mutableStateOf(false) }
+    var pendingRestoreBackup by remember { mutableStateOf<BackupJsonCodec.ParsedBackup?>(null) }
+    var isBackupBusy by remember { mutableStateOf(false) }
     var reliability by remember { mutableStateOf(AlarmScheduler.getReliabilityStatus(context)) }
     var fullScreenAlarmAllowed by remember { mutableStateOf(NotificationHelper.canUseFullScreenIntent(context)) }
 
@@ -145,6 +150,69 @@ fun SettingsScreen(
                 } else {
                     Toast.makeText(context, strings.remindersAudioImportFailed, Toast.LENGTH_LONG).show()
                 }
+            }
+        }
+    }
+
+    val backupExportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                isBackupBusy = true
+                runCatching {
+                    val json = viewModel.exportJsonBackup()
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(json.toByteArray(Charsets.UTF_8))
+                            out.flush()
+                        } ?: error("Could not open selected destination.")
+                    }
+                    json.length
+                }.onSuccess { bytes ->
+                    val msg = if (isSw) {
+                        "Faili ya nakala imehifadhiwa (${bytes} baiti)"
+                    } else {
+                        "Backup file saved (${bytes} bytes)"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                }.onFailure { err ->
+                    val msg = if (isSw) {
+                        "Imeshindwa kuhifadhi nakala: ${err.message ?: "jaribu tena"}"
+                    } else {
+                        "Could not save backup: ${err.message ?: "please try again"}"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                }
+                isBackupBusy = false
+            }
+        }
+    }
+
+    val backupImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                isBackupBusy = true
+                runCatching {
+                    val raw = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            input.bufferedReader(Charsets.UTF_8).readText()
+                        } ?: error("Could not read selected file.")
+                    }
+                    BackupJsonCodec.decode(raw).getOrThrow()
+                }.onSuccess { parsed ->
+                    pendingRestoreBackup = parsed
+                }.onFailure { err ->
+                    val msg = if (isSw) {
+                        "Faili si sahihi: ${err.message ?: "chagua faili ya JSON ya nakala"}"
+                    } else {
+                        "Invalid backup file: ${err.message ?: "choose a valid JSON backup"}"
+                    }
+                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                }
+                isBackupBusy = false
             }
         }
     }
@@ -880,7 +948,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 6. Offline Backup & Data Export
+            // 6. Offline Backup & Data Export / Restore (Zero-Permission SAF)
             item {
                 PremiumSurfaceCard(contentPadding = 18.dp) {
                     Text(
@@ -890,7 +958,11 @@ fun SettingsScreen(
                         color = palette.textPrimary
                     )
                     Text(
-                        text = strings.settingsBackupSub,
+                        text = if (isSw) {
+                            "Hifadhi nakala halisi ya faili (.json) yenye ratiba, kazi, mipangilio na shajara yako binafsi, au rejesha faili uliyohifadhi awali."
+                        } else {
+                            "Save a real .json backup file (timetables, assignments, settings & personal diary) or restore a saved copy anytime."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary,
                         modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
@@ -898,26 +970,119 @@ fun SettingsScreen(
 
                     GradientPrimaryButton(
                         onClick = {
-                            scope.launch {
-                                val json = viewModel.exportJsonBackup()
-                                val msg = if (isSw) "Nakala imehifadhiwa (${json.length} baiti)"
-                                else "Exported successfully (${json.length} bytes)"
-                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                            }
+                            val dateStamp = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                                .format(java.util.Date())
+                            backupExportLauncher.launch("studysync_backup_$dateStamp.json")
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        enabled = !isBackupBusy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_backup_save_button")
+                    ) {
+                        if (isBackupBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.FileDownload,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isSw) "Hifadhi Faili ya Nakala (.json)" else "Save Backup File (.json)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    OutlinedButton(
+                        onClick = {
+                            backupImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                        enabled = !isBackupBusy,
+                        shape = RoundedCornerShape(AppRadii.md),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_backup_restore_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.FileDownload,
+                            imageVector = Icons.Default.FileUpload,
                             contentDescription = null,
-                            tint = Color.White,
+                            tint = palette.primary,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = strings.settingsExportBackup,
+                            text = if (isSw) "Rejesha Nakala (.json)" else "Restore Backup (.json)",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = palette.primary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // 6a. Campus Community Hubs (WhatsApp & Telegram)
+            item(key = "campus_community_hubs_card") {
+                PremiumSurfaceCard(contentPadding = 18.dp) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Groups,
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isSw) "Jumuiya za Vyuo (WhatsApp & Telegram)" else "Campus Community Hubs",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = if (isSw) {
+                                    "Jiunge na kituo cha matangazo WhatsApp, kikundi cha kusoma Telegram, au kuwa balozi wa chuo."
+                                } else {
+                                    "Join your campus WhatsApp channel, Telegram study group, or volunteer as a CR ambassador."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = { showCommunityHubsSheet = true },
+                        shape = RoundedCornerShape(AppRadii.md),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_open_community_hubs_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Forum,
+                            contentDescription = null,
+                            tint = palette.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (isSw) "Fungua Jumuiya za Vyuo" else "Open Campus Hubs",
+                            color = palette.primary,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -1443,6 +1608,100 @@ fun SettingsScreen(
                     Text(strings.cancel, color = palette.textSecondary)
                 }
             }
+        )
+    }
+
+    val restoreCandidate = pendingRestoreBackup
+    if (restoreCandidate != null) {
+        val p = restoreCandidate.preview
+        AlertDialog(
+            onDismissRequest = { if (!isBackupBusy) pendingRestoreBackup = null },
+            containerColor = palette.surface,
+            shape = RoundedCornerShape(AppRadii.xl),
+            title = {
+                Text(
+                    text = if (isSw) "Rejesha Nakala?" else "Restore Backup?",
+                    fontWeight = FontWeight.Bold,
+                    color = palette.textPrimary
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (isSw) {
+                            "Faili ya nakala (v${p.version}) imepatikana. Vipengele vifuatavyo vitaunganishwa kwa usalama:"
+                        } else {
+                            "Backup file (v${p.version}) is valid. The following items will be safely merged:"
+                        },
+                        fontSize = 13.sp,
+                        color = palette.textSecondary
+                    )
+                    Text(
+                        text = if (isSw) {
+                            "• Vipindi vya ratiba: ${p.timetableCount}\n• Kazi/mitihani: ${p.assignmentCount}\n• Shajara binafsi: ${p.diaryCount}\n• Mipangilio ya arifa: ${if (p.hasSettings) "Ndiyo" else "Hapana"}"
+                        } else {
+                            "• Timetable sessions: ${p.timetableCount}\n• Assignments/exams: ${p.assignmentCount}\n• Personal diary entries: ${p.diaryCount}\n• Notification settings: ${if (p.hasSettings) "Included" else "None"}"
+                        },
+                        fontSize = 13.sp,
+                        color = palette.textPrimary,
+                        lineHeight = 20.sp
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !isBackupBusy,
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.primary),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_backup_confirm_restore_button"),
+                    onClick = {
+                        scope.launch {
+                            isBackupBusy = true
+                            runCatching {
+                                viewModel.restoreBackup(restoreCandidate)
+                            }.onSuccess { result ->
+                                pendingRestoreBackup = null
+                                val msg = if (isSw) {
+                                    "Imerejeshwa: vipindi ${result.timetableCount}, kazi ${result.assignmentCount}, shajara ${result.diaryCount}"
+                                } else {
+                                    "Restored: ${result.timetableCount} sessions, ${result.assignmentCount} assignments, ${result.diaryCount} diary entries"
+                                }
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }.onFailure { err ->
+                                Toast.makeText(
+                                    context,
+                                    err.message ?: "Restore failed.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                            isBackupBusy = false
+                        }
+                    }
+                ) {
+                    Text(
+                        text = if (isSw) "Rejesha Sasa" else "Restore Now",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingRestoreBackup = null },
+                    enabled = !isBackupBusy,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(strings.cancel, color = palette.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showCommunityHubsSheet) {
+        CommunityHubsSheet(
+            currentUniversity = profile.university,
+            onDismiss = { showCommunityHubsSheet = false }
         )
     }
 }

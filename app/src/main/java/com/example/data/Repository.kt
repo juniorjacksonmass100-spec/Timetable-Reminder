@@ -33,6 +33,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -1474,70 +1475,82 @@ class Repository(private val dao: AppDao, private val context: Context) {
         AlarmScheduler.rescheduleAll(context)
     }
 
-    // --- Local Backup & Export (JSON) ---
+    // --- Local Backup & Export (JSON v5, backwards-compatible with v4) ---
     suspend fun exportDataToJson(): String = withContext(Dispatchers.IO) {
         val profile = getUserProfileSync() ?: UserProfile()
         val timetables = dao.getAllTimetableItemsSync()
         val assignments = dao.getAllAssignmentsSync()
         val settings = dao.getAcademicSettingsSync() ?: AcademicNotificationSettings()
-
-        val root = JSONObject().apply {
-            put("version", 4)
-            put("timestamp", System.currentTimeMillis())
-            put("profile", JSONObject().apply {
-                put("name", profile.name)
-                put("university", profile.university)
-                put("campus", profile.campus)
-                put("course", profile.course)
-                put("yearLevel", profile.yearLevel)
-                put("stream", profile.stream)
-                put("groupName", profile.groupName)
-                put("themeMode", profile.themeMode)
-                put("reducedMotion", profile.reducedMotion)
-                put("defaultSoundKey", profile.defaultSoundKey)
-            })
-            val tArray = JSONArray()
-            timetables.forEach { item ->
-                tArray.put(JSONObject().apply {
-                    put("stream", item.stream)
-                    put("groupName", item.groupName)
-                    put("dayOfWeek", item.dayOfWeek)
-                    put("startTime", item.startTime)
-                    put("endTime", item.endTime)
-                    put("type", item.type)
-                    put("courseCode", item.courseCode)
-                    put("courseName", item.courseName)
-                    put("room", item.room)
-                    put("lecturer", item.lecturer)
-                    put("colorHex", item.colorHex)
-                })
-            }
-            put("timetables", tArray)
-            val aArray = JSONArray()
-            assignments.forEach { a ->
-                aArray.put(JSONObject().apply {
-                    put("title", a.title)
-                    put("courseCode", a.courseCode)
-                    put("courseName", a.courseName)
-                    put("lecturer", a.lecturer)
-                    put("dueDateTimeMillis", a.dueDateTimeMillis)
-                    put("notes", a.notes)
-                    put("isCompleted", a.isCompleted)
-                })
-            }
-            put("assignments", aArray)
-            put("settings", JSONObject().apply {
-                put("autoEnabled", settings.autoAcademicNotificationsEnabled)
-                put("notifyPrevEvening", settings.notifyPreviousEvening)
-                put("notifyDayMorning", settings.notifyDayMorning)
-                put("notify1Hour", settings.notifyOneHourBefore)
-                put("notify30Min", settings.notifyThirtyMinBefore)
-                put("notifyAtStart", settings.notifyAtStartTime)
-                put("notifyAfterLectureEnd", settings.notifyAfterLectureEnd)
-            })
-        }
-        root.toString(2)
+        val diaryEntries = dao.getAllDiaryEntries().first()
+        BackupJsonCodec.encode(
+            profile = profile,
+            timetables = timetables,
+            assignments = assignments,
+            settings = settings,
+            diaryEntries = diaryEntries
+        )
     }
+
+    suspend fun importDataFromJson(parsed: BackupJsonCodec.ParsedBackup): BackupJsonCodec.BackupPreview =
+        withContext(Dispatchers.IO) {
+            // Merge timetables safely without duplicating identical slots
+            val existingTimetables = dao.getAllTimetableItemsSync()
+            val existingKeys = existingTimetables.map {
+                "${it.dayOfWeek}|${it.startTime}|${it.endTime}|${it.courseCode.lowercase()}|${it.courseName.lowercase()}"
+            }.toMutableSet()
+            var addedTimetables = 0
+            val newTimetables = parsed.timetables.filter { item ->
+                val key = "${item.dayOfWeek}|${item.startTime}|${item.endTime}|${item.courseCode.lowercase()}|${item.courseName.lowercase()}"
+                if (existingKeys.add(key)) {
+                    addedTimetables++
+                    true
+                } else false
+            }
+            if (newTimetables.isNotEmpty()) {
+                dao.insertTimetableItems(newTimetables)
+            }
+
+            // Merge assignments safely without duplicating identical title + due time
+            val existingAssignments = dao.getAllAssignmentsSync()
+            val existingAssignKeys = existingAssignments.map {
+                "${it.title.trim().lowercase()}|${it.dueDateTimeMillis}"
+            }.toMutableSet()
+            var addedAssignments = 0
+            parsed.assignments.forEach { a ->
+                val key = "${a.title.trim().lowercase()}|${a.dueDateTimeMillis}"
+                if (existingAssignKeys.add(key)) {
+                    dao.insertAssignment(a)
+                    addedAssignments++
+                }
+            }
+
+            // Upsert device-only diary entries by stable ID
+            parsed.diaryEntries.forEach { entry ->
+                dao.upsertDiaryEntry(entry)
+            }
+
+            // Restore academic notification toggles if present
+            parsed.settingsPatch?.let { patch ->
+                val current = dao.getAcademicSettingsSync() ?: AcademicNotificationSettings()
+                dao.saveAcademicSettings(
+                    current.copy(
+                        autoAcademicNotificationsEnabled = patch.autoEnabled,
+                        notifyPreviousEvening = patch.notifyPrevEvening,
+                        notifyDayMorning = patch.notifyDayMorning,
+                        notifyOneHourBefore = patch.notify1Hour,
+                        notifyThirtyMinBefore = patch.notify30Min,
+                        notifyAtStartTime = patch.notifyAtStart,
+                        notifyAfterLectureEnd = patch.notifyAfterLectureEnd
+                    )
+                )
+            }
+
+            AlarmScheduler.rescheduleAll(context)
+            parsed.preview.copy(
+                timetableCount = addedTimetables,
+                assignmentCount = addedAssignments
+            )
+        }
 
     // --- Daily App Visit Streak & Cloud Sync ---
     suspend fun recordAndSyncDailyAppVisit(): StreakVisitOutcome? = withContext(Dispatchers.IO) {
