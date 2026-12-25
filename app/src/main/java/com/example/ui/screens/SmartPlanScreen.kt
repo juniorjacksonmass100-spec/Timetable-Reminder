@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -14,33 +19,40 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.AcademicPrefs
 import com.example.data.ScheduleStateHelper
-import com.example.domain.HabitStatsHelper
-import com.example.domain.SmartCompanionEngine
-import com.example.domain.SmartSuggestion
-import com.example.domain.SmartSuggestionKind
+import com.example.data.SmartPlanPrefs
+import com.example.domain.*
 import com.example.i18n.LocalAppStrings
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.components.ScreenBackHeader
+import com.example.ui.components.SmartPlanGoldTokens
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.AppStatusColors
+import com.example.ui.theme.LocalDevicePerformance
 import com.example.ui.theme.LocalTimeThemePalette
+import kotlinx.coroutines.delay
+import java.util.UUID
 
 @Composable
 fun SmartPlanScreen(
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
+    val perf = LocalDevicePerformance.current
     val isSw = strings.languageCode == "sw"
 
+    val profile by viewModel.userProfile.collectAsStateWithLifecycle()
     val timetables by viewModel.allTimetables.collectAsStateWithLifecycle()
     val assignments by viewModel.allAssignments.collectAsStateWithLifecycle()
     val habits by viewModel.allHabits.collectAsStateWithLifecycle()
@@ -49,6 +61,25 @@ fun SmartPlanScreen(
     val focusSessions by viewModel.allFocusSessions.collectAsStateWithLifecycle()
     val routineLogs by viewModel.allRoutineLogs.collectAsStateWithLifecycle()
     val smartPrefs by viewModel.smartPreferences.collectAsStateWithLifecycle()
+
+    // Reactive local config & marks refresh
+    var thresholds by remember { mutableStateOf(SmartPlanPrefs.loadThresholds(context)) }
+    var manualOverrides by remember { mutableStateOf(SmartPlanPrefs.loadManualOverrides(context)) }
+    var objectives by remember { mutableStateOf(SmartPlanPrefs.loadObjectivesForToday(context)) }
+    var showThresholdDialog by remember { mutableStateOf(false) }
+    var editingOverrideSubject by remember { mutableStateOf<SubjectPerformanceProfile?>(null) }
+
+    val semesters = remember(context, profile.stream) { AcademicPrefs.loadSemesters(context) }
+    val courseworkRecords = remember(context, profile.stream) { AcademicPrefs.loadCourseworkRecords(context) }
+    val estimatorSubjects = remember(context, profile.stream) { AcademicPrefs.loadEstimatorSubjects(context) }
+
+    val todayKey = remember { HabitStatsHelper.todayDateKey() }
+    val isoDay = remember { HabitStatsHelper.isoDayOfWeek(System.currentTimeMillis()) }
+    val todayClasses = remember(timetables, isoDay) {
+        ScheduleStateHelper.filterUpcomingTimetables(timetables)
+            .filter { it.isEnabled && it.dayOfWeek == isoDay }
+            .sortedBy { it.startTime }
+    }
 
     val snapshot = remember(
         timetables,
@@ -75,6 +106,108 @@ fun SmartPlanScreen(
         )
     }
 
+    val analysis = remember(
+        semesters,
+        courseworkRecords,
+        estimatorSubjects,
+        assignments,
+        todayClasses,
+        snapshot.freeStudyWindows,
+        thresholds,
+        manualOverrides
+    ) {
+        SubjectPerformanceEngine.analyze(
+            semesters = semesters,
+            standaloneCoursework = courseworkRecords,
+            estimatorSubjects = estimatorSubjects,
+            assignments = assignments,
+            todayClasses = todayClasses,
+            freeStudyWindows = snapshot.freeStudyWindows,
+            thresholds = thresholds,
+            manualOverrides = manualOverrides
+        )
+    }
+
+    // Auto-seed real daily objectives once per day when empty (derived strictly from user data)
+    LaunchedEffect(analysis.profiles.size, assignments.size) {
+        if (objectives.isEmpty()) {
+            val seeded = buildList {
+                analysis.profiles.filter { it.needsExtraRevision }.take(2).forEach { p ->
+                    add(
+                        SmartDailyObjective(
+                            id = "auto_${p.subjectKey}",
+                            title = if (isSw) {
+                                "Rudia ${p.displayTitle} (${p.recommendedMinutes} dk)"
+                            } else {
+                                "Revise ${p.displayTitle} (${p.recommendedMinutes} min)"
+                            },
+                            subjectKey = p.subjectKey,
+                            isCompleted = false,
+                            isAutoGenerated = true
+                        )
+                    )
+                }
+                val urgentTask = assignments
+                    .filter { !it.isCompleted && it.dueDateTimeMillis >= System.currentTimeMillis() - 3_600_000L }
+                    .minByOrNull { it.dueDateTimeMillis }
+                if (urgentTask != null) {
+                    add(
+                        SmartDailyObjective(
+                            id = "auto_task_${urgentTask.id}",
+                            title = if (isSw) "Endelea na: ${urgentTask.title}" else "Progress on: ${urgentTask.title}",
+                            subjectKey = null,
+                            isCompleted = false,
+                            isAutoGenerated = true
+                        )
+                    )
+                }
+            }
+            if (seeded.isNotEmpty()) {
+                objectives = seeded
+                SmartPlanPrefs.saveObjectivesForToday(context, seeded)
+            }
+        }
+    }
+
+    val focusMinutesToday = remember(focusSessions, todayKey) {
+        focusSessions
+            .filter { HabitStatsHelper.todayDateKey(it.completedAtMillis) == todayKey }
+            .sumOf { it.durationMinutes }
+    }
+
+    // Progressive reveal sequence (lightweight, non-blocking, respects reduced motion)
+    val animateReveal = !profile.reducedMotion && !perf.isLowEndDevice
+    var stage by remember { mutableIntStateOf(if (animateReveal) 0 else 4) }
+    LaunchedEffect(animateReveal) {
+        if (!animateReveal) {
+            stage = 4
+            return@LaunchedEffect
+        }
+        stage = 1
+        delay(80L)
+        stage = 2
+        delay(90L)
+        stage = 3
+        delay(90L)
+        stage = 4
+    }
+
+    val peakLabel = snapshot.learnedPeakHour?.let { hr ->
+        "${strings.smartPeakHourLabel}: ${HabitStatsHelper.formatHourLabel(hr)}"
+    } ?: strings.smartPeakHourLearning
+
+    val heroSubtitle = when {
+        analysis.weakCount > 0 && isSw ->
+            "Masomo ${analysis.weakCount} yanahitaji kipaumbele cha juu leo."
+        analysis.weakCount > 0 ->
+            "${analysis.weakCount} weak subject(s) prioritized in today's plan."
+        analysis.needsAttentionCount > 0 && isSw ->
+            "Masomo ${analysis.needsAttentionCount} yanahitaji mazoezi ya karibu."
+        analysis.needsAttentionCount > 0 ->
+            "${analysis.needsAttentionCount} subject(s) flagged for extra review."
+        else -> snapshot.nextActivitySubtitle
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -88,7 +221,7 @@ fun SmartPlanScreen(
                 .align(Alignment.TopCenter)
                 .padding(horizontal = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
-            contentPadding = PaddingValues(bottom = 110.dp)
+            contentPadding = PaddingValues(bottom = 112.dp)
         ) {
             item(key = "header") {
                 ScreenBackHeader(
@@ -118,175 +251,278 @@ fun SmartPlanScreen(
                 )
             }
 
-            // 1. Predicted Next Activity + Learned Peak Hour Hero Card
-            item(key = "next_activity") {
-                Surface(
-                    color = palette.surface,
-                    shape = RoundedCornerShape(AppRadii.lg),
-                    border = null,
-                    shadowElevation = if (!palette.isDark && palette.surface.alpha >= 0.99f) 1.dp else 0.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = strings.smartNextActivityLabel,
-                                    tint = palette.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Text(
-                                text = strings.smartNextActivityLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = palette.primary
-                            )
-                        }
+            // Hero Golden Petal Orb Card
+            item(key = "hero_orb_card") {
+                ProgressiveSection(visible = stage >= 1, animate = animateReveal) {
+                    SmartPlanHeroOrbCard(
+                        analysis = analysis,
+                        headline = snapshot.nextActivityHeadline,
+                        subtitle = heroSubtitle,
+                        peakHourLabel = peakLabel,
+                        isSw = isSw,
+                        reducedMotion = profile.reducedMotion,
+                        onOpenThresholds = { showThresholdDialog = true }
+                    )
+                }
+            }
 
+            // 1. Today's Study Schedule (prioritized blocks matched to open windows)
+            item(key = "study_schedule_section") {
+                ProgressiveSection(visible = stage >= 2, animate = animateReveal) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = snapshot.nextActivityHeadline,
-                            style = MaterialTheme.typography.titleLarge,
+                            text = if (isSw) "Ratiba ya Leo ya Kujisomea" else "Today's Study Schedule",
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = palette.textPrimary
                         )
-                        Text(
-                            text = snapshot.nextActivitySubtitle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textSecondary
-                        )
-
-                        HorizontalDivider(color = palette.cardBorder)
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Bolt,
-                                contentDescription = strings.smartPeakHourLabel,
-                                tint = AppStatusColors.Success,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = snapshot.learnedPeakHour?.let { hr ->
-                                    "${strings.smartPeakHourLabel}: ${HabitStatsHelper.formatHourLabel(hr)}"
-                                } ?: strings.smartPeakHourLearning,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = if (snapshot.learnedPeakHour != null) palette.textPrimary else palette.textSecondary
-                            )
+                        if (analysis.studyBlocks.isNotEmpty()) {
+                            analysis.studyBlocks.forEach { block ->
+                                val accent = statusAccentColor(block.status)
+                                Surface(
+                                    onClick = { viewModel.navigateTo(AppScreen.FOCUS) },
+                                    color = palette.surface,
+                                    shape = RoundedCornerShape(AppRadii.md),
+                                    border = BorderStroke(1.dp, palette.cardBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 56.dp)
+                                        .testTag("smart_block_${block.subjectKey}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(accent.copy(alpha = 0.14f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Timer,
+                                                contentDescription = null,
+                                                tint = accent,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = block.title,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            val timeText = if (block.startTime != null && block.endTime != null) {
+                                                "${block.startTime}–${block.endTime} • "
+                                            } else ""
+                                            Text(
+                                                text = "$timeText${block.durationMinutes} min • ${if (isSw) block.reasonSw else block.reasonEn}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = palette.textSecondary,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        FilledTonalButton(
+                                            onClick = { viewModel.navigateTo(AppScreen.FOCUS) },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Text(strings.smartOpen)
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (snapshot.freeStudyWindows.isNotEmpty()) {
+                            snapshot.freeStudyWindows.forEach { window ->
+                                Surface(
+                                    onClick = { viewModel.navigateTo(AppScreen.FOCUS) },
+                                    color = palette.surface,
+                                    shape = RoundedCornerShape(AppRadii.md),
+                                    border = BorderStroke(1.dp, palette.cardBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 56.dp)
+                                        .testTag("smart_window_${window.startTime}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(AppStatusColors.Success.copy(alpha = 0.14f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Timer,
+                                                contentDescription = strings.smartStudyWindowsTitle,
+                                                tint = AppStatusColors.Success,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${window.startTime} – ${window.endTime}",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.textPrimary
+                                            )
+                                            Text(
+                                                text = if (isSw) "Dakika ${window.durationMinutes} wazi" else "${window.durationMinutes} min available",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = palette.textSecondary
+                                            )
+                                        }
+                                        FilledTonalButton(
+                                            onClick = { viewModel.navigateTo(AppScreen.FOCUS) },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Text(strings.smartOpen)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                color = palette.surface,
+                                shape = RoundedCornerShape(AppRadii.md),
+                                border = BorderStroke(1.dp, palette.cardBorder),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = strings.smartNoWindows,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textSecondary,
+                                    modifier = Modifier.padding(16.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // 2. Free Study Windows
-            item(key = "study_windows_title") {
-                Text(
-                    text = strings.smartStudyWindowsTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textPrimary
-                )
+            // 2. Priority Subjects & Weak-Subject Recommendations
+            item(key = "priority_subjects_header") {
+                ProgressiveSection(visible = stage >= 2, animate = animateReveal) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isSw) "Masomo ya Kipaumbele" else "Priority Subjects",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.textPrimary
+                        )
+                        TextButton(
+                            onClick = { viewModel.navigateTo(AppScreen.GPA_TRACKER) },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text(if (isSw) "Alama Zangu" else "Edit Marks")
+                        }
+                    }
+                }
             }
 
-            if (snapshot.freeStudyWindows.isEmpty()) {
-                item(key = "study_windows_empty") {
+            if (analysis.profiles.isEmpty()) {
+                item(key = "priority_subjects_empty") {
                     Surface(
                         color = palette.surface,
                         shape = RoundedCornerShape(AppRadii.md),
-                        border = BorderStroke(1.dp, palette.cardBorder),
+                        border = BorderStroke(1.dp, SmartPlanGoldTokens.MetallicGold.copy(alpha = 0.25f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = strings.smartNoWindows,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textSecondary,
-                            modifier = Modifier.padding(16.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = if (isSw) {
+                                    "Ongeza alama zako halisi kwenye kipengele cha Marks ili Smart Plan itambue masomo yanayohitaji marudio zaidi."
+                                } else {
+                                    "Enter your real coursework or exam marks in Marks so Smart Plan can identify weak subjects and build a weighted revision plan."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textSecondary
+                            )
+                            Button(
+                                onClick = { viewModel.navigateTo(AppScreen.GPA_TRACKER) },
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Text(if (isSw) "Fungua Marks" else "Open Marks")
+                            }
+                        }
                     }
                 }
             } else {
-                items(snapshot.freeStudyWindows, key = { "win_${it.startTime}_${it.endTime}" }) { window ->
-                    Surface(
-                        onClick = { viewModel.navigateTo(AppScreen.FOCUS) },
-                        color = palette.surface,
-                        shape = RoundedCornerShape(AppRadii.md),
-                        border = BorderStroke(1.dp, palette.cardBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .testTag("smart_window_${window.startTime}")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(AppStatusColors.Success.copy(alpha = 0.14f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Timer,
-                                    contentDescription = strings.smartStudyWindowsTitle,
-                                    tint = AppStatusColors.Success,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${window.startTime} – ${window.endTime}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.textPrimary
-                                )
-                                Text(
-                                    text = if (isSw) "Dakika ${window.durationMinutes} wazi" else "${window.durationMinutes} min available",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = palette.textSecondary
-                                )
-                            }
-                            FilledTonalButton(
-                                onClick = { viewModel.navigateTo(AppScreen.FOCUS) },
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("smart_focus_btn_${window.startTime}")
-                            ) {
-                                Text(text = strings.smartOpen)
-                            }
-                        }
+                items(analysis.profiles, key = { "subj_${it.subjectKey}" }) { subj ->
+                    ProgressiveSection(visible = stage >= 3, animate = animateReveal) {
+                        PrioritySubjectCard(
+                            profile = subj,
+                            isSw = isSw,
+                            onAdjust = { editingOverrideSubject = subj },
+                            onStartFocus = { viewModel.navigateTo(AppScreen.FOCUS) }
+                        )
                     }
                 }
             }
 
-            // 3. Top Ranked Smart Suggestions
+            // 3. Revision Progress & Daily Academic Objectives
+            item(key = "revision_progress_card") {
+                ProgressiveSection(visible = stage >= 3, animate = animateReveal) {
+                    RevisionProgressObjectivesCard(
+                        focusMinutesToday = focusMinutesToday,
+                        targetMinutes = analysis.totalRecommendedMinutes.coerceAtLeast(60),
+                        objectives = objectives,
+                        isSw = isSw,
+                        onToggleObjective = { id ->
+                            val updated = objectives.map { if (it.id == id) it.copy(isCompleted = !it.isCompleted) else it }
+                            objectives = updated
+                            SmartPlanPrefs.saveObjectivesForToday(context, updated)
+                        },
+                        onDeleteObjective = { id ->
+                            val updated = objectives.filterNot { it.id == id }
+                            objectives = updated
+                            SmartPlanPrefs.saveObjectivesForToday(context, updated)
+                        },
+                        onAddObjective = { title ->
+                            val updated = objectives + SmartDailyObjective(
+                                id = UUID.randomUUID().toString(),
+                                title = title,
+                                subjectKey = null,
+                                isCompleted = false,
+                                isAutoGenerated = false
+                            )
+                            objectives = updated
+                            SmartPlanPrefs.saveObjectivesForToday(context, updated)
+                        }
+                    )
+                }
+            }
+
+            // 4. Upcoming Academic Activities (Top Smart Suggestions)
             item(key = "suggestions_title") {
-                Text(
-                    text = strings.smartSuggestionsTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textPrimary
-                )
+                ProgressiveSection(visible = stage >= 4, animate = animateReveal) {
+                    Text(
+                        text = if (isSw) "Shughuli Zijazo" else "Upcoming Academic Activities",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.textPrimary
+                    )
+                }
             }
 
             if (snapshot.suggestions.isEmpty()) {
@@ -327,7 +563,7 @@ fun SmartPlanScreen(
                 }
             }
 
-            // 4. Morning Plan & Evening Summary Previews
+            // 5. Morning & Evening Summaries
             item(key = "summaries") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SummaryPreviewCard(
@@ -345,7 +581,7 @@ fun SmartPlanScreen(
                 }
             }
 
-            // 5. Smart Daily Notifications Toggle
+            // 6. Smart Daily Notifications Toggle
             item(key = "notifications_toggle") {
                 Surface(
                     color = palette.surface,
@@ -389,6 +625,61 @@ fun SmartPlanScreen(
                     }
                 }
             }
+        }
+    }
+
+    if (showThresholdDialog) {
+        ThresholdSettingsDialog(
+            initial = thresholds,
+            isSw = isSw,
+            onDismiss = { showThresholdDialog = false },
+            onSave = { updated ->
+                thresholds = updated.sanitized()
+                SmartPlanPrefs.saveThresholds(context, thresholds)
+                showThresholdDialog = false
+            }
+        )
+    }
+
+    editingOverrideSubject?.let { subj ->
+        ManualOverrideDialog(
+            profile = subj,
+            current = manualOverrides[subj.subjectKey],
+            isSw = isSw,
+            onDismiss = { editingOverrideSubject = null },
+            onSave = { updated ->
+                val mutable = manualOverrides.toMutableMap()
+                if (updated == null) {
+                    mutable.remove(subj.subjectKey)
+                } else {
+                    mutable[subj.subjectKey] = updated
+                }
+                manualOverrides = mutable
+                SmartPlanPrefs.saveManualOverrides(context, mutable)
+                editingOverrideSubject = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun ProgressiveSection(
+    visible: Boolean,
+    animate: Boolean,
+    content: @Composable () -> Unit
+) {
+    if (!animate) {
+        content()
+    } else {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                slideInVertically(
+                    initialOffsetY = { 24 },
+                    animationSpec = tween(280, easing = FastOutSlowInEasing)
+                )
+        ) {
+            content()
         }
     }
 }

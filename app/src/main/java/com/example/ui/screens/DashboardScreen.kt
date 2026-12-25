@@ -52,9 +52,14 @@ import com.example.ui.MainViewModel
 import com.example.ui.components.AppUpdatesDialog
 import com.example.ui.components.CampusNewsBottomSheet
 import com.example.ui.components.CascadingProgramSelector
+import com.example.data.AcademicPrefs
+import com.example.data.SmartPlanPrefs
+import com.example.domain.SubjectPerformanceEngine
+import com.example.ui.components.DashboardSmartPlanCard
 import com.example.ui.components.EditorialScrimMode
-import com.example.ui.components.EndOfDayCompanion
 import com.example.ui.components.FreeVenuesDialog
+import com.example.ui.components.SmartPlanIconButton
+import androidx.compose.ui.geometry.Offset
 import com.example.ui.components.LocalBottomNavPadding
 import com.example.ui.components.NewsTickerBanner
 import com.example.ui.components.PremiumEmptyStateCard
@@ -287,6 +292,44 @@ fun DashboardScreen(
         strings.groupLabel(profile.groupName.removePrefix("G"))
     }
 
+    // Once-only first sign-in animation flag specifically for the Smart Plan icon (scoped per account)
+    val smartPlanAccountKey = remember(profile.email, profile.phoneNumber, profile.name) {
+        profile.email.ifBlank { profile.phoneNumber.ifBlank { profile.name.ifBlank { "default_local" } } }
+    }
+    var shouldPlaySmartPlanIntro by remember(smartPlanAccountKey, profile.isLoggedIn) {
+        mutableStateOf(
+            profile.isLoggedIn && SmartPlanPrefs.shouldPlayFirstSignInIntro(context, smartPlanAccountKey)
+        )
+    }
+
+    // Real weak-subject contextual hint sourced strictly from actual marks (null when none confirmed)
+    val weakSubjectHint = remember(assignments, isSw, context) {
+        runCatching {
+            val sems = AcademicPrefs.loadSemesters(context)
+            val cw = AcademicPrefs.loadCourseworkRecords(context)
+            val est = AcademicPrefs.loadEstimatorSubjects(context)
+            val thr = SmartPlanPrefs.loadThresholds(context)
+            val analysis = SubjectPerformanceEngine.analyze(
+                semesters = sems,
+                standaloneCoursework = cw,
+                estimatorSubjects = est,
+                assignments = assignments,
+                thresholds = thr
+            )
+            val top = analysis.highestPriority
+            if (top != null && top.needsExtraRevision) {
+                val pct = top.weightedAveragePercent?.let { "${it.toInt()}%" } ?: ""
+                if (isSw) {
+                    "Kipaumbele: ${top.displayTitle}${if (pct.isNotEmpty()) " ($pct)" else ""}. Fungua Smart Plan kuona mpango wako."
+                } else {
+                    "Focus on ${top.displayTitle}${if (pct.isNotEmpty()) " ($pct)" else ""} — your revision plan is ready."
+                }
+            } else {
+                null
+            }
+        }.getOrNull()
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -476,7 +519,23 @@ fun DashboardScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    SmartPlanIconButton(
+                        shouldPlayEntrance = shouldPlaySmartPlanIntro,
+                        reducedMotion = profile.reducedMotion,
+                        contentDescriptionLabel = strings.smartPlanTitle,
+                        onEntranceStarted = {
+                            SmartPlanPrefs.markFirstSignInIntroPlayed(context, smartPlanAccountKey)
+                            shouldPlaySmartPlanIntro = false
+                        },
+                        onClick = { origin ->
+                            dashHaptics.click()
+                            viewModel.openSmartPlanWithPortal(origin.x, origin.y)
+                        }
+                    )
+
+                    Spacer(modifier = Modifier.width(2.dp))
 
                     Box {
                         Surface(
@@ -513,7 +572,7 @@ fun DashboardScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
 
                     Surface(
                         color = palette.cardBackground,
@@ -763,6 +822,12 @@ fun DashboardScreen(
                             heroState = heroState,
                             displayName = displayName,
                             reducedMotion = profile.reducedMotion,
+                            weakSubjectHint = weakSubjectHint,
+                            isSw = isSw,
+                            onOpenSmartPlan = { origin ->
+                                dashHaptics.click()
+                                viewModel.openSmartPlanWithPortal(origin.x, origin.y)
+                            },
                             modifier = Modifier.weight(1.2f)
                         )
                         Column(
@@ -818,7 +883,13 @@ fun DashboardScreen(
                     DashboardHeroPanel(
                         heroState = heroState,
                         displayName = displayName,
-                        reducedMotion = profile.reducedMotion
+                        reducedMotion = profile.reducedMotion,
+                        weakSubjectHint = weakSubjectHint,
+                        isSw = isSw,
+                        onOpenSmartPlan = { origin ->
+                            dashHaptics.click()
+                            viewModel.openSmartPlanWithPortal(origin.x, origin.y)
+                        }
                     )
                 }
 
@@ -1437,19 +1508,22 @@ private fun DashboardHeroPanel(
     heroState: HeroScheduleState,
     displayName: String,
     reducedMotion: Boolean,
+    weakSubjectHint: String?,
+    isSw: Boolean,
+    onOpenSmartPlan: (Offset) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTimeThemePalette.current
     val strings = LocalAppStrings.current
 
-    PremiumHeroPanel(
-        modifier = modifier.testTag("card_next_up"),
-        backgroundImageRes = R.drawable.img_card_lecture_hall,
-        scrimMode = EditorialScrimMode.LEFT_TO_RIGHT,
-        contentPadding = 20.dp
-    ) {
-        when (heroState) {
-            is HeroScheduleState.UpcomingOrActive -> {
+    when (heroState) {
+        is HeroScheduleState.UpcomingOrActive -> {
+            PremiumHeroPanel(
+                modifier = modifier.testTag("card_next_up"),
+                backgroundImageRes = R.drawable.img_card_lecture_hall,
+                scrimMode = EditorialScrimMode.LEFT_TO_RIGHT,
+                contentPadding = 20.dp
+            ) {
                 val currentNext = heroState.item
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1536,120 +1610,48 @@ private fun DashboardHeroPanel(
                     )
                 }
             }
+        }
 
-            is HeroScheduleState.AllDoneForToday -> {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        StatusPill(
-                            text = strings.cardAllDoneToday,
-                            accentColor = AppStatusColors.Success,
-                            filled = true,
-                            contentColor = Color.White
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = strings.wellDoneToday(displayName),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.onEditorialPrimary
-                        )
-                        Text(
-                            text = strings.allDoneBody(heroState.completedTodayCount),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.onEditorialSecondary,
-                            lineHeight = 19.sp,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    EndOfDayCompanion(
-                        reducedMotion = reducedMotion,
-                        size = 86.dp
-                    )
-                }
-
-                heroState.nextDayFirstClass?.let { nextUp ->
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Surface(
-                        color = palette.editorialSurfaceDeep.copy(alpha = 0.72f),
-                        shape = RoundedCornerShape(AppRadii.sm),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = strings.nextScheduledLine(
-                                localizedDayName(heroState.nextScheduledDayName.orEmpty(), strings),
-                                nextUp.startTime,
-                                nextUp.courseName
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.onEditorialPrimary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                }
+        is HeroScheduleState.AllDoneForToday -> {
+            val nextLine = heroState.nextDayFirstClass?.let { nextUp ->
+                strings.nextScheduledLine(
+                    localizedDayName(heroState.nextScheduledDayName.orEmpty(), strings),
+                    nextUp.startTime,
+                    nextUp.courseName
+                )
             }
+            DashboardSmartPlanCard(
+                displayName = displayName,
+                isFreeDay = false,
+                completedTodayCount = heroState.completedTodayCount,
+                nextDayLine = nextLine,
+                weakSubjectHint = weakSubjectHint,
+                isSw = isSw,
+                reducedMotion = reducedMotion,
+                onOpenSmartPlan = onOpenSmartPlan,
+                modifier = modifier
+            )
+        }
 
-            is HeroScheduleState.NoClassesToday -> {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        StatusPill(
-                            text = strings.freeDayBadge,
-                            accentColor = palette.editorialAccent,
-                            filled = true,
-                            contentColor = palette.onEditorialAccent
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = strings.freeDayHeadline,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.onEditorialPrimary
-                        )
-                        Text(
-                            text = strings.freeDaySubBody,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.onEditorialSecondary,
-                            modifier = Modifier.padding(top = 4.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    EndOfDayCompanion(
-                        reducedMotion = reducedMotion,
-                        size = 76.dp
-                    )
-                }
-                heroState.nextDayFirstClass?.let { nextUp ->
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Surface(
-                        color = palette.editorialSurfaceDeep.copy(alpha = 0.72f),
-                        shape = RoundedCornerShape(AppRadii.sm),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = strings.upNextLine(
-                                localizedDayName(heroState.nextScheduledDayName.orEmpty(), strings),
-                                nextUp.startTime,
-                                nextUp.courseName
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.onEditorialPrimary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                        )
-                    }
-                }
+        is HeroScheduleState.NoClassesToday -> {
+            val nextLine = heroState.nextDayFirstClass?.let { nextUp ->
+                strings.upNextLine(
+                    localizedDayName(heroState.nextScheduledDayName.orEmpty(), strings),
+                    nextUp.startTime,
+                    nextUp.courseName
+                )
             }
+            DashboardSmartPlanCard(
+                displayName = displayName,
+                isFreeDay = true,
+                completedTodayCount = 0,
+                nextDayLine = nextLine,
+                weakSubjectHint = weakSubjectHint,
+                isSw = isSw,
+                reducedMotion = reducedMotion,
+                onOpenSmartPlan = onOpenSmartPlan,
+                modifier = modifier
+            )
         }
     }
 }

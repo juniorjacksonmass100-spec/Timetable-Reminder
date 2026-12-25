@@ -301,6 +301,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _isSyncingAchievements = MutableStateFlow(false)
     val isSyncingAchievements: StateFlow<Boolean> = _isSyncingAchievements.asStateFlow()
 
+    // Lightweight Smart Plan 3-stage opening portal state (tap origin coordinates in root px)
+    private val _smartPlanPortalActive = MutableStateFlow(false)
+    val smartPlanPortalActive: StateFlow<Boolean> = _smartPlanPortalActive.asStateFlow()
+
+    private val _smartPlanPortalOrigin = MutableStateFlow<Pair<Float, Float>?>(null)
+    val smartPlanPortalOrigin: StateFlow<Pair<Float, Float>?> = _smartPlanPortalOrigin.asStateFlow()
+
     val allRoutineLogs: StateFlow<List<RoutineLogEntity>> = repository.allRoutineLogs
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -501,6 +508,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun navigateTo(screen: AppScreen) {
         _currentScreen.value = screen
+    }
+
+    fun openSmartPlanWithPortal(originX: Float? = null, originY: Float? = null) {
+        _smartPlanPortalOrigin.value = if (originX != null && originY != null && originX > 0f && originY > 0f) {
+            originX to originY
+        } else {
+            null
+        }
+        _smartPlanPortalActive.value = true
+        _currentScreen.value = AppScreen.SMART_PLAN
+    }
+
+    fun consumeSmartPlanPortal() {
+        _smartPlanPortalActive.value = false
     }
 
     fun openAssignmentsWithFilter(filter: String) {
@@ -2152,6 +2173,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "GOALS" -> AppScreen.GOALS
             "DIARY" -> AppScreen.DIARY
             "LIBRARY" -> AppScreen.LIBRARY
+            "GPA_TRACKER", "MARKS" -> AppScreen.GPA_TRACKER
+            "SMART_PLAN" -> AppScreen.SMART_PLAN
             else -> AppScreen.DASHBOARD
         }
         navigateTo(target)

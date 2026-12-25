@@ -462,6 +462,18 @@ class MainActivity : FragmentActivity() {
                                                 AppScreen.SETTINGS -> SettingsScreen(viewModel = viewModel)
                                             }
                                         }
+
+                                        val portalActive by viewModel.smartPlanPortalActive.collectAsState()
+                                        val portalOriginPair by viewModel.smartPlanPortalOrigin.collectAsState()
+                                        if (portalActive && currentScreen == AppScreen.SMART_PLAN) {
+                                            com.example.ui.components.SmartPlanPortalOverlay(
+                                                launchOrigin = portalOriginPair?.let { pair ->
+                                                    androidx.compose.ui.geometry.Offset(pair.first, pair.second)
+                                                },
+                                                reducedMotion = profile.reducedMotion,
+                                                onFinished = { viewModel.consumeSmartPlanPortal() }
+                                            )
+                                        }
                                     }
                                 }
                             }
