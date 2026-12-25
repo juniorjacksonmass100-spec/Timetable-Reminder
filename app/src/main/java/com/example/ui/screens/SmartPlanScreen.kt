@@ -169,10 +169,16 @@ fun SmartPlanScreen(
         }
     }
 
-    val focusMinutesToday = remember(focusSessions, todayKey) {
-        focusSessions
-            .filter { HabitStatsHelper.todayDateKey(it.completedAtMillis) == todayKey }
-            .sumOf { it.durationMinutes }
+    val progressSnapshot = remember(focusSessions, analysis, objectives, todayKey) {
+        FocusRevisionSync.buildSnapshot(
+            focusSessions = focusSessions,
+            analysis = analysis,
+            objectives = objectives,
+            todayDateKey = todayKey
+        )
+    }
+    val profilesByKey = remember(analysis.profiles) {
+        analysis.profiles.associateBy { it.subjectKey }
     }
 
     // Progressive reveal sequence (lightweight, non-blocking, respects reduced motion)
@@ -279,8 +285,15 @@ fun SmartPlanScreen(
                         if (analysis.studyBlocks.isNotEmpty()) {
                             analysis.studyBlocks.forEach { block ->
                                 val accent = statusAccentColor(block.status)
+                                val blockProfile = profilesByKey[block.subjectKey]
+                                val launchBlockFocus = {
+                                    viewModel.openFocusForSubject(
+                                        courseCode = blockProfile?.courseCode ?: block.courseCode,
+                                        courseName = blockProfile?.courseName ?: block.title
+                                    )
+                                }
                                 Surface(
-                                    onClick = { viewModel.navigateTo(AppScreen.FOCUS) },
+                                    onClick = launchBlockFocus,
                                     color = palette.surface,
                                     shape = RoundedCornerShape(AppRadii.md),
                                     border = BorderStroke(1.dp, palette.cardBorder),
@@ -331,7 +344,7 @@ fun SmartPlanScreen(
                                             )
                                         }
                                         FilledTonalButton(
-                                            onClick = { viewModel.navigateTo(AppScreen.FOCUS) },
+                                            onClick = launchBlockFocus,
                                             modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
                                             Text(strings.smartOpen)
@@ -342,7 +355,7 @@ fun SmartPlanScreen(
                         } else if (snapshot.freeStudyWindows.isNotEmpty()) {
                             snapshot.freeStudyWindows.forEach { window ->
                                 Surface(
-                                    onClick = { viewModel.navigateTo(AppScreen.FOCUS) },
+                                    onClick = { viewModel.openFocusForSubject("", "") },
                                     color = palette.surface,
                                     shape = RoundedCornerShape(AppRadii.md),
                                     border = BorderStroke(1.dp, palette.cardBorder),
@@ -386,7 +399,7 @@ fun SmartPlanScreen(
                                             )
                                         }
                                         FilledTonalButton(
-                                            onClick = { viewModel.navigateTo(AppScreen.FOCUS) },
+                                            onClick = { viewModel.openFocusForSubject("", "") },
                                             modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
                                             Text(strings.smartOpen)
@@ -474,7 +487,9 @@ fun SmartPlanScreen(
                             profile = subj,
                             isSw = isSw,
                             onAdjust = { editingOverrideSubject = subj },
-                            onStartFocus = { viewModel.navigateTo(AppScreen.FOCUS) }
+                            onStartFocus = {
+                                viewModel.openFocusForSubject(subj.courseCode, subj.courseName)
+                            }
                         )
                     }
                 }
@@ -484,10 +499,13 @@ fun SmartPlanScreen(
             item(key = "revision_progress_card") {
                 ProgressiveSection(visible = stage >= 3, animate = animateReveal) {
                     RevisionProgressObjectivesCard(
-                        focusMinutesToday = focusMinutesToday,
-                        targetMinutes = analysis.totalRecommendedMinutes.coerceAtLeast(60),
-                        objectives = objectives,
+                        progressSnapshot = progressSnapshot,
                         isSw = isSw,
+                        reducedMotion = profile.reducedMotion,
+                        onFocusGeneralStudy = { viewModel.openFocusForSubject("", "") },
+                        onFocusSubject = { code, name ->
+                            viewModel.openFocusForSubject(code, name)
+                        },
                         onToggleObjective = { id ->
                             val updated = objectives.map { if (it.id == id) it.copy(isCompleted = !it.isCompleted) else it }
                             objectives = updated

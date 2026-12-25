@@ -519,23 +519,35 @@ fun DashboardScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(4.dp))
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = heroState is HeroScheduleState.UpcomingOrActive,
+                        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) +
+                            androidx.compose.animation.expandHorizontally(androidx.compose.animation.core.tween(200)),
+                        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180)) +
+                            androidx.compose.animation.shrinkHorizontally(androidx.compose.animation.core.tween(180))
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Spacer(modifier = Modifier.width(4.dp))
 
-                    SmartPlanIconButton(
-                        shouldPlayEntrance = shouldPlaySmartPlanIntro,
-                        reducedMotion = profile.reducedMotion,
-                        contentDescriptionLabel = strings.smartPlanTitle,
-                        onEntranceStarted = {
-                            SmartPlanPrefs.markFirstSignInIntroPlayed(context, smartPlanAccountKey)
-                            shouldPlaySmartPlanIntro = false
-                        },
-                        onClick = { origin ->
-                            dashHaptics.click()
-                            viewModel.openSmartPlanWithPortal(origin.x, origin.y)
+                            SmartPlanIconButton(
+                                shouldPlayEntrance = shouldPlaySmartPlanIntro,
+                                reducedMotion = profile.reducedMotion,
+                                contentDescriptionLabel = strings.smartPlanTitle,
+                                onEntranceStarted = {
+                                    SmartPlanPrefs.markFirstSignInIntroPlayed(context, smartPlanAccountKey)
+                                    shouldPlaySmartPlanIntro = false
+                                },
+                                onClick = { origin ->
+                                    dashHaptics.click()
+                                    viewModel.openSmartPlanWithPortal(origin.x, origin.y)
+                                }
+                            )
+
+                            Spacer(modifier = Modifier.width(2.dp))
                         }
-                    )
+                    }
 
-                    Spacer(modifier = Modifier.width(2.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
 
                     Box {
                         Surface(

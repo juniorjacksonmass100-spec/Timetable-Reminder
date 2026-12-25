@@ -95,7 +95,7 @@
         <!-- Home screen widgets (Next Class & Focus Countdown) -->
         <receiver
             android:name=".widget.NextClassWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="Next Class">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -107,7 +107,7 @@
 
         <receiver
             android:name=".widget.FocusCountdownWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="Focus Countdown">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

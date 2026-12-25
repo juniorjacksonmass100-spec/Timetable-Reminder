@@ -18,6 +18,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
@@ -34,6 +36,10 @@ import java.util.Calendar
  * Distinguishes clearly between:
  *  - [isFreeDay] == false: All scheduled classes for today have ended
  *  - [isFreeDay] == true: No classes were scheduled for today (empty timetable day)
+ *
+ * Captures the exact finger press coordinate in root space so the Smart Plan portal
+ * expands pixel-accurately from where the user tapped (falling back to the golden petal
+ * orb center for accessibility/TalkBack activations).
  */
 @Composable
 fun DashboardSmartPlanCard(
@@ -47,7 +53,9 @@ fun DashboardSmartPlanCard(
     onOpenSmartPlan: (originCenter: Offset) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var cardCenter by remember { mutableStateOf(Offset.Zero) }
+    var cardRootOffset by remember { mutableStateOf(Offset.Zero) }
+    var orbCenterInRoot by remember { mutableStateOf(Offset.Zero) }
+    var lastPressInRoot by remember { mutableStateOf<Offset?>(null) }
     val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
 
     val timeGreeting = remember(hour, displayName, isSw) {
@@ -91,12 +99,28 @@ fun DashboardSmartPlanCard(
         modifier = modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords ->
-                val p = coords.positionInRoot()
-                cardCenter = Offset(p.x + coords.size.width / 2f, p.y + coords.size.height / 2f)
+                cardRootOffset = coords.positionInRoot()
+            }
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                        val down = event.changes.firstOrNull { it.pressed }
+                        if (down != null) {
+                            lastPressInRoot = cardRootOffset + down.position
+                        }
+                    }
+                }
             }
             .clip(RoundedCornerShape(AppRadii.lg))
             .background(cardBrush)
-            .clickable { onOpenSmartPlan(cardCenter) }
+            .clickable {
+                val origin = lastPressInRoot
+                    ?: orbCenterInRoot.takeIf { it.x > 0f && it.y > 0f }
+                    ?: cardRootOffset
+                lastPressInRoot = null
+                onOpenSmartPlan(origin)
+            }
             .testTag(if (isFreeDay) "smart_plan_card_free_day" else "smart_plan_card_post_class")
     ) {
         Column(
@@ -142,7 +166,12 @@ fun DashboardSmartPlanCard(
                 SmartPlanOrb(
                     size = 92.dp,
                     reducedMotion = reducedMotion,
-                    intensity = 1.05f
+                    animateContinuously = true,
+                    intensity = 1.08f,
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        val p = coords.positionInRoot()
+                        orbCenterInRoot = Offset(p.x + coords.size.width / 2f, p.y + coords.size.height / 2f)
+                    }
                 )
             }
 

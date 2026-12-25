@@ -102,7 +102,8 @@ fun SmartPlanHeroOrbCard(
                 SmartPlanOrb(
                     size = 86.dp,
                     reducedMotion = reducedMotion,
-                    intensity = 1.1f
+                    animateContinuously = true,
+                    intensity = 1.12f
                 )
             }
 
@@ -382,149 +383,6 @@ fun PrioritySubjectCard(
                     ) {
                         Text(if (isSw) "Focus" else "Focus")
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun RevisionProgressObjectivesCard(
-    focusMinutesToday: Int,
-    targetMinutes: Int,
-    objectives: List<SmartDailyObjective>,
-    isSw: Boolean,
-    onToggleObjective: (String) -> Unit,
-    onDeleteObjective: (String) -> Unit,
-    onAddObjective: (String) -> Unit
-) {
-    val palette = LocalTimeThemePalette.current
-    var newObjectiveText by remember { mutableStateOf("") }
-    val safeTarget = targetMinutes.coerceAtLeast(30)
-    val progress = (focusMinutesToday.toFloat() / safeTarget.toFloat()).coerceIn(0f, 1f)
-    val doneCount = objectives.count { it.isCompleted }
-
-    Surface(
-        color = palette.surface,
-        shape = RoundedCornerShape(AppRadii.md),
-        border = BorderStroke(1.dp, palette.cardBorder),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (isSw) "Maendeleo ya Marudio" else "Revision Progress",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textPrimary
-                )
-                Text(
-                    text = "$focusMinutesToday / $safeTarget min",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = SmartPlanGoldTokens.MetallicGold
-                )
-            }
-
-            LinearProgressIndicator(
-                progress = { progress },
-                color = SmartPlanGoldTokens.MetallicGold,
-                trackColor = palette.cardBorder,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(CircleShape)
-            )
-
-            if (objectives.isNotEmpty()) {
-                Text(
-                    text = if (isSw) {
-                        "Malengo ya leo ($doneCount/${objectives.size})"
-                    } else {
-                        "Daily objectives ($doneCount/${objectives.size})"
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.textSecondary
-                )
-                objectives.forEach { obj ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onToggleObjective(obj.id) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Checkbox(
-                            checked = obj.isCompleted,
-                            onCheckedChange = { onToggleObjective(obj.id) },
-                            modifier = Modifier.testTag("smart_obj_check_${obj.id}")
-                        )
-                        Text(
-                            text = obj.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (obj.isCompleted) palette.textSecondary else palette.textPrimary,
-                            textDecoration = if (obj.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        IconButton(
-                            onClick = { onDeleteObjective(obj.id) },
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = if (isSw) "Ondoa" else "Remove",
-                                tint = palette.textSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                OutlinedTextField(
-                    value = newObjectiveText,
-                    onValueChange = { newObjectiveText = it },
-                    placeholder = {
-                        Text(if (isSw) "Ongeza lengo la leo..." else "Add a study objective...")
-                    },
-                    singleLine = true,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("smart_add_objective_input")
-                )
-                FilledIconButton(
-                    onClick = {
-                        val trimmed = newObjectiveText.trim()
-                        if (trimmed.isNotEmpty()) {
-                            onAddObjective(trimmed)
-                            newObjectiveText = ""
-                        }
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("smart_add_objective_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = if (isSw) "Ongeza" else "Add"
-                    )
                 }
             }
         }

@@ -1369,6 +1369,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /**
+     * Pre-links Focus Mode to a specific subject (or General Study when both are blank)
+     * without disturbing an already-running session, then navigates to Focus Mode.
+     */
+    fun openFocusForSubject(courseCode: String, courseName: String) {
+        if (!_focusUiState.value.isRunning) {
+            setFocusCourse(courseCode.trim(), courseName.trim())
+        }
+        navigateTo(AppScreen.FOCUS)
+    }
+
     fun setFocusSoundMode(mode: String) {
         val current = _focusUiState.value
         _focusUiState.value = current.copy(soundMode = mode)

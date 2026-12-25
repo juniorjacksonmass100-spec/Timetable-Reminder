@@ -252,4 +252,234 @@ class SmartPlanUpgradeTest {
         assertEquals(a1, a2)
         assertNotEquals(a1, b)
     }
+
+    @Test
+    fun orbMotionPolicyRespectsScopeAndReducedMotion() {
+        assertTrue(com.example.ui.components.SmartPlanOrbPolicy.shouldAnimate(animateContinuously = true, reducedMotion = false))
+        assertFalse(com.example.ui.components.SmartPlanOrbPolicy.shouldAnimate(animateContinuously = true, reducedMotion = true))
+        assertFalse(com.example.ui.components.SmartPlanOrbPolicy.shouldAnimate(animateContinuously = false, reducedMotion = false))
+        assertFalse(com.example.ui.components.SmartPlanOrbPolicy.shouldAnimate(animateContinuously = false, reducedMotion = true))
+    }
+
+    @Test
+    fun portalOriginCompensatesOverlayOffsetAndFallsBackSafely() {
+        // E.g. tablet NavigationRail of 88px and status bar of 40px
+        val (x, y) = com.example.ui.components.SmartPlanPortalMath.resolveLocalOrigin(
+            originInRootX = 320f,
+            originInRootY = 540f,
+            overlayRootX = 88f,
+            overlayRootY = 40f,
+            overlayWidth = 1000f,
+            overlayHeight = 1600f
+        )
+        assertEquals(232f, x, 0.01f)
+        assertEquals(500f, y, 0.01f)
+
+        // Null/invalid origin falls back cleanly inside overlay bounds
+        val (fx, fy) = com.example.ui.components.SmartPlanPortalMath.resolveLocalOrigin(
+            originInRootX = null,
+            originInRootY = null,
+            overlayRootX = 0f,
+            overlayRootY = 0f,
+            overlayWidth = 1080f,
+            overlayHeight = 2000f
+        )
+        assertEquals(540f, fx, 0.01f)
+        assertEquals(640f, fy, 0.01f)
+    }
+
+    @Test
+    fun focusSyncMatchesByCodeAndNameAndAggregatesGeneralStudy() {
+        val now = 1_700_000_000_000L
+        val todayKey = HabitStatsHelper.todayDateKey(now)
+        val yesterdayMillis = now - 24L * 3_600_000L
+
+        val analysis = SubjectPerformanceEngine.analyze(
+            semesters = emptyList(),
+            standaloneCoursework = listOf(
+                CourseworkRecord(
+                    courseCode = "STA101",
+                    courseName = "Statistics",
+                    components = listOf(
+                        AssessmentComponent(label = "T1", maxMarks = 100.0, weight = 10.0, obtainedMarks = 35.0),
+                        AssessmentComponent(label = "T2", maxMarks = 100.0, weight = 10.0, obtainedMarks = 35.0)
+                    )
+                ),
+                CourseworkRecord(
+                    courseCode = "ECO101",
+                    courseName = "Economics",
+                    components = listOf(
+                        AssessmentComponent(label = "T1", maxMarks = 100.0, weight = 10.0, obtainedMarks = 80.0),
+                        AssessmentComponent(label = "T2", maxMarks = 100.0, weight = 10.0, obtainedMarks = 82.0)
+                    )
+                )
+            ),
+            estimatorSubjects = emptyList(),
+            assignments = emptyList(),
+            nowMillis = now
+        )
+
+        val sessions = listOf(
+            // Match STA101 by normalized code
+            com.example.data.model.FocusSessionEntity(
+                courseCode = "  sta101 ",
+                courseName = "",
+                durationMinutes = 30,
+                completedAtMillis = now
+            ),
+            // Match ECO101 by courseName fallback
+            com.example.data.model.FocusSessionEntity(
+                courseCode = "",
+                courseName = "economics",
+                durationMinutes = 20,
+                completedAtMillis = now
+            ),
+            // General Study (blank code & name)
+            com.example.data.model.FocusSessionEntity(
+                courseCode = "",
+                courseName = "",
+                durationMinutes = 25,
+                completedAtMillis = now
+            ),
+            // Unmatched named subject preserved as extra row
+            com.example.data.model.FocusSessionEntity(
+                courseCode = "HIS201",
+                courseName = "History",
+                durationMinutes = 15,
+                completedAtMillis = now
+            ),
+            // Yesterday session must be ignored
+            com.example.data.model.FocusSessionEntity(
+                courseCode = "STA101",
+                courseName = "Statistics",
+                durationMinutes = 60,
+                completedAtMillis = yesterdayMillis
+            )
+        )
+
+        val snapshot = FocusRevisionSync.buildSnapshot(
+            focusSessions = sessions,
+            analysis = analysis,
+            objectives = emptyList(),
+            todayDateKey = todayKey
+        )
+
+        assertEquals(25, snapshot.generalStudyMinutes)
+        assertEquals(90, snapshot.totalFocusedMinutes)
+        assertEquals(30, snapshot.progressBySubjectKey["sta101"]?.focusedMinutes)
+        assertEquals(20, snapshot.progressBySubjectKey["eco101"]?.focusedMinutes)
+
+        val extraHistory = snapshot.subjectProgress.firstOrNull { !it.isFromPriorityPlan }
+        assertNotNull(extraHistory)
+        assertEquals("History", extraHistory!!.displayTitle)
+        assertEquals(15, extraHistory.focusedMinutes)
+        assertFalse(extraHistory.hasExplicitTarget)
+
+        // All bars + General Study strictly reconcile with totalFocusedMinutes
+        assertEquals(
+            snapshot.totalFocusedMinutes,
+            snapshot.generalStudyMinutes + snapshot.subjectProgress.sumOf { it.focusedMinutes }
+        )
+    }
+
+    @Test
+    fun focusSyncAutoCompletesSubjectObjectivesAndPreservesCustomObjectives() {
+        val now = 1_700_000_000_000L
+        val todayKey = HabitStatsHelper.todayDateKey(now)
+
+        val analysis = SubjectPerformanceEngine.analyze(
+            semesters = emptyList(),
+            standaloneCoursework = listOf(
+                CourseworkRecord(
+                    courseCode = "STA101",
+                    courseName = "Statistics",
+                    components = listOf(
+                        AssessmentComponent(label = "T1", maxMarks = 100.0, weight = 10.0, obtainedMarks = 32.0),
+                        AssessmentComponent(label = "T2", maxMarks = 100.0, weight = 10.0, obtainedMarks = 36.0)
+                    )
+                ),
+                CourseworkRecord(
+                    courseCode = "ACC101",
+                    courseName = "Accounting",
+                    components = listOf(
+                        AssessmentComponent(label = "T1", maxMarks = 100.0, weight = 10.0, obtainedMarks = 48.0),
+                        AssessmentComponent(label = "T2", maxMarks = 100.0, weight = 10.0, obtainedMarks = 46.0)
+                    )
+                )
+            ),
+            estimatorSubjects = emptyList(),
+            assignments = emptyList(),
+            manualOverrides = mapOf(
+                "sta101" to ManualSubjectOverride(subjectKey = "sta101", customMinutes = 45),
+                "acc101" to ManualSubjectOverride(subjectKey = "acc101", customMinutes = 30)
+            ),
+            nowMillis = now
+        )
+
+        val objectives = listOf(
+            // STA101 target 45 -> stored false, but 45 min Focus completed => auto-complete TRUE
+            SmartDailyObjective(
+                id = "auto_sta101",
+                title = "Revise Statistics (45 min)",
+                subjectKey = "sta101",
+                isCompleted = false,
+                isAutoGenerated = true
+            ),
+            // ACC101 target 30 -> stored true (stale), but only 15 min Focus => strictly FALSE
+            SmartDailyObjective(
+                id = "auto_acc101",
+                title = "Revise Accounting (30 min)",
+                subjectKey = "acc101",
+                isCompleted = true,
+                isAutoGenerated = true
+            ),
+            // Custom objective -> manual flag preserved
+            SmartDailyObjective(
+                id = "custom_1",
+                title = "Summarize lecture 4",
+                subjectKey = null,
+                isCompleted = true,
+                isAutoGenerated = false
+            )
+        )
+
+        val sessions = listOf(
+            com.example.data.model.FocusSessionEntity(
+                courseCode = "STA101",
+                courseName = "Statistics",
+                durationMinutes = 45,
+                completedAtMillis = now
+            ),
+            com.example.data.model.FocusSessionEntity(
+                courseCode = "ACC101",
+                courseName = "Accounting",
+                durationMinutes = 15,
+                completedAtMillis = now
+            )
+        )
+
+        val snapshot = FocusRevisionSync.buildSnapshot(
+            focusSessions = sessions,
+            analysis = analysis,
+            objectives = objectives,
+            todayDateKey = todayKey
+        )
+
+        val sta = snapshot.resolvedObjectives.first { it.objective.id == "auto_sta101" }
+        assertTrue(sta.isSyncedFromFocus)
+        assertTrue(sta.effectiveCompleted)
+        assertEquals(45, sta.focusedMinutes)
+        assertEquals(45, sta.targetMinutes)
+
+        val acc = snapshot.resolvedObjectives.first { it.objective.id == "auto_acc101" }
+        assertTrue(acc.isSyncedFromFocus)
+        assertFalse(acc.effectiveCompleted)
+        assertEquals(15, acc.focusedMinutes)
+        assertEquals(30, acc.targetMinutes)
+
+        val custom = snapshot.resolvedObjectives.first { it.objective.id == "custom_1" }
+        assertFalse(custom.isSyncedFromFocus)
+        assertTrue(custom.effectiveCompleted)
+        assertEquals(2, snapshot.completedObjectivesCount)
+    }
 }

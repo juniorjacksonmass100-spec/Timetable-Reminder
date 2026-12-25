@@ -37,3 +37,10 @@
 # App data models serialized via JSONObject / Room
 -keepclassmembers class com.example.data.model.** { *; }
 -keepclassmembers class com.example.cloud.** { *; }
+
+# Keep entry activities, broadcast receivers, and home screen widgets intact in release builds
+-keep public class com.example.MainActivity { *; }
+-keep public class com.example.ReminderAlarmActivity { *; }
+-keep public class * extends android.appwidget.AppWidgetProvider { *; }
+-keep public class * extends android.content.BroadcastReceiver { *; }
+-keepclassmembers class com.example.widget.** { *; }
