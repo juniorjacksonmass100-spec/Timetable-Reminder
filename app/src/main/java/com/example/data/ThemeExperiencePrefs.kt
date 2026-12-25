@@ -14,9 +14,10 @@ object ThemeExperiencePrefs {
     fun getSelectedThemeId(context: Context): String =
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_THEME_ID, "")
+            .getString(KEY_THEME_ID, "BLACK_GOLD")
             .orEmpty()
             .trim()
+            .ifEmpty { "BLACK_GOLD" }
 
     fun setSelectedThemeId(context: Context, themeId: String) {
         context.applicationContext

@@ -44,33 +44,17 @@ object NotificationHelper {
     private const val KEY_LAST_RESET_ALERT_MS = "last_reset_alert_millis"
     private const val KEY_LAST_SUBMISSION_ALERT_MS = "last_submission_alert_millis"
 
-    fun canUseFullScreenIntent(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            return manager.canUseFullScreenIntent()
-        }
-        return true
-    }
+    fun canUseFullScreenIntent(context: Context): Boolean = false
 
     fun openFullScreenIntentSettings(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            try {
-                val intent = Intent(
-                    Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                    Uri.parse("package:${context.packageName}")
-                ).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-                return
-            } catch (_: Exception) {
-            }
-        }
         val fallback = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(fallback)
+        try {
+            context.startActivity(fallback)
+        } catch (_: Exception) {
+        }
     }
 
     fun createNotificationChannels(context: Context) {
@@ -295,25 +279,15 @@ object NotificationHelper {
         createNotificationChannels(context)
         val strings = stringsFor(LanguagePrefs.getLanguage(context))
 
-        val alarmActivityIntent = Intent(context, ReminderAlarmActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_NO_USER_ACTION or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(ReminderAlarmActivity.EXTRA_REMINDER_ID, reminderId)
-            putExtra(ReminderAlarmActivity.EXTRA_NOTIFICATION_ID, notificationId)
-            putExtra(ReminderAlarmActivity.EXTRA_TITLE, title)
-            putExtra(ReminderAlarmActivity.EXTRA_MESSAGE, message)
-            putExtra(ReminderAlarmActivity.EXTRA_CATEGORY, category)
-            putExtra(ReminderAlarmActivity.EXTRA_PRIORITY, priority)
-            putExtra(ReminderAlarmActivity.EXTRA_SOUND_KEY, soundKey)
-            putExtra(ReminderAlarmActivity.EXTRA_CUSTOM_PHOTO_PATH, customPhotoPath)
-            putExtra(ReminderAlarmActivity.EXTRA_REDUCED_MOTION, reducedMotion)
+        val openRemindersIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_REMINDERS, true)
         }
 
-        val fullScreenPendingIntent = PendingIntent.getActivity(
+        val contentPendingIntent = PendingIntent.getActivity(
             context,
             notificationId,
-            alarmActivityIntent,
+            openRemindersIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -343,35 +317,29 @@ object NotificationHelper {
         )
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val canUseFullScreen = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
-            manager.canUseFullScreenIntent()
 
+        // Google Play compliant high-priority heads-up notification (no restricted full-screen intent)
         val builder = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notif_studysync)
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true)
-            .setAutoCancel(false)
-            .setContentIntent(fullScreenPendingIntent)
+            .setAutoCancel(true)
+            .setContentIntent(contentPendingIntent)
             .setDeleteIntent(stopPendingIntent)
             .addAction(R.drawable.ic_notif_studysync, strings.notifActionStopAlarm, stopPendingIntent)
             .addAction(R.drawable.ic_notif_studysync, strings.notifActionSnooze5m, snoozePendingIntent)
 
-        if (canUseFullScreen) {
-            builder.setFullScreenIntent(fullScreenPendingIntent, true)
-        }
-
         try {
             manager.notify(notificationId, builder.build())
         } catch (e: Exception) {
-            android.util.Log.e("NotificationHelper", "Failed to show reminder alarm $notificationId", e)
+            android.util.Log.e("NotificationHelper", "Failed to show reminder notification $notificationId", e)
         }
 
-        return alarmActivityIntent
+        return openRemindersIntent
     }
 
     /**

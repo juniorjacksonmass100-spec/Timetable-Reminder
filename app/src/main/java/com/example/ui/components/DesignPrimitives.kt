@@ -314,8 +314,15 @@ fun GradientPrimaryButton(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled && !perf.reducedMotion) 0.975f else 1f,
-        animationSpec = tween(durationMillis = 100),
+        targetValue = if (isPressed && enabled && !perf.reducedMotion) 0.965f else 1f,
+        animationSpec = if (perf.isLowEndDevice || perf.reducedMotion) {
+            tween(durationMillis = 80)
+        } else {
+            androidx.compose.animation.core.spring(
+                dampingRatio = 0.72f,
+                stiffness = androidx.compose.animation.core.Spring.StiffnessHigh
+            )
+        },
         label = "cta_press"
     )
     val resolvedContainer = containerColor ?: palette.primary

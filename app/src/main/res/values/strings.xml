@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">Timetable Reminder</string>
+    <string name="widget_next_class_desc">See your next class, time, and room</string>
+    <string name="widget_focus_desc">Live Focus Mode countdown timer</string>
 </resources>

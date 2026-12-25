@@ -49,7 +49,38 @@ object AppThemeCatalog {
     const val KEY_IPHONE_OBSIDIAN = "IPHONE_OBSIDIAN"
 
     val allPresets: List<AppThemePreset> = listOf(
-        // Simple (Default Teal + Airy Mist)
+        // Dark & Gold (Black & Gold is the default)
+        AppThemePreset(
+            id = KEY_BLACK_GOLD,
+            nameEn = "Black & Gold",
+            nameSw = "Nyeusi & Dhahabu",
+            taglineEn = "Default obsidian & gold",
+            taglineSw = "Chaguo-msingi • nyeusi & dhahabu",
+            group = ThemeGroup.PREMIUM,
+            previewBgTop = Color(0xFF2B2212),
+            previewBgBottom = Color(0xFF080808),
+            previewCard = Color(0xFF15120D),
+            previewAccent = Color(0xFFE5B93C),
+            previewGlow = Color(0xFFF5D77F),
+            baseStyle = ThemeStyle.GENTS
+        ),
+        AppThemePreset(
+            id = KEY_IPHONE_OBSIDIAN,
+            nameEn = "Obsidian",
+            nameSw = "Obsidian",
+            taglineEn = "Black, grey & white mix",
+            taglineSw = "Nyeusi, kijivu & nyeupe",
+            group = ThemeGroup.PREMIUM,
+            previewBgTop = Color(0xFF262629),
+            previewBgBottom = Color(0xFF0A0A0B),
+            previewCard = Color(0xFF171719),
+            previewAccent = Color(0xFFE5E5EA),
+            previewGlow = Color(0xFFA1A1AA),
+            baseStyle = ThemeStyle.CLASSIC,
+            previewMidColor = Color(0xFF141416)
+        ),
+
+        // Simple
         AppThemePreset(
             id = KEY_CLASSIC,
             nameEn = "Teal Light",
@@ -93,55 +124,25 @@ object AppThemeCatalog {
             previewAccent = Color(0xFFC084FC),
             previewGlow = Color(0xFFF472B6),
             baseStyle = ThemeStyle.LADIES
-        ),
-
-        // Dark & Gold
-        AppThemePreset(
-            id = KEY_IPHONE_OBSIDIAN,
-            nameEn = "Obsidian Dark",
-            nameSw = "Obsidian Nyeusi",
-            taglineEn = "Charcoal dark & crisp ink",
-            taglineSw = "Nyeusi safi na tulivu",
-            group = ThemeGroup.PREMIUM,
-            previewBgTop = Color(0xFF1F232C),
-            previewBgBottom = Color(0xFF090B10),
-            previewCard = Color(0xFF151821),
-            previewAccent = Color(0xFF2DD4BF),
-            previewGlow = Color(0xFF94A3B8),
-            baseStyle = ThemeStyle.GENTS,
-            previewMidColor = Color(0xFF11141B)
-        ),
-        AppThemePreset(
-            id = KEY_BLACK_GOLD,
-            nameEn = "Black & Gold",
-            nameSw = "Nyeusi & Dhahabu",
-            taglineEn = "Obsidian & champagne gold",
-            taglineSw = "Anasa ya dhahabu",
-            group = ThemeGroup.PREMIUM,
-            previewBgTop = Color(0xFF2B2212),
-            previewBgBottom = Color(0xFF080808),
-            previewCard = Color(0xFF15120D),
-            previewAccent = Color(0xFFE5B93C),
-            previewGlow = Color(0xFFF5D77F),
-            baseStyle = ThemeStyle.GENTS
         )
     )
 
     /**
      * Maps legacy saved theme IDs from the old 13-theme catalog to the closest surviving preset.
+     * Blank or unknown values default to Black & Gold.
      */
     fun normalizeThemeId(id: String?): String = when (id?.trim()?.uppercase().orEmpty()) {
-        KEY_CLASSIC, KEY_FOREST_GLASS, "" -> KEY_CLASSIC
+        KEY_BLACK_GOLD, "" -> KEY_BLACK_GOLD
+        KEY_IPHONE_OBSIDIAN, KEY_MIDNIGHT_CYAN, KEY_TRANSLUCENT_AURORA -> KEY_IPHONE_OBSIDIAN
+        KEY_CLASSIC, KEY_FOREST_GLASS -> KEY_CLASSIC
         KEY_CLOUD_MIST, KEY_LIQUID_GLASS, KEY_WARM_SAND, KEY_OCEAN_AURORA -> KEY_CLOUD_MIST
         KEY_TWILIGHT_BERRY, KEY_ROSE_VELVET, KEY_OBSIDIAN_PURPLE -> KEY_TWILIGHT_BERRY
-        KEY_IPHONE_OBSIDIAN, KEY_MIDNIGHT_CYAN, KEY_TRANSLUCENT_AURORA -> KEY_IPHONE_OBSIDIAN
-        KEY_BLACK_GOLD -> KEY_BLACK_GOLD
-        else -> KEY_CLASSIC
+        else -> KEY_BLACK_GOLD
     }
 
     fun findPreset(id: String?): AppThemePreset? {
         val raw = id?.trim()?.uppercase().orEmpty()
-        if (raw.isEmpty()) return allPresets.firstOrNull { it.id == KEY_CLASSIC }
+        if (raw.isEmpty()) return allPresets.firstOrNull { it.id == KEY_BLACK_GOLD }
         val normalized = normalizeThemeId(raw)
         return allPresets.firstOrNull { it.id == normalized }
     }
@@ -215,23 +216,29 @@ object AppThemeCatalog {
                 category = category,
                 isDark = isDark,
                 isGlassMode = isGlassMode,
-                style = ThemeStyle.GENTS,
-                primary = if (isDark) Color(0xFF2DD4BF) else Color(0xFF0F766E),
-                secondary = if (isDark) Color(0xFF94A3B8) else Color(0xFF334155),
-                bgTop = if (isDark) Color(0xFF1A1F28) else Color(0xFFE5E8EE),
-                bgBottom = if (isDark) Color(0xFF090B10) else Color(0xFFF4F6F9),
-                surface = if (isDark) Color(0xFF12161E) else Color(0xFFFFFFFF),
-                variant = if (isDark) Color(0xFF1C222D) else Color(0xFFE8ECF2),
-                cardBase = if (isDark) Color(0xFF151922) else Color(0xFFFFFFFF),
-                textPrimary = if (isDark) Color(0xFFF8FAFC) else Color(0xFF0F1419),
-                textSecondary = if (isDark) Color(0xFFBCC7D6) else Color(0xFF334155),
-                spotlight = if (isDark) Color(0xFF2DD4BF) else Color(0xFF94A3B8),
-                glow = if (isDark) Color(0xFF5EEAD4) else Color(0xFF0F766E),
-                editorial = if (isDark) Color(0xFF1C222E) else Color(0xFF1D2430),
-                editorialDeep = if (isDark) Color(0xFF0B0E14) else Color(0xFF11161E),
-                editorialAccent = Color(0xFF5EEAD4),
+                style = ThemeStyle.CLASSIC,
+                // Adaptive monochrome Obsidian: black/charcoal/white at night, white/soft grey/obsidian black in daytime
+                primary = if (isDark) Color(0xFFE4E4E7) else Color(0xFF18181B),
+                secondary = if (isDark) Color(0xFFA1A1AA) else Color(0xFF52525B),
+                bgTop = if (isDark) Color(0xFF18181B) else Color(0xFFEBEBED),
+                bgBottom = if (isDark) Color(0xFF09090B) else Color(0xFFF6F6F7),
+                surface = if (isDark) Color(0xFF121214) else Color(0xFFFFFFFF),
+                variant = if (isDark) Color(0xFF222225) else Color(0xFFE8E8EA),
+                cardBase = if (isDark) Color(0xFF161618) else Color(0xFFFFFFFF),
+                textPrimary = if (isDark) Color(0xFFFAFAFA) else Color(0xFF09090B),
+                textSecondary = if (isDark) Color(0xFFB4B4BC) else Color(0xFF3F3F46),
+                spotlight = if (isDark) Color(0xFFD4D4D8) else Color(0xFF71717A),
+                glow = if (isDark) Color(0xFFFFFFFF) else Color(0xFF27272A),
+                editorial = if (isDark) Color(0xFF202024) else Color(0xFF18181B),
+                editorialDeep = if (isDark) Color(0xFF09090B) else Color(0xFF09090B),
+                editorialAccent = Color(0xFFE4E4E7),
                 glassAlphaLight = 0.88f,
-                glassAlphaDark = 0.78f
+                glassAlphaDark = 0.78f,
+                bgGradientStops = if (isDark) {
+                    listOf(Color(0xFF1C1C1F), Color(0xFF101012), Color(0xFF09090B))
+                } else {
+                    listOf(Color(0xFFE4E4E7), Color(0xFFF2F2F4), Color(0xFFFFFFFF))
+                }
             )
             KEY_BLACK_GOLD -> buildPresetPalette(
                 id = KEY_BLACK_GOLD,

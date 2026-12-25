@@ -14,9 +14,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -253,6 +255,12 @@ class MainActivity : FragmentActivity() {
                     latestIntentState = null
                 }
 
+                if (currentIntent?.getBooleanExtra(com.example.widget.WidgetRefreshHelper.EXTRA_OPEN_FOCUS, false) == true) {
+                    viewModel.navigateTo(AppScreen.FOCUS)
+                    currentIntent.removeExtra(com.example.widget.WidgetRefreshHelper.EXTRA_OPEN_FOCUS)
+                    latestIntentState = null
+                }
+
                 if (currentIntent?.getBooleanExtra(NotificationHelper.EXTRA_OPEN_SMART_PLAN, false) == true) {
                     viewModel.navigateTo(AppScreen.SMART_PLAN)
                     currentIntent.removeExtra(NotificationHelper.EXTRA_OPEN_SMART_PLAN)
@@ -414,54 +422,44 @@ class MainActivity : FragmentActivity() {
                                     isSw = isSw,
                                     todayClassesCount = todayTimetables.size
                                 ) {
-                                    val activeHubTabs = com.example.ui.components.GroupedHubCatalog.tabsForScreen(currentScreen)
-                                    Column(modifier = Modifier.fillMaxSize()) {
-                                        if (activeHubTabs != null) {
-                                            com.example.ui.components.HubToolStrip(
-                                                tabs = activeHubTabs,
-                                                currentScreen = currentScreen,
-                                                isSw = profile.language == "sw",
-                                                onSelect = { viewModel.navigateTo(it) }
-                                            )
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxWidth()
-                                                .then(
-                                                    if (activeHubTabs != null) {
-                                                        Modifier.consumeWindowInsets(WindowInsets.statusBars)
-                                                    } else Modifier
-                                                )
-                                        ) {
-                                            AnimatedContent(
-                                                targetState = currentScreen,
-                                                transitionSpec = {
-                                                    fadeIn(animationSpec = tween(perf.transitionDurationMs)) togetherWith
-                                                        fadeOut(animationSpec = tween(perf.transitionDurationMs))
-                                                },
-                                                label = "screen_transition"
-                                            ) { screen ->
-                                                when (screen) {
-                                                    AppScreen.DASHBOARD -> DashboardScreen(viewModel = viewModel)
-                                                    AppScreen.FOCUS -> FocusScreen(viewModel = viewModel)
-                                                    AppScreen.TIMETABLE -> TimetableScreen(viewModel = viewModel)
-                                                    AppScreen.ASSIGNMENTS -> AssignmentsScreen(viewModel = viewModel)
-                                                    AppScreen.REMINDERS -> RemindersScreen(viewModel = viewModel)
-                                                    AppScreen.ROUTINE -> RoutineScreen(viewModel = viewModel)
-                                                    AppScreen.CALENDAR -> CalendarScreen(viewModel = viewModel)
-                                                    AppScreen.LIBRARY -> LibraryScreen(viewModel = viewModel)
-                                                    AppScreen.NOTES -> NotesScreen(viewModel = viewModel)
-                                                    AppScreen.GOALS -> GoalsScreen(viewModel = viewModel)
-                                                    AppScreen.DIARY -> DiaryScreen(viewModel = viewModel)
-                                                    AppScreen.HABITS -> HabitsScreen(viewModel = viewModel)
-                                                    AppScreen.SMART_PLAN -> SmartPlanScreen(viewModel = viewModel)
-                                                    AppScreen.ACHIEVEMENTS -> AchievementsScreen(viewModel = viewModel)
-                                                    AppScreen.PROGRESS -> ProgressScreen(viewModel = viewModel)
-                                                    AppScreen.GPA_TRACKER -> GpaTrackerScreen(viewModel = viewModel)
-                                                    AppScreen.PERSONALISATION -> PersonalisationScreen(viewModel = viewModel)
-                                                    AppScreen.SETTINGS -> SettingsScreen(viewModel = viewModel)
+                                    Box(modifier = Modifier.fillMaxSize()) {
+                                        val dur = perf.transitionDurationMs
+                                        AnimatedContent(
+                                            targetState = currentScreen,
+                                            transitionSpec = {
+                                                if (perf.reducedMotion || perf.isLowEndDevice) {
+                                                    fadeIn(animationSpec = tween(dur, easing = FastOutSlowInEasing)) togetherWith
+                                                        fadeOut(animationSpec = tween((dur * 0.65f).toInt().coerceAtLeast(60)))
+                                                } else {
+                                                    (fadeIn(animationSpec = tween(dur, easing = FastOutSlowInEasing)) +
+                                                        scaleIn(
+                                                            initialScale = 0.98f,
+                                                            animationSpec = tween(dur, easing = FastOutSlowInEasing)
+                                                        )) togetherWith
+                                                        fadeOut(animationSpec = tween((dur * 0.6f).toInt().coerceAtLeast(80)))
                                                 }
+                                            },
+                                            label = "screen_transition"
+                                        ) { screen ->
+                                            when (screen) {
+                                                AppScreen.DASHBOARD -> DashboardScreen(viewModel = viewModel)
+                                                AppScreen.FOCUS -> FocusScreen(viewModel = viewModel)
+                                                AppScreen.TIMETABLE -> TimetableScreen(viewModel = viewModel)
+                                                AppScreen.ASSIGNMENTS -> AssignmentsScreen(viewModel = viewModel)
+                                                AppScreen.REMINDERS -> RemindersScreen(viewModel = viewModel)
+                                                AppScreen.ROUTINE -> RoutineScreen(viewModel = viewModel)
+                                                AppScreen.CALENDAR -> CalendarScreen(viewModel = viewModel)
+                                                AppScreen.LIBRARY -> LibraryScreen(viewModel = viewModel)
+                                                AppScreen.NOTES -> NotesScreen(viewModel = viewModel)
+                                                AppScreen.GOALS -> GoalsScreen(viewModel = viewModel)
+                                                AppScreen.DIARY -> DiaryScreen(viewModel = viewModel)
+                                                AppScreen.HABITS -> HabitsScreen(viewModel = viewModel)
+                                                AppScreen.SMART_PLAN -> SmartPlanScreen(viewModel = viewModel)
+                                                AppScreen.ACHIEVEMENTS -> AchievementsScreen(viewModel = viewModel)
+                                                AppScreen.PROGRESS -> ProgressScreen(viewModel = viewModel)
+                                                AppScreen.GPA_TRACKER -> GpaTrackerScreen(viewModel = viewModel)
+                                                AppScreen.PERSONALISATION -> PersonalisationScreen(viewModel = viewModel)
+                                                AppScreen.SETTINGS -> SettingsScreen(viewModel = viewModel)
                                             }
                                         }
                                     }

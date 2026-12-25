@@ -3,11 +3,13 @@ package com.example.ui.components
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -257,8 +259,14 @@ private fun FloatingBottomNavBar(
     val activeLensFill = if (palette.isDark) palette.primary else palette.primary
     val activeLensIconTint = palette.onPrimary
 
+    val activeHubKey = GroupedHubCatalog.groupKeyForScreen(currentScreen) ?: "primary"
+    val activeHubTabs = GroupedHubCatalog.tabsForScreen(currentScreen)
+    val strings = LocalAppStrings.current
+    val isSw = strings.languageCode == "sw"
+    val dockHaptics = rememberAppHaptics()
+
     Box(modifier = modifier.fillMaxWidth()) {
-        // Subtle frosted backdrop sheen beneath the dock on glass mode
+        // Subtle frosted backdrop sheen beneath the dock on glass mode (disabled on low-end devices)
         if (palette.isGlassMode && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S && perf.allowHardwareBlur) {
             Box(
                 modifier = Modifier
@@ -273,134 +281,283 @@ private fun FloatingBottomNavBar(
             color = surfaceColor,
             shape = RoundedCornerShape(AppRadii.full),
             border = null,
-            shadowElevation = if (perf.isLowEndDevice) 2.dp else if (palette.isGlassMode) 12.dp else 6.dp,
+            shadowElevation = if (perf.isLowEndDevice) 2.dp else if (palette.isGlassMode) 10.dp else 6.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 7.dp)
-            ) {
-                items.forEach { item ->
-                    val isSelected = if (item.screen != null) {
-                        currentScreen == item.screen
+            androidx.compose.animation.AnimatedContent(
+                targetState = activeHubKey,
+                transitionSpec = {
+                    val dur = perf.transitionDurationMs
+                    val easing = androidx.compose.animation.core.FastOutSlowInEasing
+                    if (perf.reducedMotion || perf.isLowEndDevice) {
+                        androidx.compose.animation.fadeIn(tween(dur, easing = easing)) togetherWith
+                            androidx.compose.animation.fadeOut(tween((dur * 0.6f).toInt().coerceAtLeast(60)))
                     } else {
-                        isMoreActive
+                        (androidx.compose.animation.fadeIn(tween(dur, easing = easing)) +
+                            androidx.compose.animation.slideInVertically(tween(dur, easing = easing)) { it / 6 }) togetherWith
+                            (androidx.compose.animation.fadeOut(tween((dur * 0.55f).toInt().coerceAtLeast(70))) +
+                                androidx.compose.animation.slideOutVertically(tween((dur * 0.55f).toInt().coerceAtLeast(70))) { -it / 6 })
                     }
+                },
+                label = "floating_pill_mode"
+            ) { modeKey ->
+                val hubTabs = when (modeKey) {
+                    "planner" -> GroupedHubCatalog.plannerTabs
+                    "progress" -> GroupedHubCatalog.progressTabs
+                    "notes" -> GroupedHubCatalog.notesTabs
+                    else -> null
+                }
 
-                    val lensScale by androidx.compose.animation.core.animateFloatAsState(
-                        targetValue = if (isSelected) 1f else 0.85f,
-                        animationSpec = androidx.compose.animation.core.spring(
-                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
-                        ),
-                        label = "dock_lens_scale_${item.id}"
-                    )
-                    val tintColor by animateColorAsState(
-                        targetValue = if (isSelected) {
-                            if (palette.isGlassMode) activeLensIconTint else activeAccent
-                        } else {
-                            palette.textSecondary
-                        },
-                        animationSpec = tween(durationMillis = perf.transitionDurationMs),
-                        label = "nav_tint_${item.id}"
-                    )
-                    val labelColor by animateColorAsState(
-                        targetValue = if (isSelected) activeAccent else palette.textSecondary,
-                        animationSpec = tween(durationMillis = perf.transitionDurationMs),
-                        label = "nav_label_${item.id}"
-                    )
-
-                    val dockHaptics = com.example.ui.theme.rememberAppHaptics()
-                    Box(
-                        contentAlignment = Alignment.Center,
+                if (hubTabs != null) {
+                    // Contextual Hub Pill: pinned Home icon button + horizontally scrollable tool pills
+                    val useScroll = hubTabs.size > 2
+                    val scrollState = rememberScrollState()
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 52.dp)
-                            .clip(RoundedCornerShape(AppRadii.full))
-                            .clickable {
-                                dockHaptics.tick()
-                                if (item.screen != null) onSelectScreen(item.screen) else onOpenMore()
-                            }
-                            .padding(horizontal = 2.dp, vertical = 2.dp)
-                            .testTag("nav_bar_${item.id}")
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 7.dp)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                        Surface(
+                            onClick = {
+                                dockHaptics.tick()
+                                onSelectScreen(AppScreen.DASHBOARD)
+                            },
+                            shape = CircleShape,
+                            color = palette.surfaceVariant,
+                            shadowElevation = 0.dp,
+                            border = null,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("nav_hub_home_button")
                         ) {
-                            Box(contentAlignment = Alignment.TopEnd) {
-                                // Glowing circular active-tab lens in Liquid Glass mode
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Home,
+                                    contentDescription = strings.navHome,
+                                    tint = palette.textPrimary,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(24.dp)
+                                .background(palette.textSecondary.copy(alpha = 0.24f))
+                        )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        val rowModifier = if (useScroll) {
+                            Modifier
+                                .weight(1f)
+                                .horizontalScroll(scrollState)
+                        } else {
+                            Modifier.weight(1f)
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = rowModifier
+                        ) {
+                            hubTabs.forEach { tab ->
+                                val isSelected = currentScreen == tab.screen
+                                val label = if (isSw) tab.labelSw else tab.labelEn
+                                val bgColor by animateColorAsState(
+                                    targetValue = if (isSelected) palette.primary else Color.Transparent,
+                                    animationSpec = tween(durationMillis = perf.transitionDurationMs),
+                                    label = "hub_pill_bg_${tab.screen.name}"
+                                )
+                                val contentColor by animateColorAsState(
+                                    targetValue = if (isSelected) palette.onPrimary else palette.textPrimary,
+                                    animationSpec = tween(durationMillis = perf.transitionDurationMs),
+                                    label = "hub_pill_fg_${tab.screen.name}"
+                                )
+                                val pillScale by androidx.compose.animation.core.animateFloatAsState(
+                                    targetValue = if (isSelected && !perf.reducedMotion) 1f else 0.96f,
+                                    animationSpec = androidx.compose.animation.core.spring(
+                                        dampingRatio = 0.78f,
+                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+                                    ),
+                                    label = "hub_pill_scale_${tab.screen.name}"
+                                )
+                                val itemModifier = (if (useScroll) Modifier else Modifier.weight(1f))
+                                    .heightIn(min = 48.dp)
+                                    .graphicsLayer {
+                                        scaleX = pillScale
+                                        scaleY = pillScale
+                                    }
+                                    .clip(RoundedCornerShape(AppRadii.full))
+                                    .background(bgColor)
+                                    .clickable {
+                                        if (!isSelected) {
+                                            dockHaptics.tick()
+                                            onSelectScreen(tab.screen)
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    .testTag("nav_hub_pill_${tab.screen.name.lowercase()}")
+
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .graphicsLayer {
-                                            scaleX = lensScale
-                                            scaleY = lensScale
-                                        }
-                                        .clip(CircleShape)
-                                        .then(
-                                            if (isSelected && palette.isGlassMode) {
-                                                Modifier
-                                                    .background(
-                                                        Brush.verticalGradient(
-                                                            listOf(
-                                                                palette.accentGlow.copy(alpha = 0.85f),
-                                                                activeLensFill
-                                                            )
-                                                        )
-                                                    )
-                                                    .border(
-                                                        width = 1.dp,
-                                                        color = Color.White.copy(alpha = if (palette.isDark) 0.45f else 0.72f),
-                                                        shape = CircleShape
-                                                    )
-                                            } else if (isSelected) {
-                                                Modifier.background(activeAccent.copy(alpha = if (palette.isDark) 0.16f else 0.12f))
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
+                                    modifier = itemModifier
                                 ) {
-                                    Icon(
-                                        imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
-                                        contentDescription = item.label,
-                                        tint = tintColor,
-                                        modifier = Modifier.size(21.dp)
-                                    )
-                                }
-                                if (item.badgeText != null) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .offset(x = 4.dp, y = (-2).dp)
-                                            .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
-                                            .clip(CircleShape)
-                                            .background(item.badgeColor)
-                                            .padding(horizontal = 4.dp)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
                                     ) {
+                                        Icon(
+                                            imageVector = if (tab.isPrivate) Icons.Rounded.Lock else tab.icon,
+                                            contentDescription = null,
+                                            tint = contentColor,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = item.badgeText,
-                                            color = Color.White,
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1
+                                            text = label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = contentColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
                             }
-                            Text(
-                                text = item.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontSize = 10.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = labelColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        }
+                    }
+                } else {
+                    // Standard 5-item floating pill
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 7.dp)
+                    ) {
+                        items.forEach { item ->
+                            val isSelected = if (item.screen != null) {
+                                currentScreen == item.screen
+                            } else {
+                                isMoreActive
+                            }
+
+                            val lensScale by androidx.compose.animation.core.animateFloatAsState(
+                                targetValue = if (isSelected) 1f else if (perf.reducedMotion) 1f else 0.9f,
+                                animationSpec = androidx.compose.animation.core.spring(
+                                    dampingRatio = 0.78f,
+                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+                                ),
+                                label = "dock_lens_scale_${item.id}"
                             )
+                            val tintColor by animateColorAsState(
+                                targetValue = if (isSelected) {
+                                    if (palette.isGlassMode) activeLensIconTint else activeAccent
+                                } else {
+                                    palette.textSecondary
+                                },
+                                animationSpec = tween(durationMillis = perf.transitionDurationMs),
+                                label = "nav_tint_${item.id}"
+                            )
+                            val labelColor by animateColorAsState(
+                                targetValue = if (isSelected) activeAccent else palette.textSecondary,
+                                animationSpec = tween(durationMillis = perf.transitionDurationMs),
+                                label = "nav_label_${item.id}"
+                            )
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 52.dp)
+                                    .clip(RoundedCornerShape(AppRadii.full))
+                                    .clickable {
+                                        dockHaptics.tick()
+                                        if (item.screen != null) onSelectScreen(item.screen) else onOpenMore()
+                                    }
+                                    .padding(horizontal = 2.dp, vertical = 2.dp)
+                                    .testTag("nav_bar_${item.id}")
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Box(contentAlignment = Alignment.TopEnd) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .graphicsLayer {
+                                                    scaleX = lensScale
+                                                    scaleY = lensScale
+                                                }
+                                                .clip(CircleShape)
+                                                .then(
+                                                    if (isSelected && palette.isGlassMode) {
+                                                        Modifier
+                                                            .background(
+                                                                Brush.verticalGradient(
+                                                                    listOf(
+                                                                        palette.accentGlow.copy(alpha = 0.85f),
+                                                                        activeLensFill
+                                                                    )
+                                                                )
+                                                            )
+                                                            .border(
+                                                                width = 1.dp,
+                                                                color = Color.White.copy(alpha = if (palette.isDark) 0.45f else 0.72f),
+                                                                shape = CircleShape
+                                                            )
+                                                    } else if (isSelected) {
+                                                        Modifier.background(activeAccent.copy(alpha = if (palette.isDark) 0.18f else 0.12f))
+                                                    } else {
+                                                        Modifier
+                                                    }
+                                                )
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                                                contentDescription = item.label,
+                                                tint = tintColor,
+                                                modifier = Modifier.size(21.dp)
+                                            )
+                                        }
+                                        if (item.badgeText != null) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .offset(x = 4.dp, y = (-2).dp)
+                                                    .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                                                    .clip(CircleShape)
+                                                    .background(item.badgeColor)
+                                                    .padding(horizontal = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = item.badgeText,
+                                                    color = Color.White,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = item.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = labelColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }

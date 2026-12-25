@@ -106,7 +106,7 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
                         val reducedMotion = AppDatabase.getInstance(appContext).appDao()
                             .getUserProfileSync()?.reducedMotion == true
                         SoundPlayer.startAlarmLoop(appContext, effectiveSound)
-                        val fullScreenIntent = NotificationHelper.showFullScreenReminderAlarmNotification(
+                        NotificationHelper.showFullScreenReminderAlarmNotification(
                             context = appContext,
                             notificationId = notificationId,
                             reminderId = reminderId,
@@ -118,13 +118,6 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
                             customPhotoPath = reminderCustomPhotoPath,
                             reducedMotion = reducedMotion
                         )
-                        if (NotificationHelper.canUseFullScreenIntent(appContext)) {
-                            try {
-                                appContext.startActivity(fullScreenIntent)
-                            } catch (_: Exception) {
-                                // Full-screen intent on the high-priority notification handles lockscreen/background display
-                            }
-                        }
                     }
                     return@launch
                 }

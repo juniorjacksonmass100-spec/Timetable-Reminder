@@ -74,6 +74,7 @@ object FocusSessionPrefs {
             .putInt(KEY_REMAINING_SECONDS, remainingSeconds)
             .putLong(KEY_END_EPOCH_MILLIS, endEpochMillis)
             .apply()
+        runCatching { com.example.widget.WidgetRefreshHelper.refreshFocusWidget(context) }
     }
 
     fun savePausedSession(
@@ -86,6 +87,7 @@ object FocusSessionPrefs {
             .putInt(KEY_REMAINING_SECONDS, remainingSeconds)
             .putLong(KEY_END_EPOCH_MILLIS, 0L)
             .apply()
+        runCatching { com.example.widget.WidgetRefreshHelper.refreshFocusWidget(context) }
     }
 
     fun clearSession(context: Context) {
@@ -95,6 +97,7 @@ object FocusSessionPrefs {
             .putLong(KEY_END_EPOCH_MILLIS, 0L)
             .putInt(KEY_REMAINING_SECONDS, 0)
             .apply()
+        runCatching { com.example.widget.WidgetRefreshHelper.refreshFocusWidget(context) }
     }
 
     fun loadSession(context: Context): PersistedFocusState {

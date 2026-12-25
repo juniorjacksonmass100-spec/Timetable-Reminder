@@ -217,6 +217,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
 
     val allTimetables: StateFlow<List<TimetableItem>> = repository.allTimetableItems
+        .onEach { list ->
+            runCatching {
+                com.example.widget.NextClassSnapshotStore.saveFromEntities(application, list)
+                com.example.widget.WidgetRefreshHelper.refreshNextClassWidget(application)
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val allAssignments: StateFlow<List<AssignmentEntity>> = repository.allAssignments
@@ -361,9 +367,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 com.example.data.ThemeExperiencePrefs.getSelectedThemeId(application)
             ),
             category = TimeThemeEngine.getCurrentCategory(),
-            isDark = false,
+            isDark = true,
             isGlassMode = com.example.data.ThemeExperiencePrefs.isGlassModeEnabled(application),
-            legacyStyle = ThemeStyle.CLASSIC
+            legacyStyle = ThemeStyle.GENTS
         )
     )
 

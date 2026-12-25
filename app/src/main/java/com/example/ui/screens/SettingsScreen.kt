@@ -95,11 +95,9 @@ fun SettingsScreen(
     var pendingRestoreBackup by remember { mutableStateOf<BackupJsonCodec.ParsedBackup?>(null) }
     var isBackupBusy by remember { mutableStateOf(false) }
     var reliability by remember { mutableStateOf(AlarmScheduler.getReliabilityStatus(context)) }
-    var fullScreenAlarmAllowed by remember { mutableStateOf(NotificationHelper.canUseFullScreenIntent(context)) }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         reliability = AlarmScheduler.getReliabilityStatus(context)
-        fullScreenAlarmAllowed = NotificationHelper.canUseFullScreenIntent(context)
     }
 
     var soundListRefreshKey by remember { mutableIntStateOf(0) }
@@ -494,9 +492,9 @@ fun SettingsScreen(
                 }
             }
 
-            // 2b. Notification Reliability, Exact Alarms & Android 14+ Full-Screen Intent Diagnostics
+            // 2b. Notification Reliability & Exact Alarms Diagnostics
             item {
-                val allOptimal = reliability.allOptimal && fullScreenAlarmAllowed
+                val allOptimal = reliability.allOptimal
                 PremiumSurfaceCard(
                     modifier = Modifier.testTag("card_notification_reliability"),
                     contentPadding = 18.dp
@@ -576,20 +574,6 @@ fun SettingsScreen(
                             }
                         )
 
-                        ReliabilityStatusRow(
-                            title = strings.settingsFullScreenAlarmTitle,
-                            subtitle = if (fullScreenAlarmAllowed) {
-                                strings.settingsFullScreenAlarmGranted
-                            } else {
-                                strings.settingsFullScreenAlarmMissing
-                            },
-                            isGranted = fullScreenAlarmAllowed,
-                            activeLabel = strings.settingsActiveLabel,
-                            actionLabel = strings.settingsAllowLabel,
-                            onAction = {
-                                NotificationHelper.openFullScreenIntentSettings(context)
-                            }
-                        )
 
                         ReliabilityStatusRow(
                             title = strings.settingsBatteryTitle,
