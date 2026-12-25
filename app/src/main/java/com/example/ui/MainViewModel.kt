@@ -323,7 +323,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val currentCategory: StateFlow<TimeCategory> = _currentCategory.asStateFlow()
 
     private val _selectedThemeId = MutableStateFlow(
-        com.example.data.ThemeExperiencePrefs.getSelectedThemeId(application)
+        com.example.ui.theme.AppThemeCatalog.normalizeThemeId(
+            com.example.data.ThemeExperiencePrefs.getSelectedThemeId(application)
+        )
     )
     val selectedThemeId: StateFlow<String> = _selectedThemeId.asStateFlow()
 
@@ -355,11 +357,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
         com.example.ui.theme.AppThemeCatalog.resolvePalette(
-            selectedThemeId = com.example.data.ThemeExperiencePrefs.getSelectedThemeId(application),
+            selectedThemeId = com.example.ui.theme.AppThemeCatalog.normalizeThemeId(
+                com.example.data.ThemeExperiencePrefs.getSelectedThemeId(application)
+            ),
             category = TimeThemeEngine.getCurrentCategory(),
-            isDark = true,
+            isDark = false,
             isGlassMode = com.example.data.ThemeExperiencePrefs.isGlassModeEnabled(application),
-            legacyStyle = ThemeStyle.GENTS
+            legacyStyle = ThemeStyle.CLASSIC
         )
     )
 

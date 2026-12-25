@@ -15,35 +15,39 @@ import org.junit.Test
 class ThemeAndHapticsAndIfmTest {
 
     @Test
-    fun allThirteenThemePresetsRemainPresentWithBorderlessCards() {
-        assertEquals(13, AppThemeCatalog.allPresets.size)
-        val ids = listOf(
-            AppThemeCatalog.KEY_LIQUID_GLASS,
-            AppThemeCatalog.KEY_TRANSLUCENT_AURORA,
+    fun fiveCondensedThemesSupportLegacyMappingAndBorderlessCards() {
+        assertEquals(5, AppThemeCatalog.allPresets.size)
+        val survivingIds = listOf(
+            AppThemeCatalog.KEY_CLASSIC,
+            AppThemeCatalog.KEY_CLOUD_MIST,
+            AppThemeCatalog.KEY_TWILIGHT_BERRY,
             AppThemeCatalog.KEY_IPHONE_OBSIDIAN,
-            AppThemeCatalog.KEY_CLASSIC
+            AppThemeCatalog.KEY_BLACK_GOLD
         )
-        ids.forEach { id ->
+        survivingIds.forEach { id ->
             assertNotNull("Missing preset $id", AppThemeCatalog.findPreset(id))
             listOf(false, true).forEach { isDark ->
                 val palette = AppThemeCatalog.resolvePalette(
                     selectedThemeId = id,
                     category = TimeCategory.MORNING,
                     isDark = isDark,
-                    isGlassMode = true,
+                    isGlassMode = false,
                     legacyStyle = ThemeStyle.CLASSIC
                 )
                 assertEquals("Expected transparent cardBorder for $id dark=$isDark", Color.Transparent, palette.cardBorder)
+                assertFalse("Expected solid card default for $id", palette.isGlassMode)
             }
         }
-        val darkAurora = AppThemeCatalog.resolvePalette(
-            selectedThemeId = AppThemeCatalog.KEY_TRANSLUCENT_AURORA,
-            category = TimeCategory.NIGHT,
-            isDark = true,
-            isGlassMode = true,
-            legacyStyle = ThemeStyle.CLASSIC
-        )
-        assertNotNull(darkAurora.secondaryAuroraGlow)
+        // Verify legacy saved IDs map cleanly to surviving themes
+        assertEquals(AppThemeCatalog.KEY_CLASSIC, AppThemeCatalog.normalizeThemeId(AppThemeCatalog.KEY_FOREST_GLASS))
+        assertEquals(AppThemeCatalog.KEY_CLOUD_MIST, AppThemeCatalog.normalizeThemeId(AppThemeCatalog.KEY_LIQUID_GLASS))
+        assertEquals(AppThemeCatalog.KEY_CLOUD_MIST, AppThemeCatalog.normalizeThemeId(AppThemeCatalog.KEY_WARM_SAND))
+        assertEquals(AppThemeCatalog.KEY_CLOUD_MIST, AppThemeCatalog.normalizeThemeId(AppThemeCatalog.KEY_OCEAN_AURORA))
+        assertEquals(AppThemeCatalog.KEY_TWILIGHT_BERRY, AppThemeCatalog.normalizeThemeId(AppThemeCatalog.KEY_ROSE_VELVET))
+        assertEquals(AppThemeCatalog.KEY_TWILIGHT_BERRY, AppThemeCatalog.normalizeThemeId(AppThemeCatalog.KEY_OBSIDIAN_PURPLE))
+        assertEquals(AppThemeCatalog.KEY_IPHONE_OBSIDIAN, AppThemeCatalog.normalizeThemeId(AppThemeCatalog.KEY_MIDNIGHT_CYAN))
+        assertEquals(AppThemeCatalog.KEY_IPHONE_OBSIDIAN, AppThemeCatalog.normalizeThemeId(AppThemeCatalog.KEY_TRANSLUCENT_AURORA))
+        assertEquals(AppThemeCatalog.KEY_BLACK_GOLD, AppThemeCatalog.normalizeThemeId(AppThemeCatalog.KEY_BLACK_GOLD))
     }
 
     @Test

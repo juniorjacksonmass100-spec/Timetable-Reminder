@@ -692,137 +692,63 @@ private fun MoreHubBottomSheet(
                 }
             }
 
-            // Section 1: Study & Planning
+            // Section 1: 5 Condensed Study Hubs (each subtitle lists all tools inside)
             MoreSectionLabel(strings.moreHubToolsSection)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoreEditorialPhotoTile(
-                        title = strings.navReminders,
-                        subtitle = strings.quickActionRemindersSub,
-                        icon = Icons.Rounded.Alarm,
-                        imageRes = R.drawable.img_card_notebook_pen,
-                        isSelected = currentScreen == AppScreen.REMINDERS,
-                        testTag = "more_tile_reminders",
-                        onClick = { onNavigate(AppScreen.REMINDERS) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    MoreEditorialPhotoTile(
-                        title = strings.navDiary,
-                        subtitle = strings.quickActionDiarySub,
-                        icon = Icons.Rounded.AutoStories,
-                        imageRes = R.drawable.img_card_focus_lamp,
-                        isSelected = currentScreen == AppScreen.DIARY,
-                        testTag = "more_tile_diary",
-                        onClick = { onNavigate(AppScreen.DIARY) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoreEditorialPhotoTile(
-                        title = strings.navCalendar,
-                        subtitle = strings.quickActionCalendarSub,
-                        icon = Icons.Rounded.DateRange,
-                        imageRes = R.drawable.img_card_lecture_hall,
-                        isSelected = currentScreen == AppScreen.CALENDAR,
-                        testTag = "more_tile_calendar",
-                        onClick = { onNavigate(AppScreen.CALENDAR) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    MoreEditorialPhotoTile(
-                        title = strings.navLibrary,
-                        subtitle = strings.quickActionLibrarySub,
-                        icon = Icons.Rounded.LibraryBooks,
-                        imageRes = R.drawable.img_card_study_desk,
-                        isSelected = currentScreen == AppScreen.LIBRARY,
-                        testTag = "more_tile_library",
-                        onClick = { onNavigate(AppScreen.LIBRARY) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                MoreHubTile(
+                    title = if (isSw) "Mpangaji" else "Planner",
+                    subtitle = if (isSw) {
+                        "Vikumbusho, Kalenda, Ratiba, Tabia, Malengo, Mpango"
+                    } else {
+                        "Reminders, Calendar, Routine, Habits, Goals, Smart Plan"
+                    },
+                    icon = Icons.Rounded.DateRange,
+                    accent = palette.primary,
+                    isSelected = currentScreen in GroupedHubCatalog.plannerScreens,
+                    testTag = "more_tile_planner",
+                    onClick = { onNavigate(AppScreen.REMINDERS) },
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MoreHubTile(
-                        title = strings.navRoutine,
-                        subtitle = strings.quickActionRoutineSub,
-                        icon = Icons.Rounded.Repeat,
+                        title = if (isSw) "Maendeleo" else "My Progress",
+                        subtitle = if (isSw) "Maendeleo, Mafanikio" else "Progress, Achievements",
+                        icon = Icons.AutoMirrored.Rounded.TrendingUp,
                         accent = palette.primary,
-                        isSelected = currentScreen == AppScreen.ROUTINE,
-                        testTag = "more_tile_routine",
-                        onClick = { onNavigate(AppScreen.ROUTINE) },
+                        isSelected = currentScreen in GroupedHubCatalog.progressScreens,
+                        testTag = "more_tile_my_progress",
+                        onClick = { onNavigate(AppScreen.PROGRESS) },
                         modifier = Modifier.weight(1f)
                     )
                     MoreHubTile(
-                        title = strings.navNotes,
-                        subtitle = strings.quickActionNotesSub,
+                        title = if (isSw) "Maelezo" else "Notes",
+                        subtitle = if (isSw) "Maelezo, Shajara (Binafsi)" else "Notes, Diary (Private)",
                         icon = Icons.Rounded.EditNote,
-                        accent = palette.secondary,
-                        isSelected = currentScreen == AppScreen.NOTES,
-                        testTag = "more_tile_notes",
+                        accent = palette.primary,
+                        isSelected = currentScreen in GroupedHubCatalog.notesScreens,
+                        testTag = "more_tile_notes_hub",
                         onClick = { onNavigate(AppScreen.NOTES) },
                         modifier = Modifier.weight(1f)
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MoreHubTile(
-                        title = strings.navGoals,
-                        subtitle = strings.quickActionGoalsSub,
-                        icon = Icons.Rounded.Flag,
-                        accent = AppStatusColors.Success,
-                        isSelected = currentScreen == AppScreen.GOALS,
-                        testTag = "more_tile_goals",
-                        onClick = { onNavigate(AppScreen.GOALS) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    MoreHubTile(
-                        title = strings.navHabits,
-                        subtitle = strings.quickActionHabitsSub,
-                        icon = Icons.Rounded.TrackChanges,
+                        title = if (isSw) "Faili za Masomo" else "Study Files",
+                        subtitle = if (isSw) "Maktaba" else "Library",
+                        icon = Icons.Rounded.LibraryBooks,
                         accent = palette.primary,
-                        isSelected = currentScreen == AppScreen.HABITS,
-                        testTag = "more_tile_habits",
-                        onClick = { onNavigate(AppScreen.HABITS) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoreHubTile(
-                        title = strings.navSmartPlan,
-                        subtitle = strings.quickActionSmartPlanSub,
-                        icon = Icons.Rounded.AutoAwesome,
-                        accent = palette.primary,
-                        isSelected = currentScreen == AppScreen.SMART_PLAN,
-                        testTag = "more_tile_smart_plan",
-                        onClick = { onNavigate(AppScreen.SMART_PLAN) },
+                        isSelected = currentScreen == AppScreen.LIBRARY,
+                        testTag = "more_tile_study_files",
+                        onClick = { onNavigate(AppScreen.LIBRARY) },
                         modifier = Modifier.weight(1f)
                     )
                     MoreHubTile(
-                        title = strings.navAchievements,
-                        subtitle = strings.quickActionAchievementsSub,
-                        icon = Icons.Rounded.EmojiEvents,
-                        accent = AppStatusColors.Warning,
-                        isSelected = currentScreen == AppScreen.ACHIEVEMENTS,
-                        testTag = "more_tile_achievements",
-                        onClick = { onNavigate(AppScreen.ACHIEVEMENTS) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoreHubTile(
-                        title = strings.navProgress,
-                        subtitle = strings.quickActionProgressSub,
-                        icon = Icons.AutoMirrored.Rounded.TrendingUp,
-                        accent = palette.secondary,
-                        isSelected = currentScreen == AppScreen.PROGRESS,
-                        testTag = "more_tile_progress",
-                        onClick = { onNavigate(AppScreen.PROGRESS) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    MoreHubTile(
-                        title = if (strings.languageCode == "sw") "GPA Tracker" else "GPA Tracker",
-                        subtitle = if (strings.languageCode == "sw") "Kiwango cha TCU 5.0" else "TCU 5.0 scale",
+                        title = if (isSw) "Alama" else "Marks",
+                        subtitle = "GPA Tracker",
                         icon = Icons.Rounded.Calculate,
                         accent = palette.primary,
                         isSelected = currentScreen == AppScreen.GPA_TRACKER,
-                        testTag = "more_tile_gpa_tracker",
+                        testTag = "more_tile_marks",
                         onClick = { onNavigate(AppScreen.GPA_TRACKER) },
                         modifier = Modifier.weight(1f)
                     )
@@ -831,7 +757,7 @@ private fun MoreHubBottomSheet(
                     title = strings.navStatusUpdates,
                     subtitle = strings.quickActionStatusSub,
                     icon = Icons.Rounded.Campaign,
-                    accent = AppStatusColors.Success,
+                    accent = palette.primary,
                     badge = if (unreadStatusCount > 0) strings.statusUpdatesUnreadBadge(unreadStatusCount) else null,
                     isSelected = false,
                     testTag = "more_tile_status_updates",
@@ -848,7 +774,7 @@ private fun MoreHubBottomSheet(
                         title = strings.freeVenuesTitle,
                         subtitle = strings.freeVenuesDialogBody,
                         icon = Icons.Rounded.MeetingRoom,
-                        accent = AppStatusColors.Success,
+                        accent = palette.primary,
                         badge = strings.comingSoonBadge,
                         isSelected = false,
                         testTag = "more_tile_free_venues",
@@ -861,7 +787,7 @@ private fun MoreHubBottomSheet(
                         title = strings.inviteClassmatesTitle,
                         subtitle = strings.inviteClassmatesSub,
                         icon = Icons.Rounded.Share,
-                        accent = palette.secondary,
+                        accent = palette.primary,
                         isSelected = false,
                         testTag = "more_tile_invite",
                         onClick = onInviteClassmates,
@@ -871,7 +797,7 @@ private fun MoreHubBottomSheet(
                         title = strings.reportErrorCardLabel,
                         subtitle = strings.reportErrorTitle,
                         icon = Icons.Rounded.Build,
-                        accent = AppStatusColors.WarningCoral,
+                        accent = palette.primary,
                         isSelected = false,
                         testTag = "more_tile_report_error",
                         onClick = onOpenReportError,
@@ -882,7 +808,7 @@ private fun MoreHubBottomSheet(
                     title = strings.navAppUpdates,
                     subtitle = strings.appUpdatesBannerTap,
                     icon = Icons.Rounded.SystemUpdate,
-                    accent = if (hasAppUpdateAvailable) AppStatusColors.Warning else palette.primary,
+                    accent = palette.primary,
                     badge = if (hasAppUpdateAvailable) strings.appUpdatesBadgeUpdate else null,
                     isSelected = false,
                     testTag = "more_tile_app_updates",
@@ -895,8 +821,8 @@ private fun MoreHubBottomSheet(
             MoreSectionLabel(strings.moreHubSystemSection)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MoreHubTile(
-                    title = strings.navPersonalise,
-                    subtitle = strings.quickActionPersonaliseSub,
+                    title = if (isSw) "Muonekano" else "Themes",
+                    subtitle = if (isSw) "Rangi na picha" else "Colors & photo",
                     icon = Icons.Rounded.Palette,
                     accent = palette.primary,
                     isSelected = currentScreen == AppScreen.PERSONALISATION,
@@ -908,7 +834,7 @@ private fun MoreHubBottomSheet(
                     title = strings.navSettings,
                     subtitle = strings.quickActionSettingsSub,
                     icon = Icons.Rounded.Settings,
-                    accent = palette.secondary,
+                    accent = palette.primary,
                     isSelected = currentScreen == AppScreen.SETTINGS,
                     testTag = "more_tile_settings",
                     onClick = { onNavigate(AppScreen.SETTINGS) },
@@ -1005,14 +931,12 @@ private fun MoreHubTile(
     val palette = LocalTimeThemePalette.current
     val tileHaptics = rememberAppHaptics()
     Surface(
-        color = if (isSelected) accent.copy(alpha = 0.14f) else palette.surfaceVariant.copy(alpha = 0.65f),
+        color = if (isSelected) accent.copy(alpha = 0.14f) else palette.surfaceVariant,
         shape = RoundedCornerShape(AppRadii.md),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isSelected) accent.copy(alpha = 0.45f) else palette.cardBorder
-        ),
+        border = if (isSelected) BorderStroke(1.dp, accent.copy(alpha = 0.45f)) else null,
+        shadowElevation = 0.dp,
         modifier = modifier
-            .heightIn(min = 68.dp)
+            .heightIn(min = 72.dp)
             .clip(RoundedCornerShape(AppRadii.md))
             .clickable {
                 tileHaptics.tick()
@@ -1025,14 +949,14 @@ private fun MoreHubTile(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 14.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(11.dp))
-                    .background(accent.copy(alpha = 0.16f))
+                    .background(accent.copy(alpha = 0.14f))
             ) {
                 Icon(
                     imageVector = icon,
@@ -1041,14 +965,14 @@ private fun MoreHubTile(
                     modifier = Modifier.size(20.dp)
                 )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = palette.textPrimary,
                         maxLines = 1,
@@ -1062,9 +986,8 @@ private fun MoreHubTile(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
                     color = palette.textSecondary,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
             }

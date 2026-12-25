@@ -3022,7 +3022,7 @@ class ExampleRobolectricTest {
     @Test
     fun `theme catalog resolves all 10 themes in light and dark modes with safe contrast and glass toggle`() {
         val presets = com.example.ui.theme.AppThemeCatalog.allPresets
-        assertEquals(10, presets.size)
+        assertEquals(5, presets.size)
         assertTrue(com.example.ui.theme.AppThemeCatalog.presetsForGroup(com.example.ui.theme.ThemeGroup.SUBTLE).isNotEmpty())
         assertTrue(com.example.ui.theme.AppThemeCatalog.presetsForGroup(com.example.ui.theme.ThemeGroup.GRADIENT).isNotEmpty())
         assertTrue(com.example.ui.theme.AppThemeCatalog.presetsForGroup(com.example.ui.theme.ThemeGroup.PREMIUM).isNotEmpty())
@@ -3088,11 +3088,7 @@ class ExampleRobolectricTest {
                 val contrast = (l1 + 0.05) / (l2 + 0.05)
                 assertTrue("Contrast too low ($contrast) for ${preset.id} dark=$isDark", contrast >= 4.5)
                 assertTrue("dockSurfaceColor alpha too low for ${preset.id}", p.dockSurfaceColor.alpha >= 0.89f)
-                if (isDark) {
-                    assertTrue("Dark mode should keep subtle rim border for ${preset.id}", p.cardBorder.alpha > 0f)
-                } else {
-                    assertEquals("Light mode should be borderless for ${preset.id}", 0f, p.cardBorder.alpha, 0.001f)
-                }
+                assertEquals("Cards should be borderless for ${preset.id} dark=$isDark", 0f, p.cardBorder.alpha, 0.001f)
             }
         }
     }

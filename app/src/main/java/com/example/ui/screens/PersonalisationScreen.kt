@@ -634,7 +634,7 @@ private fun BackgroundEffectsCard(
                 modifier = Modifier.weight(1f)
             )
             StatusPill(
-                text = if (allowHardwareBlur) "GPU" else "ECO",
+                text = if (allowHardwareBlur) (if (isSw) "LAINI" else "SMOOTH") else (if (isSw) "NYEPESI" else "LITE"),
                 accentColor = palette.primary
             )
         }

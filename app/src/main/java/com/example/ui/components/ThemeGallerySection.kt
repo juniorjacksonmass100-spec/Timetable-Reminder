@@ -44,13 +44,13 @@ fun ThemeGalleryContent(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTimeThemePalette.current
-    val effectiveSelected = selectedThemeId.ifBlank { AppThemeCatalog.KEY_CLASSIC }.uppercase()
+    val effectiveSelected = AppThemeCatalog.normalizeThemeId(selectedThemeId)
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Surface Finish Toggle: Liquid Glass vs Solid Minimal
+        // 1. Surface Finish Toggle: Solid Plain vs Frosted Glass
         PremiumSurfaceCard(contentPadding = 16.dp) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -65,16 +65,16 @@ fun ThemeGalleryContent(
                 )
                 Column {
                     Text(
-                        text = if (isSw) "Muonekano wa Kadi" else "Surface Finish",
+                        text = if (isSw) "Muonekano wa Kadi" else "Card Style",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = palette.textPrimary
                     )
                     Text(
                         text = if (isSw) {
-                            "Chagua kioo cha kisasa au kadi thabiti za kawaida"
+                            "Chagua kadi thabiti (chaguo-msingi) au kioo laini"
                         } else {
-                            "Switch globally between Liquid Glass and clean Solid cards"
+                            "Plain solid cards (default) or frosted glass"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.textSecondary
@@ -87,22 +87,22 @@ fun ThemeGalleryContent(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FinishTogglePill(
-                    label = if (isSw) "Liquid Glass" else "Liquid Glass",
-                    icon = Icons.Rounded.Layers,
-                    selected = isGlassMode,
-                    onClick = { onToggleGlassMode(true) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("surface_finish_glass_button")
-                )
-                FinishTogglePill(
-                    label = if (isSw) "Thabiti" else "Solid Minimal",
+                    label = if (isSw) "Thabiti" else "Solid Cards",
                     icon = Icons.Rounded.Square,
                     selected = !isGlassMode,
                     onClick = { onToggleGlassMode(false) },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("surface_finish_solid_button")
+                )
+                FinishTogglePill(
+                    label = if (isSw) "Kioo Laini" else "Frosted",
+                    icon = Icons.Rounded.Layers,
+                    selected = isGlassMode,
+                    onClick = { onToggleGlassMode(true) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("surface_finish_glass_button")
                 )
             }
         }

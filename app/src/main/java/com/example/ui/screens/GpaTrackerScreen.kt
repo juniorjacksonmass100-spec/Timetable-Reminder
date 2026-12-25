@@ -23,8 +23,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AcademicPrefs
 import com.example.domain.*
+import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.components.LocalBottomNavPadding
+import com.example.ui.components.ScreenBackHeader
 import com.example.ui.components.premiumOutlinedFieldColors
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalTimeThemePalette
@@ -108,44 +110,23 @@ fun GpaTrackerScreen(
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
-                navigationIcon = {
+            ScreenBackHeader(
+                title = activeSemester?.title ?: if (isSw) "Alama & GPA" else "GPA Tracker",
+                subtitle = when (activeTab) {
+                    AcademicTab.COURSEWORK -> if (isSw) "Alama za Coursework • Bila Madaraja" else "Weighted Coursework • Numeric Only"
+                    AcademicTab.ACTUAL_GPA -> "${gradingScale.name} • ${if (isSw) "Hesabu Halisi" else "Actual Records"}"
+                    AcademicTab.ESTIMATOR -> if (isSw) "Mpangilio wa Lengo • Mikakati 3" else "Target Planner • 3 Strategies"
+                },
+                onBack = {
                     if (activeSemester != null) {
-                        IconButton(onClick = {
-                            haptics.back()
-                            selectedSemesterId = null
-                        }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = if (isSw) "Rudi" else "Back",
-                                tint = palette.primary
-                            )
-                        }
+                        selectedSemesterId = null
+                    } else {
+                        viewModel.navigateTo(AppScreen.DASHBOARD)
                     }
                 },
-                title = {
-                    Column {
-                        Text(
-                            text = activeSemester?.title ?: if (isSw) "GPA & Coursework" else "GPA Tracker",
-                            fontWeight = FontWeight.Bold,
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = when (activeTab) {
-                                AcademicTab.COURSEWORK -> if (isSw) "Alama za Coursework • Bila Madaraja" else "Weighted Coursework • Numeric Only"
-                                AcademicTab.ACTUAL_GPA -> "${gradingScale.name} • ${if (isSw) "Hesabu Halisi" else "Actual Records"}"
-                                AcademicTab.ESTIMATOR -> if (isSw) "Mpangilio wa Lengo • Mikakati 3" else "Target Planner • 3 Strategies"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                modifier = Modifier
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp)
             )
         },
         floatingActionButton = {

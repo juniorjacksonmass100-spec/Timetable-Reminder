@@ -70,7 +70,7 @@ data class TimeThemePalette(
     val onPrimary: Color = Color.White,
     val spotlightColor: Color = primary.copy(alpha = if (isDark) 0.24f else 0.14f),
     val glassHighlight: Color = if (isDark) Color.White.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.85f),
-    val isGlassMode: Boolean = true,
+    val isGlassMode: Boolean = false,
     val progressBrush: Brush = Brush.horizontalGradient(listOf(primary, accentGlow)),
     val dockSurfaceColor: Color = if (isDark) editorialSurfaceDeep.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.82f),
     val activeThemeId: String = "CLASSIC",

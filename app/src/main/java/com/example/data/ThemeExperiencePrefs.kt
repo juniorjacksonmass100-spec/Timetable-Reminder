@@ -29,7 +29,7 @@ object ThemeExperiencePrefs {
     fun isGlassModeEnabled(context: Context): Boolean =
         context.applicationContext
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_GLASS_MODE, true)
+            .getBoolean(KEY_GLASS_MODE, false)
 
     fun setGlassModeEnabled(context: Context, enabled: Boolean) {
         context.applicationContext

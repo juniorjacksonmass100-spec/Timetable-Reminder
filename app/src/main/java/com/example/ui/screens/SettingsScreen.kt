@@ -904,8 +904,8 @@ fun SettingsScreen(
                     }
                     val perfBadgeLabel = when {
                         perf.reducedMotion -> if (isSw) "TULIVU" else "REDUCED"
-                        perf.isLowEndDevice -> if (isSw) "NYEPESI" else "LITE 60FPS"
-                        else -> "GPU"
+                        perf.isLowEndDevice -> if (isSw) "NYEPESI" else "LITE"
+                        else -> if (isSw) "LAINI" else "SMOOTH"
                     }
                     val perfBadgeColor = if (perf.isLowEndDevice || perf.reducedMotion) {
                         AppStatusColors.Success
@@ -957,9 +957,9 @@ fun SettingsScreen(
                     )
                     Text(
                         text = if (isSw) {
-                            "Hifadhi nakala halisi ya faili (.json) yenye ratiba, kazi, mipangilio na shajara yako binafsi, au rejesha faili uliyohifadhi awali."
+                            "Hifadhi nakala ya faili yenye ratiba, kazi, mipangilio na shajara yako binafsi, au rejesha faili uliyohifadhi awali."
                         } else {
-                            "Save a real .json backup file (timetables, assignments, settings & personal diary) or restore a saved copy anytime."
+                            "Save a backup file with your timetable, tasks, settings & personal diary, or restore a saved copy anytime."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.textSecondary,
@@ -994,7 +994,7 @@ fun SettingsScreen(
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isSw) "Hifadhi Faili ya Nakala (.json)" else "Save Backup File (.json)",
+                            text = if (isSw) "Hifadhi Faili ya Nakala" else "Save Backup File",
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White,
                             fontWeight = FontWeight.Bold
@@ -1022,7 +1022,7 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isSw) "Rejesha Nakala (.json)" else "Restore Backup (.json)",
+                            text = if (isSw) "Rejesha Nakala" else "Restore Backup",
                             style = MaterialTheme.typography.labelLarge,
                             color = palette.primary,
                             fontWeight = FontWeight.Bold
@@ -1031,98 +1031,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 6b. Plan & Access (60-day grace period tracker, billing disabled until later)
-            item(key = "plan_access_card") {
-                val planStatus = PlanEntitlementHelper.evaluate(profile)
-                val endDateLabel = PlanEntitlementHelper.formatGraceEndDate(planStatus.graceEndsAtMillis, isSw)
-                val (badgeText, badgeColor) = when {
-                    planStatus.tier == PlanTier.PREMIUM -> "PREMIUM" to AppStatusColors.Success
-                    !planStatus.billingEnabled && planStatus.isGraceEnded -> (if (isSw) "WAZI KWA SASA" else "OPEN ACCESS") to AppStatusColors.Success
-                    planStatus.isInGracePeriod -> (if (isSw) "KAMILI" else "FULL ACCESS") to palette.primary
-                    else -> (if (isSw) "BURE" else "FREE TIER") to palette.textSecondary
-                }
-                val summaryLine = when {
-                    planStatus.tier == PlanTier.PREMIUM -> if (isSw) {
-                        "Vipengele vyote vya Premium vimewashwa kwenye akaunti yako."
-                    } else {
-                        "All Premium features are active on your account."
-                    }
-                    planStatus.isInGracePeriod -> if (isSw) {
-                        "Siku ${planStatus.daysRemaining} kati ya ${PlanEntitlementHelper.GRACE_PERIOD_DAYS} zimebaki katika kipindi cha bure cha majaribio (hadi $endDateLabel)."
-                    } else {
-                        "${planStatus.daysRemaining} of ${PlanEntitlementHelper.GRACE_PERIOD_DAYS} days remaining in your complimentary full-access grace period (until $endDateLabel)."
-                    }
-                    !planStatus.billingEnabled -> if (isSw) {
-                        "Kipindi cha siku ${PlanEntitlementHelper.GRACE_PERIOD_DAYS} kimekamilika ($endDateLabel). Vipengele vyote vinaendelea kuwa wazi hadi malipo ya Google Play yatakapowashwa."
-                    } else {
-                        "Your ${PlanEntitlementHelper.GRACE_PERIOD_DAYS}-day grace period ended on $endDateLabel. All features stay open until Google Play billing is enabled."
-                    }
-                    else -> if (isSw) {
-                        "Kipindi cha siku ${PlanEntitlementHelper.GRACE_PERIOD_DAYS} kimekamilika ($endDateLabel). Unatumia toleo la msingi la bure."
-                    } else {
-                        "Your ${PlanEntitlementHelper.GRACE_PERIOD_DAYS}-day grace period ended on $endDateLabel. You are on the core Free tier."
-                    }
-                }
-                val complianceNote = if (isSw) {
-                    "Hakuna kadi inayohitajika na hakuna makato ya kiotomatiki. Maboresho ya baadaye yatapitia Google Play pekee."
-                } else {
-                    "No card required and no automatic charges. Future optional upgrades will be handled solely through Google Play."
-                }
 
-                PremiumSurfaceCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("card_plan_access"),
-                    contentPadding = 18.dp
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.VerifiedUser,
-                                contentDescription = if (isSw) "Mpango na Upatikanaji" else "Plan and Access",
-                                tint = badgeColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = if (isSw) "Mpango na Upatikanaji" else "Plan & Access",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = palette.textPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            StatusPill(
-                                text = badgeText,
-                                accentColor = badgeColor
-                            )
-                        }
-                        Text(
-                            text = summaryLine,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textPrimary
-                        )
-                        if (planStatus.tier != PlanTier.PREMIUM) {
-                            LinearProgressIndicator(
-                                progress = { planStatus.progressFraction },
-                                color = badgeColor,
-                                trackColor = palette.cardBorder.copy(alpha = 0.45f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(AppRadii.full))
-                            )
-                        }
-                        Text(
-                            text = complianceNote,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textSecondary
-                        )
-                    }
-                }
-            }
 
             // 7. Academic Group, Schedule Sync & Account
             item {
@@ -1250,32 +1159,27 @@ fun SettingsScreen(
                             Text(strings.settingsSignOut, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
 
-                        Button(
-                            onClick = {
-                                viewModel.clearDeleteAccountError()
-                                showDeleteAccountDialog = true
-                            },
-                            enabled = !isDeletingAccount,
-                            shape = RoundedCornerShape(AppRadii.md),
-                            colors = ButtonDefaults.buttonColors(containerColor = AppStatusColors.Danger),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("button_delete_account")
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.DeleteForever,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (isDeletingAccount) strings.settingsDeletingAccount else strings.settingsDeleteAccount,
-                                color = Color.White,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                            TextButton(
+                                onClick = {
+                                    viewModel.clearDeleteAccountError()
+                                    showDeleteAccountDialog = true
+                                },
+                                enabled = !isDeletingAccount,
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .testTag("button_delete_account")
+                            ) {
+                                Text(
+                                    text = if (isDeletingAccount) strings.settingsDeletingAccount else strings.settingsDeleteAccount,
+                                    color = AppStatusColors.Danger,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 }

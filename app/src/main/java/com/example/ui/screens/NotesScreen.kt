@@ -38,6 +38,7 @@ import com.example.media.LocalMediaStore
 import com.example.ui.AppScreen
 import com.example.ui.MainViewModel
 import com.example.ui.components.LocalBottomNavPadding
+import com.example.ui.components.ScreenBackHeader
 import com.example.ui.theme.AppRadii
 import com.example.ui.theme.LocalTimeThemePalette
 import java.text.SimpleDateFormat
@@ -277,50 +278,39 @@ fun NotesScreen(
                             .fillMaxSize()
                             .padding(horizontal = 20.dp)
                     ) {
-                        // Top action bar: subtle back to Home + sync
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(
-                                onClick = { viewModel.navigateTo(AppScreen.DASHBOARD) },
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBackIos,
-                                    contentDescription = "Home",
-                                    tint = palette.accentText,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text("Home", color = palette.accentText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            }
-                            Spacer(Modifier.weight(1f))
-                            IconButton(
-                                onClick = {
-                                    viewModel.syncStudyNotes { ok ->
-                                        syncNotice = if (ok) strings.notesSyncDone else strings.notesPendingSyncBadge
+                        ScreenBackHeader(
+                            title = if (strings.languageCode == "sw") "Maelezo" else "Notes",
+                            subtitle = if (strings.languageCode == "sw") {
+                                "${notes.size} ${if (notes.size == 1) "daftari" else "madaftari"}"
+                            } else {
+                                "${notes.size} ${if (notes.size == 1) "note" else "notes"} in folders"
+                            },
+                            onBack = { viewModel.navigateTo(AppScreen.DASHBOARD) },
+                            trailingContent = {
+                                IconButton(
+                                    onClick = {
+                                        viewModel.syncStudyNotes { ok ->
+                                            syncNotice = if (ok) strings.notesSyncDone else strings.notesPendingSyncBadge
+                                        }
+                                    },
+                                    enabled = !isSyncing,
+                                    modifier = Modifier.testTag("notes_sync_button")
+                                ) {
+                                    if (isSyncing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
+                                            color = palette.accentText
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Rounded.Sync,
+                                            contentDescription = strings.notesSyncLabel,
+                                            tint = palette.accentText
+                                        )
                                     }
-                                },
-                                enabled = !isSyncing,
-                                modifier = Modifier.testTag("notes_sync_button")
-                            ) {
-                                if (isSyncing) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = palette.accentText)
-                                } else {
-                                    Icon(Icons.Rounded.Sync, contentDescription = strings.notesSyncLabel, tint = palette.accentText)
                                 }
                             }
-                        }
-
-                        Text(
-                            text = "Folders",
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.textPrimary,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
                         )
 
                         IphoneNotesSearchBar(
@@ -413,46 +403,13 @@ fun NotesScreen(
                             .fillMaxSize()
                             .padding(horizontal = 20.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    searchQuery = ""
-                                    stage = NotesStage.FOLDERS
-                                },
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                                modifier = Modifier
-                                    .heightIn(min = 48.dp)
-                                    .testTag("notes_back_to_folders")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBackIos,
-                                    contentDescription = "Folders",
-                                    tint = palette.accentText,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text("Folders", color = palette.accentText, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        ScreenBackHeader(
+                            title = activeFolder.title,
+                            subtitle = "${displayedNotes.size} ${if (displayedNotes.size == 1) "note" else "notes"}",
+                            onBack = {
+                                searchQuery = ""
+                                stage = NotesStage.FOLDERS
                             }
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = "${displayedNotes.size} ${if (displayedNotes.size == 1) "note" else "notes"}",
-                                fontSize = 13.sp,
-                                color = palette.textSecondary
-                            )
-                        }
-
-                        Text(
-                            text = activeFolder.title,
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
                         )
 
                         IphoneNotesSearchBar(
